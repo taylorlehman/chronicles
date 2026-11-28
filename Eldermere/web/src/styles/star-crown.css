@@ -4,17 +4,17 @@
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
-   1) BARE TOP-CENTER HUD CROWN (`renderStarCrownHud` inside `.top-pill-crown`)
-      No box behind it, no n/4 beside it — JUST the sizzle-matched Crown.
+   1) BARE TOP-LEFT HUD CROWN (`renderStarCrownHud` inside `.top-pill-crown`)
+      No box behind it, no n/4 beside it — JUST the 3D low-poly Star-Crown.
    -------------------------------------------------------------------------- */
 .top-pill-crown {
   position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 72px;
+  justify-content: flex-start;
+  min-width: 68px;
   min-height: 46px;
-  padding: 0 4px;
+  padding: 0;
   margin: 0;
   border: none;
   background: transparent;
@@ -43,7 +43,7 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   padding: 0;
   margin: 0;
   background: transparent;
@@ -56,51 +56,103 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 66px;
-  height: 46px;
+  width: 68px;
+  height: 51px;
   overflow: visible;
+  filter: drop-shadow(0 2px 5px rgba(8, 14, 28, 0.42));
 }
 
-.sc-crown-svg {
-  display: block;
+html.android-webview .sc-hud-crown-wrap {
+  filter: none !important;
+}
+
+.sc-crown-stage {
+  position: relative;
   width: 100%;
-  height: auto;
+  aspect-ratio: 4 / 3;
   overflow: visible;
+  pointer-events: none;
+  user-select: none;
 }
 
-.sc-crown-svg-hud {
+.sc-crown-layer {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
-/* SVG-clipped metallic sheen bar (zero rectangle outside crown silhouette) */
-.sc-svg-sheen-bar {
-  opacity: 0;
-  transform: translateX(0px);
+.sc-crown-back {
+  z-index: 1;
+}
+
+.sc-crown-stage .sc-slot-0 { z-index: 2; }
+.sc-crown-stage .sc-slot-3 { z-index: 3; }
+.sc-crown-stage .sc-slot-1 { z-index: 4; }
+.sc-crown-stage .sc-slot-2 { z-index: 5; }
+.sc-crown-stage .sc-keystone { z-index: 6; }
+
+.sc-crown-twinkles-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.sc-floating-shard-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.sc-floating-shard-halo {
+  position: absolute;
+  inset: 14%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--shard-halo, rgba(255, 244, 178, 0.65)) 0%,
+    rgba(255, 244, 178, 0.22) 45%,
+    rgba(255, 244, 178, 0) 74%
+  );
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.sc-floating-shard-img {
+  position: relative;
+  width: 72%;
+  height: 72%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
 }
 
 .sc-hud-badge.is-pulse .sc-hud-crown-wrap {
   animation: starCrownHudPulse 820ms cubic-bezier(0.22, 1, 0.36, 1) 1;
 }
 
-.sc-hud-badge.is-pulse .sc-svg-sheen-bar {
-  animation: starCrownSvgSheenSweep 980ms ease-out 80ms 1;
-}
-
-.sc-hud-badge.is-complete .sc-svg-sheen-bar {
-  animation: starCrownSvgSheenIdle 3.8s ease-in-out infinite;
-}
-
 @media (max-width: 440px) {
   .top-pill-crown {
     min-width: 64px;
-    min-height: 42px;
-    padding: 0 2px;
+    min-height: 48px;
+    padding: 0;
   }
 
   .sc-hud-crown-wrap {
-    width: 58px;
-    height: 41px;
+    width: 64px;
+    height: 48px;
   }
 }
 
@@ -366,12 +418,12 @@
   display: block;
 }
 
-/* FLIP Carrier holds the ACTUAL Crown SVG scaling smoothly from HUD rect <-> Center Hero */
+/* FLIP Carrier holds the ACTUAL 3D Crown scaling cleanly from HUD rect <-> Center Hero */
 .crown-flip-carrier {
   position: relative;
   z-index: 6;
-  width: 236px;
-  height: 158px;
+  width: 240px;
+  height: 180px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -396,13 +448,8 @@
   animation: starCrownImpactRecoil 420ms cubic-bezier(0.22, 1, 0.36, 1) 1 !important;
 }
 
-.crown-flip-carrier .sc-crown-svg {
+.crown-flip-carrier .sc-crown-stage {
   width: 100%;
-  height: auto;
-}
-
-.crown-flip-carrier.is-sheen-active .sc-svg-sheen-bar {
-  animation: starCrownSvgSheenSweep 900ms ease-out 1;
 }
 
 /* Floating Shard Materialization & Arc Actor */
@@ -417,9 +464,9 @@
   opacity: 0;
 }
 
-.crown-shard-actor .sc-floating-shard-svg {
-  width: 236px;
-  height: 158px;
+.crown-shard-actor .sc-floating-shard-wrap {
+  width: 168px;
+  height: 168px;
   overflow: visible;
 }
 
@@ -587,13 +634,13 @@
   }
 
   .crown-flip-carrier {
-    width: 186px;
-    height: 126px;
+    width: 192px;
+    height: 144px;
   }
 
-  .crown-shard-actor .sc-floating-shard-svg {
-    width: 186px;
-    height: 126px;
+  .crown-shard-actor .sc-floating-shard-wrap {
+    width: 140px;
+    height: 140px;
   }
 
   .crown-alderwick-column .alderwick-scene.is-stage {
@@ -652,8 +699,8 @@
 }
 
 .standings-crown-wrap {
-  width: 122px;
-  height: 82px;
+  width: 136px;
+  height: 102px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -729,8 +776,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: clamp(190px, 52vw, 240px);
-  height: clamp(128px, 34vw, 158px);
+  width: clamp(192px, 52vw, 240px);
+  height: clamp(144px, 39vw, 180px);
 }
 
 .sc-forge-crown-frame {
@@ -740,7 +787,8 @@
   overflow: visible;
 }
 
-.sc-crown-svg-forge {
+.sc-crown-stage-forge,
+.sc-crown-stage-victory {
   width: 100%;
   height: auto;
 }
@@ -835,7 +883,7 @@
   align-items: center;
   justify-content: center;
   width: clamp(200px, 52vw, 256px);
-  height: clamp(136px, 34vw, 170px);
+  height: clamp(150px, 39vw, 192px);
 }
 
 .sc-victory-rays {
@@ -874,15 +922,6 @@
   z-index: 3;
   width: clamp(178px, 46vw, 232px);
   animation: starCrownVictoryFloat 3.6s ease-in-out infinite;
-}
-
-.sc-crown-svg-victory {
-  width: 100%;
-  height: auto;
-}
-
-.sc-victory-showcase.is-complete .sc-svg-sheen-bar {
-  animation: starCrownSvgSheenIdle 3.4s ease-in-out 0.9s infinite;
 }
 
 .sc-victory-plaque {

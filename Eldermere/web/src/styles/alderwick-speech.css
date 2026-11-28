@@ -342,7 +342,7 @@
 }
 
 .tutorial-banner.tutorial-alderwick-host.is-top-aligned.is-crown-aligned {
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 .tutorial-banner.is-top-aligned .alderwick-scene.is-compact {
@@ -925,7 +925,7 @@ html.android-webview.alderwick-spotlight-shard .bottom-age-medallion .sp-round-w
 
 /* --------------------------------------------------------------------------
    Step 1 ("The Star-Crown") & Step 2 ("Stars: Eldermere's Magic")
-   Dim screen & spotlight Top-Center Star-Crown or Top-Right Stars pill
+   Dim screen & spotlight Top-Left Star-Crown or Top-Right Stars pill
    -------------------------------------------------------------------------- */
 .tutorial-stars-scrim {
   position: fixed;
@@ -943,13 +943,11 @@ html.alderwick-spotlight-crown .top-bar {
   z-index: 82;
 }
 
-html.alderwick-spotlight-crown .top-bar .top-cluster-left,
 html.alderwick-spotlight-crown .top-bar .top-cluster-right {
   opacity: 0.32;
   pointer-events: none;
 }
 
-html.alderwick-spotlight-crown .top-bar .top-cluster-left *,
 html.alderwick-spotlight-crown .top-bar .top-cluster-right * {
   pointer-events: none !important;
 }
@@ -962,7 +960,7 @@ html.alderwick-spotlight-crown .top-pill-crown {
 html.alderwick-spotlight-crown .top-pill-crown::after {
   content: '';
   position: absolute;
-  inset: -6px -10px;
+  inset: -6px -8px;
   border-radius: 999px;
   border: 3px solid #fbe8a6;
   box-shadow: 0 0 0 4px rgba(232, 193, 104, 0.35), 0 0 22px 6px rgba(251, 232, 166, 0.68);
@@ -982,14 +980,12 @@ html.alderwick-spotlight-stars .top-bar {
   z-index: 82;
 }
 
-html.alderwick-spotlight-stars .top-bar .top-cluster-left,
-html.alderwick-spotlight-stars .top-bar .top-cluster-center {
+html.alderwick-spotlight-stars .top-bar .top-cluster-left {
   opacity: 0.32;
   pointer-events: none;
 }
 
-html.alderwick-spotlight-stars .top-bar .top-cluster-left *,
-html.alderwick-spotlight-stars .top-bar .top-cluster-center * {
+html.alderwick-spotlight-stars .top-bar .top-cluster-left * {
   pointer-events: none !important;
 }
 

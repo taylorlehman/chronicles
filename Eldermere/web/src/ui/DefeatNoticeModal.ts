@@ -637,7 +637,7 @@ export class DefeatNoticeModal {
 
       // Highlight target empty socket as magnetic draw intensifies
       const slotIdx = getShardSlotIndex(shardFaction);
-      const targetSocket = inner.querySelector<SVGElement>(`[data-socket-slot="${slotIdx}"]`);
+      const targetSocket = inner.querySelector<HTMLElement>(`[data-socket-slot="${slotIdx}"]`);
       if (targetSocket) {
         targetSocket.style.opacity = '1';
       }

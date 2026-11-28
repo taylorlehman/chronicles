@@ -464,17 +464,31 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
         isHumanTurn: true,
       });
       const topRoot = topContainer.children[0];
+      expect(topRoot.innerHTML).toContain('top-cluster-left');
       expect(topRoot.innerHTML).toContain('top-pill-crown');
-      expect(topRoot.innerHTML).toContain('top-pill-realm');
-      expect(topRoot.innerHTML).toContain('Turn 1');
+      expect(topRoot.innerHTML).toContain('sc-crown-stage-hud');
+      expect(topRoot.innerHTML).toContain('data-keystone-color="white"');
+      expect(topRoot.innerHTML).toContain('crown-keystone-dormant.webp');
       expect(topRoot.innerHTML).toContain('is-bare');
       expect(topRoot.innerHTML).toContain('data-crown-count="2"');
       expect(topRoot.innerHTML).toContain('data-crown-total="4"');
+      expect(topRoot.innerHTML).not.toContain('top-cluster-center');
+      expect(topRoot.innerHTML).not.toContain('top-pill-realm');
+      expect(topRoot.innerHTML).not.toContain('Turn 1');
       expect(topRoot.innerHTML).not.toContain('sc-hud-velvet');
       expect(topRoot.innerHTML).not.toContain('sc-hud-counter');
       expect(topRoot.innerHTML).not.toContain('top-pill-leaderboard');
       expect(topRoot.innerHTML).not.toContain('data-action="leaderboard"');
       expect(topRoot.innerHTML).not.toContain('bottom-age-medallion');
+      expect(topRoot.innerHTML).not.toContain('feGaussianBlur');
+
+      // Left-aligned Crown inside .top-cluster-left
+      const leftPos = topRoot.innerHTML.indexOf('top-cluster-left');
+      const crownPos = topRoot.innerHTML.indexOf('top-pill-crown');
+      const rightPos = topRoot.innerHTML.indexOf('top-cluster-right');
+      expect(leftPos).toBeGreaterThan(-1);
+      expect(crownPos).toBeGreaterThan(leftPos);
+      expect(rightPos).toBeGreaterThan(crownPos);
 
       topBar.pulseCrown();
       expect(topRoot.classList.contains('is-pulse')).toBe(true);
@@ -615,12 +629,22 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
       const hud1 = renderStarCrownHud(['humans']);
       expect(hud1).toContain('data-crown-count="1"');
       expect(hud1).toContain('data-keystone-state="dormant"');
+      expect(hud1).toContain('data-keystone-color="white"');
+      expect(hud1).toContain('crown-keystone-dormant.webp');
+      expect(hud1).toContain('crown-slot-0-gold.webp');
+      expect(hud1).toContain('crown-slot-3-stone.webp');
+      expect(hud1).not.toContain('#DC4F42');
+      expect(hud1).not.toContain('#BC3A30');
 
       const hud4 = renderStarCrownHud(ALL_FACTIONS, { pulse: true });
       expect(hud4).toContain('data-crown-count="4"');
       expect(hud4).toContain('is-complete');
       expect(hud4).toContain('is-pulse');
       expect(hud4).toContain('data-keystone-state="ignited"');
+      expect(hud4).toContain('data-keystone-color="white"');
+      expect(hud4).toContain('crown-keystone-white.webp');
+      expect(hud4).toContain('crown-back-gold.webp');
+      expect(hud4).not.toContain('feGaussianBlur');
 
       const forge = renderStarCrownForge({
         beforeShards: ['humans'],
@@ -637,10 +661,12 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
         addedShards: ['orcs'],
       });
       expect(victory).toContain('data-crown-victory="true"');
+      expect(victory).toContain('crown-keystone-white.webp');
       expect(victory).not.toContain('feGaussianBlur');
 
       const shardSvg = renderCrownShardPiece('orcs');
       expect(shardSvg).toContain('data-floating-slot="3"');
+      expect(shardSvg).toContain('crown-shard-3.webp');
       expect(shardSvg).not.toContain('feGaussianBlur');
       expect(renderConstellationRingSvg()).toContain('sc-constellation-svg');
     });

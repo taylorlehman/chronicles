@@ -2,7 +2,7 @@ import { FACTION_DEFINITIONS } from '../game/data';
 import type { FactionId, PlayerAge, PlayerState } from '../game/types';
 import { FACTION_HERALDRY } from './Screens';
 import { STAR_CROWN_TOTAL_SHARDS, renderStarCrownHud } from './StarCrown';
-import { renderFactionCrest, renderIcon } from './icons';
+import { renderIcon } from './icons';
 
 export interface TopBarViewModel {
   player: PlayerState;
@@ -138,9 +138,7 @@ export class TopBar {
   }
 
   private render(vm: TopBarViewModel): void {
-    const playerDef = FACTION_DEFINITIONS[vm.player.faction];
     const activeDef = FACTION_DEFINITIONS[vm.activePlayer.faction];
-    const playerHeraldry = FACTION_HERALDRY[vm.player.faction];
     const activeHeraldry = FACTION_HERALDRY[vm.activePlayer.faction];
 
     const bannerKey = vm.isHumanTurn ? 'human' : `ai:${vm.activePlayer.id}:${vm.activePlayer.faction}`;
@@ -171,14 +169,9 @@ export class TopBar {
     const totalShards = STAR_CROWN_TOTAL_SHARDS;
     const shardCount = Math.min(totalShards, shards.length);
     const crownLabel = `Star-Crown: ${shardCount} of ${totalShards} pieces — View Crown Progress`;
-    const turn = Math.max(1, vm.turn ?? 1);
-    const maxTurns = vm.maxTurns ?? 0;
-    const turnLabel = maxTurns > 0 ? `Turn ${turn}/${maxTurns}` : `Turn ${turn}`;
 
     const barKey = [
       vm.player.faction,
-      turn,
-      maxTurns,
       vm.player.gold,
       vm.player.goldPerTurn,
       shards.join(','),
@@ -189,7 +182,7 @@ export class TopBar {
     this.lastBarKey = barKey;
 
     const detachedCls = this.crownDetached ? ' is-hero-detached' : '';
-    const centerCrownHtml = `
+    const leftCrownHtml = `
       <button
         type="button"
         class="top-pill-crown${detachedCls}"
@@ -203,19 +196,7 @@ export class TopBar {
 
     this.root.innerHTML = `
       <div class="top-cluster top-cluster-left">
-        <div
-          class="top-pill top-pill-realm"
-          title="${esc(playerDef.name)} · ${esc(turnLabel)}"
-        >
-          <span class="faction-crest-badge top-crest-badge" style="background: ${playerHeraldry};">
-            ${renderFactionCrest(vm.player.faction, 'icon icon-crest-sm')}
-          </span>
-          <span class="top-turn-val">${esc(turnLabel)}</span>
-        </div>
-      </div>
-
-      <div class="top-cluster top-cluster-center">
-        ${centerCrownHtml}
+        ${leftCrownHtml}
       </div>
 
       <div class="top-cluster top-cluster-right">
