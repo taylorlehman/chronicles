@@ -576,25 +576,6 @@ textarea {
   stroke-width: 2.1;
 }
 
-.tt-dock-badge {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #f5b833 0%, #c98314 100%);
-  border: 2px solid var(--ui-surface-solid);
-  color: #ffffff;
-  font-family: var(--font-ui) !important;
-  font-size: 13px;
-  font-weight: 900;
-  display: grid;
-  place-items: center;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
-}
-
 .tt-dock-label {
   padding: 3px 11px;
   border-radius: 8px;
@@ -686,25 +667,41 @@ textarea {
   stroke: #8c6419;
 }
 
-.codex-age-gem {
-  position: absolute;
-  bottom: -5px;
-  left: -5px;
-  min-width: 24px;
-  height: 22px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #f5b833 0%, #c98314 100%);
-  border: 2px solid var(--ui-surface-solid);
-  color: #1c1406;
-  font-family: var(--font-ui) !important;
-  font-size: 11px;
-  font-weight: 900;
+.codex-age-numeral {
+  font-family: Georgia, 'Noto Serif', 'Times New Roman', serif;
+  font-size: 30px;
+  font-weight: 700;
   line-height: 1;
-  display: grid;
-  place-items: center;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
-  z-index: 3;
+  letter-spacing: 0.04em;
+  padding-left: 0.04em;
+  transform: translateY(0.5px);
+  color: #8c5c0c;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+  user-select: none;
+  pointer-events: none;
+}
+
+.codex-age-numeral[data-codex-age='2'] {
+  font-size: 27px;
+  letter-spacing: 0.05em;
+  padding-left: 0.05em;
+}
+
+.codex-age-numeral[data-codex-age='3'] {
+  font-size: 23px;
+  letter-spacing: 0.03em;
+  padding-left: 0.03em;
+}
+
+[data-faction='elves'] .codex-age-numeral {
+  color: var(--tt-codex-ink);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+[data-faction='orcs'] .codex-age-numeral,
+[data-faction='dwarves'] .codex-age-numeral {
+  color: var(--tt-codex-ink);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 
 .codex-spent-pip {
@@ -729,22 +726,15 @@ textarea {
   stroke-width: 2.6;
 }
 
-.codex-progress-chip {
-  color: var(--ui-gold);
-  font-variant-numeric: tabular-nums;
-  margin-left: 2px;
-}
-
-.tt-dock-btn-codex .tt-dock-badge {
-  z-index: 3;
-}
-
 html.android-webview .codex-ring-seg.is-next-pulse {
   animation: none !important;
   stroke: #f5b833;
 }
 
-html.android-webview .codex-age-gem,
+html.android-webview .codex-age-numeral {
+  text-shadow: none !important;
+}
+
 html.android-webview .codex-spent-pip {
   box-shadow: none !important;
 }
@@ -1076,7 +1066,6 @@ html.android-webview .tt-champion-frame,
 html.android-webview .tt-cycle-medallion,
 html.android-webview .tt-play-btn,
 html.android-webview .tt-dock-medallion,
-html.android-webview .tt-dock-badge,
 html.android-webview .tt-dock-label,
 html.android-webview .action-tile-visual,
 html.android-webview .tile-cost-pill,
@@ -2354,13 +2343,13 @@ html.android-webview .sp-round-btn.is-targeting {
 }
 
 .age-up-panel {
-  width: min(410px, calc(100vw - 28px));
-  padding: 22px 18px 18px;
+  width: min(396px, calc(100vw - 28px));
+  padding: 22px 20px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .age-up-crest-ring {
@@ -2398,9 +2387,9 @@ html.android-webview .sp-round-btn.is-targeting {
   background: linear-gradient(180deg, #f5b833 0%, #c98314 100%);
   border: 2px solid var(--ui-rim);
   color: #1f1606;
-  font-family: var(--font-ui) !important;
+  font-family: Georgia, 'Noto Serif', 'Times New Roman', serif !important;
   font-size: 13px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.03em;
   display: grid;
   place-items: center;
@@ -2417,50 +2406,66 @@ html.android-webview .sp-round-btn.is-targeting {
 
 .age-up-summary {
   margin: 0;
-  font-size: 14px;
+  max-width: 33ch;
+  font-size: 14.5px;
   font-weight: 600;
-  line-height: 1.38;
+  line-height: 1.4;
   color: var(--ui-ink);
 }
 
-.age-up-unlock-strip {
+.age-up-milestone {
+  margin: 2px 0 0;
+  padding-top: 10px;
+  width: 100%;
+  border-top: 1px solid var(--ui-hairline);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ui-ink-muted);
+}
+
+.age-up-milestone strong {
+  color: var(--ui-ink);
+  font-weight: 800;
+}
+
+.age-up-superpower {
   width: 100%;
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 12px 4px 2px;
+  margin-top: 2px;
+  border-top: 1px solid var(--ui-hairline);
+}
+
+.age-up-superpower-label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #9c6a0e;
+}
+
+[data-faction='orcs'] .age-up-superpower-label,
+[data-faction='dwarves'] .age-up-superpower-label {
+  color: var(--ui-gold);
+}
+
+.age-up-superpower-heading {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--ui-surface-recessed);
-  border: 2px solid var(--ui-border-color);
-  font-size: 13.5px;
-  font-weight: 800;
-  color: var(--ui-ink);
-}
-
-.age-up-unlock-icon {
-  color: var(--ui-gold);
-  display: inline-flex;
-  flex-shrink: 0;
-}
-
-.age-up-superpower-card {
-  width: 100%;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 13px;
-  border-radius: 13px;
-  background: var(--ui-surface-recessed);
-  border: 2.5px solid var(--ui-gold);
-  text-align: left;
+  gap: 9px;
 }
 
 .age-up-superpower-icon {
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
-  border-radius: 11px;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 50%;
   background: var(--age-heraldry, var(--ui-accent));
   border: 2px solid var(--ui-rim);
   color: #ffffff;
@@ -2468,23 +2473,13 @@ html.android-webview .sp-round-btn.is-targeting {
   place-items: center;
 }
 
-.age-up-superpower-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.age-up-superpower-label {
-  font-size: 10.5px;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ui-gold);
+.age-up-superpower-icon .icon {
+  width: 18px;
+  height: 18px;
 }
 
 .age-up-superpower-name {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 900;
   line-height: 1.15;
   color: var(--ui-ink);
@@ -2492,23 +2487,25 @@ html.android-webview .sp-round-btn.is-targeting {
 
 .age-up-superpower-desc {
   margin: 0;
-  font-size: 13px;
+  max-width: 36ch;
+  font-size: 13.5px;
   font-weight: 600;
-  line-height: 1.32;
+  line-height: 1.38;
   color: var(--ui-ink-muted);
 }
 
 .age-up-superpower-hint {
-  margin: 3px 0 0;
-  font-size: 12px;
+  margin: 2px 0 0;
+  font-size: 12.5px;
   font-weight: 700;
-  line-height: 1.28;
+  line-height: 1.3;
   color: var(--ui-ink);
 }
 
 .age-up-cta {
   width: 100%;
   min-height: 48px;
+  margin-top: 4px;
   padding: 10px 18px;
   font-size: 16px;
   font-weight: 900;
@@ -2544,9 +2541,8 @@ html.android-webview .age-up-modal,
 html.android-webview .age-up-panel,
 html.android-webview .age-up-crest-medallion,
 html.android-webview .age-up-roman-badge,
-html.android-webview .age-up-superpower-card,
+html.android-webview .age-up-superpower,
 html.android-webview .age-up-superpower-icon,
-html.android-webview .age-up-unlock-strip,
 html.android-webview .age-up-cta {
   box-shadow: none !important;
   animation: none !important;

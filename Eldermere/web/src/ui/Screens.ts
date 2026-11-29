@@ -762,7 +762,7 @@ export class GameOverOverlay {
         </p>
 
         <button type="button" class="btn btn-cta btn-begin" data-action="play-again">
-          <span>New Campaign</span>
+          <span>Next Chronicle</span>
           ${renderIcon('chevronRight', 'icon')}
         </button>
       </div>
@@ -845,7 +845,7 @@ export class ResignationOverlay {
               </div>
             </div>
           `,
-          actionLabel: 'Return to Title',
+          actionLabel: 'Next Chronicle',
         },
       ],
       () => {

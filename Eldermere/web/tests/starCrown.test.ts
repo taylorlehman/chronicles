@@ -523,8 +523,10 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
       const actionRoot = actionContainer.children[0];
       expect(actionRoot.innerHTML).toContain('idle-codex-btn');
       expect(actionRoot.innerHTML).toContain('codex-ring-svg');
-      expect(actionRoot.innerHTML).toContain('data-codex-age="1"');
-      expect(actionRoot.innerHTML).toContain('1/7');
+      expect(actionRoot.innerHTML).toContain('<span class="codex-age-numeral" data-codex-age="1">I</span>');
+      expect(actionRoot.innerHTML).toContain('<span class="tt-dock-label">Codex</span>');
+      expect(actionRoot.innerHTML).not.toContain('tt-dock-badge');
+      expect(actionRoot.innerHTML).not.toContain('codex-progress-chip');
       expect(actionRoot.innerHTML).not.toContain('bottom-age-medallion');
       expect(actionRoot.innerHTML).not.toContain('idle-superpower-btn');
 
@@ -864,6 +866,8 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
       const resignHtml = resignContainer.children[0].innerHTML;
       expect(resignHtml).toContain('Crown Pieces');
       expect(resignHtml).toContain('2 / 4');
+      expect(resignHtml).toContain('Next Chronicle');
+      expect(resignHtml).not.toContain('Return to Title');
       expect(resignHtml).not.toContain('Glory Score');
       expect(resignHtml).not.toContain('9,999');
       resign.destroy();
@@ -887,6 +891,8 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
       (go as unknown as { stage: string; render: () => void }).render();
       expect(goRoot.innerHTML).toContain('>Crown<');
       expect(goRoot.innerHTML).toContain('4/4');
+      expect(goRoot.innerHTML).toContain('Next Chronicle');
+      expect(goRoot.innerHTML).not.toContain('New Campaign');
       expect(goRoot.innerHTML).not.toContain('>Glory<');
       expect(goRoot.innerHTML).not.toContain('Eternal Glory');
       go.destroy();

@@ -394,7 +394,8 @@ describe('Polish Adjustments — Tutorial Rings, Owning-City Pulse & Alderwick R
       const humanDefeatPromise = modal.show('humans', 'orcs', true, false);
       expect(modal.isHumanDefeated()).toBe(true);
       expect(modal.isHumanVictor()).toBe(false);
-      expect(root.innerHTML).toContain('Return to Main Menu');
+      expect(root.innerHTML).toContain('Next Chronicle');
+      expect(root.innerHTML).not.toContain('Return to Main Menu');
       modal.close();
       await humanDefeatPromise;
       expect(onClose).toHaveBeenLastCalledWith(true);

@@ -15,7 +15,6 @@ import type {
 import { FACTION_HERALDRY } from './Screens';
 import {
   renderActionIcon,
-  renderFactionCodexIcon,
   renderFactionEndTurnIcon,
   renderFactionSuperpowerIcon,
   renderIcon,
@@ -376,19 +375,9 @@ export class ActionBar {
       vm.superpowerLabel ?? vm.superpowerName,
     );
 
-    const techBadgeHtml =
-      vm.hasAffordableTech && vm.affordableTechCount > 0
-        ? `<span class="tt-dock-badge">${vm.affordableTechCount}</span>`
-        : '';
-
     const spentPipHtml = superpowerUsed
       ? `<span class="codex-spent-pip" aria-hidden="true">${renderIcon('check', 'icon icon-xs')}</span>`
       : '';
-
-    const codexLabelHtml =
-      clampedTechs < AGE_THRESHOLDS[3]
-        ? `Codex <span class="codex-progress-chip">${clampedTechs}/${AGE_THRESHOLDS[3]}</span>`
-        : 'Codex';
 
     const titleText =
       age === 1
@@ -410,13 +399,11 @@ export class ActionBar {
         <span class="codex-ring-wrap${isNearAge3 ? ' is-near-age3' : ''}${age === 3 ? ' is-age-three' : ''}">
           ${renderCodexRingSvg(clampedTechs, isNearAge3)}
           <span class="tt-dock-medallion" aria-hidden="true">
-            ${renderFactionCodexIcon(vm.playerFaction, 'icon')}
-            ${techBadgeHtml}
-            <span class="codex-age-gem" data-codex-age="${age}">${AGE_ROMAN[age]}</span>
+            <span class="codex-age-numeral" data-codex-age="${age}">${AGE_ROMAN[age]}</span>
             ${spentPipHtml}
           </span>
         </span>
-        <span class="tt-dock-label">${codexLabelHtml}</span>
+        <span class="tt-dock-label">Codex</span>
       </button>
     `;
   }

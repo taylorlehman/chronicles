@@ -82,39 +82,32 @@ export class AgeUpModal {
     const isAgeThree = vm.newAge === 3;
     const headline = isAgeThree ? 'Age III Reached!' : 'Age II Reached!';
     const summaryText = isAgeThree
-      ? `The ${factionDef.name} enter their zenith! Age III Capstone technologies are now unlocked in your Codex.`
+      ? `The ${factionDef.name} reach their zenith! Capstone technologies are now unlocked in your Codex.`
       : `The ${factionDef.name} advance! Age II technologies and elite units are now unlocked in your Codex.`;
 
     const spActionLabel = vm.superpowerShortLabel ?? vm.superpowerName ?? 'Superpower';
-    const superpowerCardHtml =
+    const detailHtml =
       isAgeThree && vm.superpowerName
         ? `
-          <div class="age-up-superpower-card" style="--age-heraldry: ${heraldry};">
-            <div class="age-up-superpower-icon" aria-hidden="true">
-              ${renderFactionSuperpowerIcon(vm.faction, 'icon icon-lg')}
+          <div class="age-up-superpower" style="--age-heraldry: ${heraldry};">
+            <div class="age-up-superpower-label">Superpower Unlocked &middot; 1&times; This Match</div>
+            <div class="age-up-superpower-heading">
+              <span class="age-up-superpower-icon" aria-hidden="true">
+                ${renderFactionSuperpowerIcon(vm.faction, 'icon')}
+              </span>
+              <span class="age-up-superpower-name">${esc(vm.superpowerName)}</span>
             </div>
-            <div class="age-up-superpower-copy">
-              <div class="age-up-superpower-label">Superpower Unlocked &middot; 1&times; This Match</div>
-              <div class="age-up-superpower-name">${esc(vm.superpowerName)}</div>
-              ${
-                vm.superpowerDescription
-                  ? `<p class="age-up-superpower-desc">${esc(vm.superpowerDescription)}</p>`
-                  : ''
-              }
-              <p class="age-up-superpower-hint">Tap <strong>${esc(spActionLabel)}</strong> on your bottom bar when ready &mdash; it clears away once used.</p>
-            </div>
+            ${
+              vm.superpowerDescription
+                ? `<p class="age-up-superpower-desc">${esc(vm.superpowerDescription)}</p>`
+                : ''
+            }
+            <p class="age-up-superpower-hint">Tap <strong>${esc(spActionLabel)}</strong> on your bottom bar when ready.</p>
           </div>
         `
-        : `
-          <div class="age-up-unlock-strip">
-            <span class="age-up-unlock-icon" aria-hidden="true">${renderIcon('codex', 'icon icon-sm')}</span>
-            <span>${
-              vm.superpowerName
-                ? `Age II branches unlocked &middot; 4 more techs reach Age III &amp; ${esc(vm.superpowerName)}`
-                : 'Age II Codex branches &amp; upgrades unlocked'
-            }</span>
-          </div>
-        `;
+        : !isAgeThree && vm.superpowerName
+          ? `<p class="age-up-milestone">4 more techs to Age III &amp; <strong>${esc(vm.superpowerName)}</strong></p>`
+          : '';
 
     this.root.setAttribute('aria-label', headline);
     this.root.innerHTML = `
@@ -129,7 +122,7 @@ export class AgeUpModal {
         <h2 class="age-up-headline">${headline}</h2>
         <p class="age-up-summary">${esc(summaryText)}</p>
 
-        ${superpowerCardHtml}
+        ${detailHtml}
 
         <button type="button" class="btn btn-cta age-up-cta" data-age-up-continue>
           <span>Onward</span>

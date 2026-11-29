@@ -232,18 +232,21 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
           selectedTile: null,
           combatPreview: null,
         });
-        expect(root.innerHTML).toContain('data-codex-age="1"');
-        expect(root.innerHTML).toContain('1/7');
+        expect(root.innerHTML).toContain('<span class="codex-age-numeral" data-codex-age="1">I</span>');
+        expect(root.innerHTML).toContain('<span class="tt-dock-label">Codex</span>');
+        expect(root.innerHTML).not.toContain('tt-dock-badge');
+        expect(root.innerHTML).not.toContain('codex-progress-chip');
+        expect(root.innerHTML).not.toContain('codex-age-gem');
         expect(root.innerHTML).not.toContain('idle-superpower-btn');
         expect(root.innerHTML).not.toContain('bottom-age-medallion');
 
-        // Age II near threshold (6/7): 7th segment pulses, still no superpower button
+        // Age II near threshold (6/7): 7th segment pulses, Roman II inside medallion, clean Codex label
         bar.update({
           isHumanTurn: true,
           playerFaction: faction,
           playerGold: 12,
           hasAffordableTech: true,
-          affordableTechCount: 1,
+          affordableTechCount: 3,
           remainingUnitsCount: 1,
           allUnitsActed: false,
           age: 2,
@@ -259,12 +262,14 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
           selectedTile: null,
           combatPreview: null,
         });
-        expect(root.innerHTML).toContain('data-codex-age="2"');
-        expect(root.innerHTML).toContain('6/7');
+        expect(root.innerHTML).toContain('<span class="codex-age-numeral" data-codex-age="2">II</span>');
+        expect(root.innerHTML).toContain('<span class="tt-dock-label">Codex</span>');
+        expect(root.innerHTML).not.toContain('tt-dock-badge');
+        expect(root.innerHTML).not.toContain('codex-progress-chip');
         expect(root.innerHTML).toContain('is-next-pulse');
         expect(root.innerHTML).not.toContain('idle-superpower-btn');
 
-        // Age III Ready (7/7): Superpower button enters with faction shortLabel
+        // Age III Ready (7/7): Superpower button enters with faction shortLabel, Roman III in Codex
         bar.update({
           isHumanTurn: true,
           playerFaction: faction,
@@ -289,7 +294,8 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         expect(root.innerHTML).toContain('idle-superpower-btn');
         expect(root.innerHTML).toContain('is-entering');
         expect(root.innerHTML).toContain(spDef.shortLabel);
-        expect(root.innerHTML).toContain('data-codex-age="3"');
+        expect(root.innerHTML).toContain('<span class="codex-age-numeral" data-codex-age="3">III</span>');
+        expect(root.innerHTML).toContain('<span class="tt-dock-label">Codex</span>');
 
         // Targeting state flips label to Cancel
         bar.update({
@@ -649,12 +655,52 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       expect(modalRoot.innerHTML).toContain('Age III Reached!');
       expect(modalRoot.innerHTML).toContain('1&times; This Match');
       expect(modalRoot.innerHTML).toContain('Volcano');
+      expect(modalRoot.innerHTML).not.toContain('age-up-superpower-card');
+      expect(modalRoot.innerHTML).not.toContain('age-up-unlock-strip');
       ageUpModal.destroy();
+    });
+
+    it('renders simplified Age II and Age III AgeUpModal layouts without tan gold-bordered inner boxes', () => {
+      installMockDom();
+      const container = new MockElement();
+      const modal = new AgeUpModal(container as unknown as HTMLElement, {});
+      const modalRoot = container.children[0];
+
+      // Age II
+      modal.open({
+        faction: 'humans',
+        newAge: 2,
+        superpowerName: SUPERPOWER_DEFINITIONS.humans.name,
+        superpowerShortLabel: SUPERPOWER_DEFINITIONS.humans.shortLabel,
+      });
+      expect(modalRoot.innerHTML).toContain('Age II Reached!');
+      expect(modalRoot.innerHTML).toContain('age-up-milestone');
+      expect(modalRoot.innerHTML).toContain('Raise Watchtower');
+      expect(modalRoot.innerHTML).not.toContain('age-up-unlock-strip');
+      expect(modalRoot.innerHTML).not.toContain('age-up-superpower-card');
+      expect(modalRoot.innerHTML).not.toContain('Age II branches unlocked');
+
+      // Age III
+      modal.open({
+        faction: 'elves',
+        newAge: 3,
+        superpowerName: SUPERPOWER_DEFINITIONS.elves.name,
+        superpowerShortLabel: SUPERPOWER_DEFINITIONS.elves.shortLabel,
+        superpowerDescription: SUPERPOWER_DEFINITIONS.elves.description,
+      });
+      expect(modalRoot.innerHTML).toContain('Age III Reached!');
+      expect(modalRoot.innerHTML).toContain('age-up-superpower');
+      expect(modalRoot.innerHTML).toContain('Starlit Eclipse');
+      expect(modalRoot.innerHTML).toContain('Eclipse');
+      expect(modalRoot.innerHTML).not.toContain('age-up-superpower-card');
+      expect(modalRoot.innerHTML).not.toContain('age-up-unlock-strip');
+
+      modal.destroy();
     });
   });
 
   describe('4. Tutorial Copy & Codex Spotlight Updates', () => {
-    it('connects Step 7/9 codex to Ages and activates alderwick-spotlight-codex on completion', () => {
+    it('connects Step 7/9 codex to Ages, preserves is-tutorial-target on Codex medallion, and activates alderwick-spotlight-codex on completion', () => {
       const { docElement } = installMockDom();
       const container = new MockElement();
       const tutorial = new TutorialController(container as unknown as HTMLElement, {});
@@ -663,6 +709,41 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
 
       tutorial.start('codex');
       expect(bannerEl.innerHTML).toContain('Age II');
+      expect(bannerEl.innerHTML).toContain('Tap <strong>Codex</strong> below');
+
+      // ActionBar Codex medallion receives is-tutorial-target and renders clean Roman I without badge or book SVG
+      const barContainer = new MockElement();
+      const bar = new ActionBar(barContainer as unknown as HTMLElement, { onAction: vi.fn() });
+      bar.update({
+        isHumanTurn: true,
+        playerFaction: 'humans',
+        playerGold: 8,
+        hasAffordableTech: true,
+        affordableTechCount: 3,
+        remainingUnitsCount: 1,
+        allUnitsActed: false,
+        age: 1,
+        techCount: 1,
+        selectionLayer: 'unit',
+        selectedUnit: null,
+        selectedCity: null,
+        selectedTile: null,
+        combatPreview: null,
+        tutorialTargetIdleAction: 'tech',
+      });
+      const barHtml = barContainer.children[0].innerHTML;
+      expect(barHtml).toContain('idle-codex-btn is-tutorial-target');
+      expect(barHtml).toContain('<span class="codex-age-numeral" data-codex-age="1">I</span>');
+      expect(barHtml).toContain('<span class="tt-dock-label">Codex</span>');
+      expect(barHtml).not.toContain('tt-dock-badge');
+      expect(barHtml).not.toContain('codex-age-gem');
+      // Inside the Codex medallion itself (between tt-dock-medallion and </span>\n        </span>), no book <svg>
+      const medallionMatch = barHtml.match(
+        /idle-codex-btn[\s\S]*?<span class="tt-dock-medallion"[^>]*>([\s\S]*?)<\/span>\s*<\/span>/,
+      );
+      expect(medallionMatch).not.toBeNull();
+      expect(medallionMatch![1]).not.toContain('<svg');
+      bar.destroy();
 
       tutorial.setContext({ faction: 'elves' });
       tutorial.completeAndCelebrate();

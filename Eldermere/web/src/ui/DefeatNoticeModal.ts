@@ -848,7 +848,7 @@ export class DefeatNoticeModal {
         </div>
 
         <button type="button" class="btn btn-cta defeat-notice-btn" data-action="continue">
-          <span>${isHumanDefeated ? 'Return to Main Menu' : 'Continue'}</span>
+          <span>${isHumanDefeated ? 'Next Chronicle' : 'Continue'}</span>
           ${renderIcon('chevronRight', 'icon icon-sm')}
         </button>
       </div>

@@ -450,7 +450,7 @@ describe('AI Turn Lifecycle & Anti-Hang Regressions', () => {
     expect(loadSavedCampaign()?.state.activePlayerIndex).toBe(0);
   });
 
-  it('Root Cause 3 & Item 4: DefeatNoticeModal shows "Return to Main Menu" on human defeat, "Continue" on rival elimination, and passes isHumanDefeated to onClose', async () => {
+  it('Root Cause 3 & Item 4: DefeatNoticeModal shows "Next Chronicle" on human defeat, "Continue" on rival elimination, and passes isHumanDefeated to onClose', async () => {
     const prevDoc = (globalThis as unknown as { document?: unknown }).document;
     (globalThis as unknown as { document: { createElement: () => MockElement } }).document = {
       createElement: () => new MockElement(),
@@ -466,6 +466,7 @@ describe('AI Turn Lifecycle & Anti-Hang Regressions', () => {
       expect(modal.isOpen()).toBe(true);
       expect(modal.isHumanDefeated()).toBe(false);
       expect(modalRoot.innerHTML).toContain('Continue');
+      expect(modalRoot.innerHTML).not.toContain('Next Chronicle');
       expect(modalRoot.innerHTML).not.toContain('Return to Main Menu');
       modal.close();
       await rivalPromise;
@@ -474,12 +475,13 @@ describe('AI Turn Lifecycle & Anti-Hang Regressions', () => {
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(onClose).toHaveBeenLastCalledWith(false);
 
-      // 2. Human civilization defeated -> "Return to Main Menu", onClose(true)
+      // 2. Human civilization defeated -> "Next Chronicle", onClose(true)
       const humanPromise = modal.show('humans', 'orcs', true);
       expect(modal.isOpen()).toBe(true);
       expect(modal.isHumanDefeated()).toBe(true);
       expect(modalRoot.attributes.get('data-human-defeated')).toBe('true');
-      expect(modalRoot.innerHTML).toContain('Return to Main Menu');
+      expect(modalRoot.innerHTML).toContain('Next Chronicle');
+      expect(modalRoot.innerHTML).not.toContain('Return to Main Menu');
       modal.close();
       await humanPromise;
 
