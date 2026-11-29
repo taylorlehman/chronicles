@@ -10,7 +10,7 @@ import {
   getDefeatChronicle,
 } from './alderwick';
 import {
-  isAndroidApp,
+  isNativeApp,
   requestAndroidStateResetAndExit,
   triggerAndroidHaptic,
 } from './androidBridge';
@@ -338,7 +338,7 @@ export class TitleScreen {
           this.syncSelectionState();
         }
 
-        if (faction === 'dwarves' && isAndroidApp()) {
+        if (faction === 'dwarves' && isNativeApp()) {
           const now = Date.now();
           if (now - this.lastDwarfTapMs > 2500) {
             this.dwarfResetTaps = 0;

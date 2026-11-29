@@ -88,7 +88,7 @@ import {
   type TutorialStage,
 } from './TutorialController';
 import {
-  isAndroidApp,
+  isNativeApp,
   notifyAndroidGameReady,
   shouldAutoStartAndroidTutorial,
   triggerAndroidHaptic,
@@ -404,7 +404,7 @@ export class AppController {
     this.titleScreen.setSavedCampaign(savedSummary);
 
     if (
-      isAndroidApp() &&
+      isNativeApp() &&
       !isTutorialCompleted() &&
       !savedSummary &&
       shouldAutoStartAndroidTutorial()
@@ -712,7 +712,7 @@ export class AppController {
       !this.hasAutoStartedFirstRunTutorial &&
       !this.state &&
       this.isTitleDioramaActive &&
-      isAndroidApp() &&
+      isNativeApp() &&
       shouldAutoStartAndroidTutorial() &&
       !isTutorialCompleted() &&
       !loadSavedCampaign()

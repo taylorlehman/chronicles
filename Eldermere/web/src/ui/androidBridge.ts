@@ -7,9 +7,12 @@ export interface EldermereAndroidBridge {
   shouldAutoStartTutorial?: () => boolean;
 }
 
+export type NativeBridge = EldermereAndroidBridge;
+
 declare global {
   interface Window {
     EldermereAndroid?: EldermereAndroidBridge;
+    EldermereIOS?: EldermereAndroidBridge;
     __eldermereHandleBack?: () => boolean;
     __eldermereSetPaused?: (paused: boolean) => void;
     __eldermereOnSizzleFinished?: () => void;
@@ -27,13 +30,22 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && window.E
   document.documentElement.classList.add('android-webview');
 }
 
+if (typeof window !== 'undefined' && typeof document !== 'undefined' && window.EldermereIOS) {
+  document.documentElement.classList.add('ios-webview');
+}
+
+function getNativeBridge(): EldermereAndroidBridge | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return window.EldermereAndroid ?? window.EldermereIOS;
+}
+
 export function notifyAndroidGameReady(): void {
   if (gameReadyNotified || typeof window === 'undefined') return;
   gameReadyNotified = true;
   try {
-    window.EldermereAndroid?.onGameReady?.();
+    getNativeBridge()?.onGameReady?.();
   } catch {
-    // Ignore bridge failures when running outside Android WebView
+    // Ignore bridge failures when running outside native WebView
   }
 }
 
@@ -41,10 +53,18 @@ export function isAndroidApp(): boolean {
   return typeof window !== 'undefined' && Boolean(window.EldermereAndroid);
 }
 
+export function isIOSApp(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.EldermereIOS);
+}
+
+export function isNativeApp(): boolean {
+  return isAndroidApp() || isIOSApp();
+}
+
 export function shouldAutoStartAndroidTutorial(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    return Boolean(window.EldermereAndroid?.shouldAutoStartTutorial?.());
+    return Boolean(getNativeBridge()?.shouldAutoStartTutorial?.());
   } catch {
     return false;
   }
@@ -53,21 +73,22 @@ export function shouldAutoStartAndroidTutorial(): boolean {
 export function triggerAndroidHaptic(style: AndroidHapticStyle): void {
   if (typeof window === 'undefined') return;
   try {
-    window.EldermereAndroid?.haptic?.(style);
+    getNativeBridge()?.haptic?.(style);
   } catch {
-    // Ignore bridge failures when running outside Android WebView
+    // Ignore bridge failures when running outside native WebView
   }
 }
 
 export function requestAndroidStateResetAndExit(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    if (typeof window.EldermereAndroid?.resetAppStateAndExit === 'function') {
-      window.EldermereAndroid.resetAppStateAndExit();
+    const bridge = getNativeBridge();
+    if (typeof bridge?.resetAppStateAndExit === 'function') {
+      bridge.resetAppStateAndExit();
       return true;
     }
   } catch {
-    // Ignore bridge failures when running outside Android WebView
+    // Ignore bridge failures when running outside native WebView
   }
   return false;
 }

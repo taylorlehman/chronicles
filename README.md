@@ -8,7 +8,8 @@ A collection of Chronicles strategy games.
 Chronicles
 └── Eldermere
     ├── web/      # Chronicles of Eldermere — Three.js + TypeScript web client
-    └── android/  # Chronicles of Eldermere — Kotlin + Gradle Android app
+    ├── android/  # Chronicles of Eldermere — Kotlin + Gradle Android app
+    └── ios/      # Chronicles of Eldermere — Swift + UIKit + WKWebView iOS/iPadOS app
 ```
 
 ## Chronicles of Eldermere (Web)
@@ -38,4 +39,31 @@ Install onto a connected device or emulator:
 
 ```bash
 ./gradlew installDebug
+```
+
+## Chronicles of Eldermere (iOS)
+
+- **Bundle ID:** `com.taylorlehman.chronicles.eldermere` (`iOS 16.0+`, Universal iPhone & iPad)
+- **Source:** [`Eldermere/ios/`](./Eldermere/ios/)
+- Offline-bundled Three.js 3D game via `WKURLSchemeHandler` (`eldermere://app/index.html`), native LaunchScreen & full-bleed Launch Loading Screen, first-run portrait/landscape Sizzle Video intro (`AVPlayer`), safe-area HUD insets, `UIKit` haptics bridge, and in-place state reset.
+
+```bash
+cd Eldermere/ios
+./sync-web.sh
+xcodebuild -project Eldermere.xcodeproj \
+  -scheme Eldermere \
+  -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' \
+  CODE_SIGNING_ALLOWED=NO \
+  build
+```
+
+Run the XCTest suite on an iOS Simulator:
+
+```bash
+xcodebuild -project Eldermere.xcodeproj \
+  -scheme Eldermere \
+  -sdk iphonesimulator \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  test
 ```

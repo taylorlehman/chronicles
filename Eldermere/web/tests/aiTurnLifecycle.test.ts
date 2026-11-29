@@ -21,7 +21,14 @@ import type { WorldBadges } from '../src/render/WorldBadges';
 import { AppController } from '../src/ui/AppController';
 import { DefeatNoticeModal } from '../src/ui/DefeatNoticeModal';
 import { DIFFICULTY_LABELS, formatDifficultyLabel, nextDifficulty } from '../src/ui/Screens';
-import { isAndroidApp, shouldAutoStartAndroidTutorial } from '../src/ui/androidBridge';
+import {
+  isAndroidApp,
+  isIOSApp,
+  isNativeApp,
+  requestAndroidStateResetAndExit,
+  shouldAutoStartAndroidTutorial,
+  triggerAndroidHaptic,
+} from '../src/ui/androidBridge';
 import {
   clearSavedCampaign,
   loadSavedCampaign,
@@ -877,5 +884,79 @@ describe('AI Turn Lifecycle & Anti-Hang Regressions', () => {
     (harness as unknown as { isTitleDioramaActive: boolean }).isTitleDioramaActive = true;
     (harness as unknown as { handleAndroidSizzleFinished: () => void }).handleAndroidSizzleFinished();
     expect(mounted).toHaveLength(1);
+  });
+
+  it('Item 4: iOS bridge (window.EldermereIOS) routes native helpers & idempotently starts first-run tutorial', () => {
+    const win = globalThis.window as unknown as {
+      EldermereAndroid?: unknown;
+      EldermereIOS?: {
+        shouldAutoStartTutorial?: () => boolean;
+        haptic?: (style: string) => void;
+        resetAppStateAndExit?: () => void;
+      };
+    };
+
+    const haptics: string[] = [];
+    let resetCalled = 0;
+
+    try {
+      delete win.EldermereAndroid;
+      win.EldermereIOS = {
+        shouldAutoStartTutorial: () => true,
+        haptic: (style) => {
+          haptics.push(style);
+        },
+        resetAppStateAndExit: () => {
+          resetCalled += 1;
+        },
+      };
+
+      expect(isAndroidApp()).toBe(false);
+      expect(isIOSApp()).toBe(true);
+      expect(isNativeApp()).toBe(true);
+      expect(shouldAutoStartAndroidTutorial()).toBe(true);
+
+      triggerAndroidHaptic('capture');
+      expect(haptics).toEqual(['capture']);
+      expect(requestAndroidStateResetAndExit()).toBe(true);
+      expect(resetCalled).toBe(1);
+
+      const dummyState = createGame({
+        humanFaction: 'humans',
+        difficulty: 'normal',
+        mapSize: 16,
+        maxTurns: 0,
+        seed: 654,
+      });
+      const human = dummyState.players.find((p) => p.isHuman)!;
+      const harness = createAppControllerHarness(dummyState, human.id);
+      harness.state = null;
+      (harness as unknown as { isTitleDioramaActive: boolean }).isTitleDioramaActive = true;
+      (harness as unknown as { hasAutoStartedFirstRunTutorial: boolean }).hasAutoStartedFirstRunTutorial = false;
+
+      const mounted: Array<{ state: GameState; stage: string | null }> = [];
+      (harness as unknown as { mountActiveGame: ReturnType<typeof vi.fn> }).mountActiveGame = vi.fn(
+        (s: GameState, _pid: PlayerId, stage: string | null) => {
+          harness.state = s;
+          (harness as unknown as { isTitleDioramaActive: boolean }).isTitleDioramaActive = false;
+          mounted.push({ state: s, stage });
+        },
+      );
+
+      (harness as unknown as { handleAndroidSizzleFinished: () => void }).handleAndroidSizzleFinished();
+      expect(mounted).toHaveLength(1);
+      expect(mounted[0].stage).toBe('intro');
+      expect(mounted[0].state.config.difficulty).toBe('easy');
+      expect(mounted[0].state.config.mapSize).toBe(16);
+      expect(mounted[0].state.players.find((p) => p.isHuman)?.faction).toBe('humans');
+
+      // Idempotent on subsequent calls
+      harness.state = null;
+      (harness as unknown as { isTitleDioramaActive: boolean }).isTitleDioramaActive = true;
+      (harness as unknown as { handleAndroidSizzleFinished: () => void }).handleAndroidSizzleFinished();
+      expect(mounted).toHaveLength(1);
+    } finally {
+      delete win.EldermereIOS;
+    }
   });
 });

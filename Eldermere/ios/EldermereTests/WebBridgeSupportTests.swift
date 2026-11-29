@@ -1,0 +1,73 @@
+@testable import Eldermere
+import XCTest
+
+final class WebBridgeSupportTests: XCTestCase {
+    func testSafeAreaInsetsFormatsPointsAndCssScript() {
+        let insets = SafeAreaInsets.clamped(top: 59, bottom: 34, left: 0, right: 16.5)
+        XCTAssertEqual(insets.top, 59, accuracy: 0.001)
+        XCTAssertEqual(insets.bottom, 34, accuracy: 0.001)
+        XCTAssertEqual(insets.left, 0, accuracy: 0.001)
+        XCTAssertEqual(insets.right, 16.5, accuracy: 0.001)
+
+        let script = insets.toCssInjectionScript()
+        XCTAssertTrue(script.contains("'--safe-top','59.00px'"))
+        XCTAssertTrue(script.contains("'--safe-bottom','34.00px'"))
+        XCTAssertTrue(script.contains("'--safe-left','0.00px'"))
+        XCTAssertTrue(script.contains("'--safe-right','16.50px'"))
+    }
+
+    func testSafeAreaInsetsClampsNegativeAndNonFiniteValues() {
+        let insets = SafeAreaInsets.clamped(
+            top: -12,
+            bottom: 20,
+            left: .nan,
+            right: .infinity
+        )
+        XCTAssertEqual(insets.top, 0, accuracy: 0.001)
+        XCTAssertEqual(insets.bottom, 20, accuracy: 0.001)
+        XCTAssertEqual(insets.left, 0, accuracy: 0.001)
+        XCTAssertEqual(insets.right, 0, accuracy: 0.001)
+    }
+
+    func testHapticStyleParsesKnownAndUnknownWireValues() {
+        XCTAssertEqual(HapticStyle.fromWireValue("tap"), .tap)
+        XCTAssertEqual(HapticStyle.fromWireValue("SELECT"), .select)
+        XCTAssertEqual(HapticStyle.fromWireValue(" combat "), .combat)
+        XCTAssertEqual(HapticStyle.fromWireValue("capture"), .capture)
+        XCTAssertEqual(HapticStyle.fromWireValue("victory"), .victory)
+        XCTAssertEqual(HapticStyle.fromWireValue(nil), .tap)
+        XCTAssertEqual(HapticStyle.fromWireValue("unknown"), .tap)
+    }
+
+    func testWebOriginPolicyAllowsOnlyBundledAssetsAndHttpsFonts() {
+        XCTAssertTrue(WebOriginPolicy.isAppAssetURL(URL(string: "eldermere://app/index.html")))
+        XCTAssertTrue(WebOriginPolicy.isAppAssetURL(URL(string: "ELDERMERE://APP/assets/main.js")))
+        XCTAssertFalse(WebOriginPolicy.isAppAssetURL(URL(string: "https://appassets.androidplatform.net/assets/www/index.html")))
+        XCTAssertFalse(WebOriginPolicy.isAppAssetURL(URL(string: "http://app/index.html")))
+        XCTAssertFalse(WebOriginPolicy.isAppAssetURL(URL(string: "file:///index.html")))
+        XCTAssertFalse(WebOriginPolicy.isAppAssetURL(URL(string: "eldermere://other/index.html")))
+
+        XCTAssertTrue(WebOriginPolicy.isAllowedSubresourceURL(URL(string: "eldermere://app/assets/font.woff2")))
+        XCTAssertTrue(WebOriginPolicy.isAllowedSubresourceURL(URL(string: "https://fonts.googleapis.com/css2")))
+        XCTAssertTrue(WebOriginPolicy.isAllowedSubresourceURL(URL(string: "https://fonts.gstatic.com/s/font.woff2")))
+        XCTAssertFalse(WebOriginPolicy.isAllowedSubresourceURL(URL(string: "http://fonts.googleapis.com/css2")))
+        XCTAssertFalse(WebOriginPolicy.isAllowedSubresourceURL(URL(string: "https://evil.example/payload.js")))
+    }
+
+    func testSplashDismissPolicyEnforcesMinimumDisplayDuration() {
+        XCTAssertEqual(SplashDismissPolicy.remainingDelayMs(launchElapsedMs: 1000, nowElapsedMs: 1000), 1500)
+        XCTAssertEqual(SplashDismissPolicy.remainingDelayMs(launchElapsedMs: 1000, nowElapsedMs: 1600), 900)
+        XCTAssertEqual(SplashDismissPolicy.remainingDelayMs(launchElapsedMs: 1000, nowElapsedMs: 3000), 0)
+    }
+
+    func testBridgeUserScriptInjectsFirstRunFlagAndClass() {
+        let firstRunScript = EldermereBridgeScript.makeUserScriptSource(isFirstRun: true)
+        XCTAssertTrue(firstRunScript.contains("classList.add('ios-webview')"))
+        XCTAssertTrue(firstRunScript.contains("window.EldermereIOS"))
+        XCTAssertTrue(firstRunScript.contains("return true;"))
+
+        let repeatScript = EldermereBridgeScript.makeUserScriptSource(isFirstRun: false)
+        XCTAssertTrue(repeatScript.contains("return false;"))
+        XCTAssertFalse(repeatScript.contains("return true;"))
+    }
+}

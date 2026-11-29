@@ -16,3 +16,9 @@ Eldermere/android/local.properties
 Eldermere/android/art-staging/
 *.iml
 .idea/
+
+# iOS / Xcode build artifacts & user state
+Eldermere/ios/build/
+Eldermere/ios/DerivedData/
+*.xcuserdata/
+xcuserdata/

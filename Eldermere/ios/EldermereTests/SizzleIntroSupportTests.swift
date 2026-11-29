@@ -1,0 +1,213 @@
+@testable import Eldermere
+import XCTest
+
+final class SizzleIntroSupportTests: XCTestCase {
+    private final class InMemorySizzleStore: SizzleIntroStore {
+        private(set) var seen: Bool
+        private(set) var markSeenCalls = 0
+
+        init(initialSeen: Bool = false) {
+            self.seen = initialSeen
+        }
+
+        func hasSeenSizzleVideo() -> Bool {
+            seen
+        }
+
+        func markSizzleVideoSeen() {
+            seen = true
+            markSeenCalls += 1
+        }
+
+        func clearAll() {
+            seen = false
+        }
+    }
+
+    func testClearAllResetsSeenFlagSoNextLaunchPlaysSizzleAgain() {
+        let store = InMemorySizzleStore(initialSeen: true)
+        XCTAssertEqual(SizzleIntroStateMachine(store: store).phase, .notNeeded)
+
+        store.clearAll()
+
+        let nextLaunch = SizzleIntroStateMachine(store: store)
+        XCTAssertFalse(store.hasSeenSizzleVideo())
+        XCTAssertEqual(nextLaunch.phase, .waitingForLoading)
+        XCTAssertTrue(nextLaunch.shouldPrepareSizzle)
+    }
+
+    func testFirstRunPrePreparedDuringLoadingPlaysAfterLoadingAndMarksSeen() {
+        let store = InMemorySizzleStore(initialSeen: false)
+        let machine = SizzleIntroStateMachine(store: store)
+
+        XCTAssertEqual(machine.phase, .waitingForLoading)
+        XCTAssertTrue(machine.shouldPrepareSizzle)
+        XCTAssertFalse(machine.isSizzleOverlayActive)
+        XCTAssertFalse(machine.isMuted)
+
+        // Player prepares while loading screen is still showing
+        XCTAssertEqual(machine.onMediaPrepared(isAppActive: true), .none)
+        XCTAssertTrue(machine.isMediaPrepared)
+        XCTAssertFalse(store.seen)
+
+        // Loading dismisses -> starts playback immediately & marks seen
+        XCTAssertEqual(machine.onLoadingOverlayDismissed(isAppActive: true), .startPlayback)
+        XCTAssertEqual(machine.phase, .playing)
+        XCTAssertTrue(machine.isSizzleOverlayActive)
+        XCTAssertTrue(store.seen)
+
+        // Natural completion -> reveals game
+        XCTAssertEqual(machine.onPlaybackCompleted(), .finishAndRevealGame)
+        XCTAssertEqual(machine.phase, .finished)
+        XCTAssertFalse(machine.isSizzleOverlayActive)
+
+        // Subsequent completion or skip calls are no-ops
+        XCTAssertEqual(machine.onPlaybackCompleted(), .none)
+        XCTAssertEqual(machine.onSkipRequested(), .none)
+    }
+
+    func testFirstRunLoadingDismissesBeforePreparedWaitsThenStarts() {
+        let store = InMemorySizzleStore(initialSeen: false)
+        let machine = SizzleIntroStateMachine(store: store)
+
+        XCTAssertEqual(machine.onLoadingOverlayDismissed(isAppActive: true), .waitForPrepare)
+        XCTAssertEqual(machine.phase, .waitingForPrepare)
+        XCTAssertTrue(machine.isSizzleOverlayActive)
+
+        XCTAssertEqual(machine.onMediaPrepared(isAppActive: true), .startPlayback)
+        XCTAssertEqual(machine.phase, .playing)
+        XCTAssertTrue(store.seen)
+    }
+
+    func testSubsequentLaunchSkipsSizzleCompletely() {
+        let store = InMemorySizzleStore(initialSeen: true)
+        let machine = SizzleIntroStateMachine(store: store)
+
+        XCTAssertEqual(machine.phase, .notNeeded)
+        XCTAssertFalse(machine.shouldPrepareSizzle)
+        XCTAssertFalse(machine.isSizzleOverlayActive)
+
+        XCTAssertEqual(machine.onLoadingOverlayDismissed(isAppActive: true), .none)
+        XCTAssertEqual(machine.phase, .notNeeded)
+        XCTAssertEqual(store.markSeenCalls, 0)
+    }
+
+    func testSkipDuringPlaybackMarksSeenAndRevealsGame() {
+        let store = InMemorySizzleStore(initialSeen: false)
+        let machine = SizzleIntroStateMachine(store: store)
+
+        _ = machine.onMediaPrepared(isAppActive: true)
+        _ = machine.onLoadingOverlayDismissed(isAppActive: true)
+        XCTAssertEqual(machine.phase, .playing)
+
+        XCTAssertEqual(machine.onSkipRequested(), .finishAndRevealGame)
+        XCTAssertEqual(machine.phase, .finished)
+        XCTAssertTrue(store.seen)
+        XCTAssertFalse(machine.isSizzleOverlayActive)
+    }
+
+    func testPauseAndResumePreservesActiveSizzle() {
+        let store = InMemorySizzleStore(initialSeen: false)
+        let machine = SizzleIntroStateMachine(store: store)
+
+        _ = machine.onMediaPrepared(isAppActive: true)
+        _ = machine.onLoadingOverlayDismissed(isAppActive: true)
+        XCTAssertEqual(machine.phase, .playing)
+
+        XCTAssertEqual(machine.onAppPaused(), .pausePlayback)
+        XCTAssertEqual(machine.phase, .paused)
+        XCTAssertTrue(machine.isSizzleOverlayActive)
+
+        XCTAssertEqual(machine.onAppResumed(), .resumePlayback)
+        XCTAssertEqual(machine.phase, .playing)
+    }
+
+    func testLoadingDismissedWhileBackgroundedDefersStartUntilActive() {
+        let store = InMemorySizzleStore(initialSeen: false)
+        let machine = SizzleIntroStateMachine(store: store)
+
+        _ = machine.onMediaPrepared(isAppActive: false)
+        XCTAssertEqual(machine.onLoadingOverlayDismissed(isAppActive: false), .none)
+        XCTAssertEqual(machine.phase, .paused)
+        XCTAssertFalse(store.seen)
+
+        XCTAssertEqual(machine.onAppResumed(), .resumePlayback)
+        XCTAssertEqual(machine.phase, .playing)
+        XCTAssertTrue(store.seen)
+    }
+
+    func testPlaybackErrorOrTimeoutFallsBackAndMarksSeen() {
+        let store = InMemorySizzleStore(initialSeen: false)
+        let machine = SizzleIntroStateMachine(store: store)
+
+        XCTAssertEqual(machine.onPlaybackErrorOrTimeout(), .finishAndRevealGame)
+        XCTAssertEqual(machine.phase, .finished)
+        XCTAssertTrue(store.seen)
+        XCTAssertEqual(machine.onLoadingOverlayDismissed(isAppActive: true), .none)
+    }
+
+    func testMuteToggleDefaultsUnmutedAndToggles() {
+        let machine = SizzleIntroStateMachine(store: InMemorySizzleStore())
+        XCTAssertFalse(machine.isMuted)
+        XCTAssertTrue(machine.toggleMute())
+        XCTAssertTrue(machine.isMuted)
+        XCTAssertFalse(machine.toggleMute())
+        XCTAssertFalse(machine.isMuted)
+    }
+
+    func testIsFirstRunSessionStaysTrueForEntireFirstLaunchOnly() {
+        let store = InMemorySizzleStore(initialSeen: false)
+        let firstRun = SizzleIntroStateMachine(store: store)
+        XCTAssertTrue(firstRun.isFirstRunSession)
+
+        _ = firstRun.onMediaPrepared(isAppActive: true)
+        _ = firstRun.onLoadingOverlayDismissed(isAppActive: true)
+        XCTAssertTrue(store.seen)
+        XCTAssertTrue(firstRun.isFirstRunSession)
+
+        _ = firstRun.onPlaybackCompleted()
+        XCTAssertEqual(firstRun.phase, .finished)
+        XCTAssertTrue(firstRun.isFirstRunSession)
+
+        let secondLaunch = SizzleIntroStateMachine(store: store)
+        XCTAssertFalse(secondLaunch.isFirstRunSession)
+    }
+
+    func testSizzleMediaSelectorChoosesVariantAndResourceName() {
+        XCTAssertEqual(SizzleMediaSelector.selectVariant(isLandscape: false), .portrait)
+        XCTAssertEqual(SizzleMediaSelector.selectVariant(isLandscape: true), .landscape)
+        XCTAssertEqual(SizzleMediaSelector.selectResourceName(isLandscape: false), "eldermere_sizzle")
+        XCTAssertEqual(SizzleMediaSelector.selectResourceName(isLandscape: true), "eldermere_sizzle_land")
+    }
+
+    func testVideoGravityPolicyMatchesOrLetterboxesOrientations() {
+        // Matching orientations -> full-bleed aspectFill
+        XCTAssertEqual(
+            SizzleVideoGravityPolicy.selectScalingMode(viewWidth: 393, viewHeight: 852, videoWidth: 1080, videoHeight: 1920),
+            .aspectFill
+        )
+        XCTAssertEqual(
+            SizzleVideoGravityPolicy.selectScalingMode(viewWidth: 1024, viewHeight: 768, videoWidth: 1280, videoHeight: 720),
+            .aspectFill
+        )
+        // Square split-screen viewport -> aspectFill
+        XCTAssertEqual(
+            SizzleVideoGravityPolicy.selectScalingMode(viewWidth: 500, viewHeight: 500, videoWidth: 1080, videoHeight: 1920),
+            .aspectFill
+        )
+        // Mismatched orientations -> aspectFit so captions are never clipped
+        XCTAssertEqual(
+            SizzleVideoGravityPolicy.selectScalingMode(viewWidth: 852, viewHeight: 393, videoWidth: 1080, videoHeight: 1920),
+            .aspectFit
+        )
+        XCTAssertEqual(
+            SizzleVideoGravityPolicy.selectScalingMode(viewWidth: 393, viewHeight: 852, videoWidth: 1280, videoHeight: 720),
+            .aspectFit
+        )
+        // Zero dimensions fall back safely
+        XCTAssertEqual(
+            SizzleVideoGravityPolicy.selectScalingMode(viewWidth: 0, viewHeight: 852, videoWidth: 1080, videoHeight: 1920),
+            .aspectFill
+        )
+    }
+}
