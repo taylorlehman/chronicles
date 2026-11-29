@@ -1,5 +1,5 @@
 import { IMPROVEMENT_DEFINITIONS, TECH_DEFINITIONS, UNIT_DEFINITIONS } from '../game/data';
-import { AGE_ROMAN, AGE_THRESHOLDS } from '../game/rules';
+import { AGE_ROMAN, AGE_THRESHOLDS, SUPERPOWER_DEFINITIONS } from '../game/rules';
 import type {
   ActionOption,
   City,
@@ -131,25 +131,62 @@ const ACTION_3D_THUMB_KEYS: Record<string, string> = {
 };
 
 function shortSuperpowerLabel(faction: FactionId, name?: string): string {
+  const def = SUPERPOWER_DEFINITIONS[faction];
   const trimmed = name?.trim();
   if (trimmed) {
-    if (/eclipse/i.test(trimmed)) return 'Eclipse';
-    if (/volcano|eruption|doom/i.test(trimmed)) return 'Volcano';
-    if (/dragon|wyrm|drake/i.test(trimmed)) return 'Dragon';
-    if (/tower|beacon|citadel/i.test(trimmed)) return 'Tower';
-    if (trimmed.length <= 10) return trimmed;
-    return trimmed.split(/\s+/)[0] || trimmed;
+    if (trimmed === def.name) return def.shortLabel;
+    if (trimmed.length <= 12) return trimmed;
   }
-  switch (faction) {
-    case 'humans':
-      return 'Tower';
-    case 'orcs':
-      return 'Volcano';
-    case 'elves':
-      return 'Eclipse';
-    case 'dwarves':
-      return 'Dragon';
-  }
+  return def.shortLabel;
+}
+
+const CODEX_RING_SEGMENTS: ReadonlyArray<readonly [number, number]> = [
+  [-82.0, -40.43],
+  [-32.43, 9.14],
+  [17.14, 58.71],
+  [71.71, 113.29],
+  [121.29, 162.86],
+  [170.86, 212.43],
+  [220.43, 262.0],
+];
+
+function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const x1 = (cx + r * Math.cos(toRad(startDeg))).toFixed(2);
+  const y1 = (cy + r * Math.sin(toRad(startDeg))).toFixed(2);
+  const x2 = (cx + r * Math.cos(toRad(endDeg))).toFixed(2);
+  const y2 = (cy + r * Math.sin(toRad(endDeg))).toFixed(2);
+  return `M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}`;
+}
+
+function renderCodexRingSvg(clampedTechs: number, isNearAge3: boolean): string {
+  const segments = CODEX_RING_SEGMENTS.map(([startDeg, endDeg], idx) => {
+    const segNum = idx + 1;
+    const isFilled = segNum <= clampedTechs;
+    const isNextPulse = !isFilled && isNearAge3 && segNum === 7;
+    const cls = [
+      'codex-ring-seg',
+      isFilled ? 'is-filled' : '',
+      isNextPulse ? 'is-next-pulse' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return `<path class="${cls}" d="${arcPath(38, 38, 34.5, startDeg, endDeg)}" />`;
+  }).join('');
+
+  const age2Rad = (65.21 * Math.PI) / 180;
+  const age2X = (38 + 34.5 * Math.cos(age2Rad)).toFixed(2);
+  const age2Y = (38 + 34.5 * Math.sin(age2Rad)).toFixed(2);
+  const age2Reached = clampedTechs >= AGE_THRESHOLDS[2];
+  const age3Reached = clampedTechs >= AGE_THRESHOLDS[3];
+
+  return `
+    <svg class="codex-ring-svg" viewBox="0 0 76 76" aria-hidden="true">
+      ${segments}
+      <circle class="codex-ring-notch ${age2Reached ? 'is-lit' : ''}" cx="${age2X}" cy="${age2Y}" r="1.7" />
+      <polygon class="codex-ring-diamond ${age3Reached ? 'is-lit' : ''}" points="38,0.8 41.2,4 38,7.2 34.8,4" />
+    </svg>
+  `;
 }
 
 function esc(value: string): string {
@@ -248,6 +285,9 @@ function shortDisabledReason(opt: ActionOption, isHumanTurn: boolean): string | 
 export class ActionBar {
   private readonly root: HTMLElement;
   private readonly callbacks: ActionBarCallbacks;
+  private prevSuperpowerVisible = false;
+  private dissolvingTimer: number | null = null;
+  private dissolvingSnapshot: { faction: FactionId; label: string } | null = null;
 
   constructor(container: HTMLElement, callbacks: ActionBarCallbacks) {
     this.callbacks = callbacks;
@@ -265,6 +305,14 @@ export class ActionBar {
 
   private resizeObserver: ResizeObserver | null = null;
 
+  private clearDissolvingTimer(): void {
+    if (this.dissolvingTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.dissolvingTimer);
+      this.dissolvingTimer = null;
+    }
+    this.dissolvingSnapshot = null;
+  }
+
   private publishHeight(): void {
     const height = this.root.classList.contains('hidden') ? 0 : this.root.getBoundingClientRect().height;
     document.documentElement.style.setProperty('--bottom-hud-height', `${Math.round(height)}px`);
@@ -276,6 +324,8 @@ export class ActionBar {
   }
 
   public hide(): void {
+    this.clearDissolvingTimer();
+    this.prevSuperpowerVisible = false;
     this.root.classList.add('hidden');
   }
 
@@ -285,6 +335,7 @@ export class ActionBar {
   }
 
   public destroy(): void {
+    this.clearDissolvingTimer();
     this.resizeObserver?.disconnect();
     this.root.remove();
   }
@@ -302,114 +353,166 @@ export class ActionBar {
     this.bindEvents(vm);
   }
 
-  private renderAgeMedallion(vm: ActionBarViewModel): string {
+  private resolveAgeState(vm: ActionBarViewModel): { age: PlayerAge; clampedTechs: number } {
     const techCount =
       vm.techCount ??
       (vm.age === 3 ? AGE_THRESHOLDS[3] : vm.age === 2 ? AGE_THRESHOLDS[2] : 1);
     const age: PlayerAge =
       vm.age ??
       (techCount >= AGE_THRESHOLDS[3] ? 3 : techCount >= AGE_THRESHOLDS[2] ? 2 : 1);
-    const clampedTechs = Math.max(0, Math.min(7, techCount));
-    const superpowerUsed = Boolean(vm.superpowerUsed);
-    const fillRatio = superpowerUsed ? 0 : Math.min(1, clampedTechs / 7);
-    const superpowerTargeting = Boolean(vm.superpowerTargeting);
-    const canUseSuperpower = Boolean(vm.canUseSuperpower && !superpowerUsed);
-    const isSuperpowerMode = (canUseSuperpower || superpowerTargeting) && !superpowerUsed;
-    const isAlmost = clampedTechs === 6 && !superpowerUsed && !isSuperpowerMode;
-    const ageLabel = `Age ${AGE_ROMAN[age]}`;
-    const spName = vm.superpowerName ?? vm.superpowerLabel;
-    const superpowerShort = superpowerTargeting
-      ? 'Cancel'
-      : shortSuperpowerLabel(vm.playerFaction, spName);
-    const superpowerTitle = superpowerTargeting
-      ? 'Cancel superpower targeting'
-      : isSuperpowerMode
-        ? `Activate ${spName ?? superpowerShort}`
-        : `${ageLabel} (${clampedTechs}/7 to ${superpowerShort}) — Open Codex`;
-
-    const circum = 2 * Math.PI * 28;
-    const dashOffset = (circum * (1 - (isSuperpowerMode ? 1 : fillRatio))).toFixed(1);
-
-    const btnStateClass = superpowerTargeting
-      ? 'is-targeting'
-      : isSuperpowerMode
-        ? 'is-ready'
-        : superpowerUsed
-          ? 'is-spent'
-          : isAlmost
-            ? 'is-almost'
-            : 'is-dormant';
-
-    const badgeText = superpowerTargeting
-      ? 'CANCEL'
-      : isSuperpowerMode
-        ? 'READY'
-        : `AGE ${AGE_ROMAN[age]}`;
-
-    return `
-      <button
-        type="button"
-        class="tt-dock-btn tt-dock-btn-age bottom-age-medallion ${btnStateClass}"
-        data-age-medallion="true"
-        data-idle-action="${isSuperpowerMode ? 'superpower' : 'age'}"
-        title="${esc(superpowerTitle)}"
-        aria-label="${esc(superpowerTitle)}"
-      >
-        <span class="sp-round-wrap ${btnStateClass}">
-          <svg class="sp-ring-svg" viewBox="0 0 64 64" aria-hidden="true">
-            <circle class="sp-ring-bg" cx="32" cy="32" r="28" />
-            <circle
-              class="sp-ring-fg"
-              cx="32"
-              cy="32"
-              r="28"
-              stroke-dasharray="${circum.toFixed(1)}"
-              stroke-dashoffset="${dashOffset}"
-            />
-          </svg>
-          <span class="sp-round-btn ${btnStateClass}" aria-hidden="true">
-            <span class="sp-btn-gloss"></span>
-            ${isSuperpowerMode && !superpowerTargeting ? '<span class="sp-btn-sweep"></span>' : ''}
-            ${
-              superpowerTargeting
-                ? renderIcon('close', 'icon sp-round-icon')
-                : renderFactionSuperpowerIcon(vm.playerFaction, 'icon sp-round-icon')
-            }
-          </span>
-        </span>
-        <span class="tt-dock-label sp-round-badge ${btnStateClass}">${esc(badgeText)}</span>
-      </button>
-    `;
+    return {
+      age,
+      clampedTechs: Math.max(0, Math.min(AGE_THRESHOLDS[3], techCount)),
+    };
   }
 
-  private renderIdleBar(vm: ActionBarViewModel): string {
+  private renderCodexButton(vm: ActionBarViewModel): string {
+    const { age, clampedTechs } = this.resolveAgeState(vm);
+    const superpowerUsed = Boolean(vm.superpowerUsed);
+    const isNearAge3 = clampedTechs === AGE_THRESHOLDS[3] - 1 && !superpowerUsed;
+    const isCodexTarget = vm.tutorialTargetIdleAction === 'tech';
+    const spShort = shortSuperpowerLabel(
+      vm.playerFaction,
+      vm.superpowerLabel ?? vm.superpowerName,
+    );
+
     const techBadgeHtml =
       vm.hasAffordableTech && vm.affordableTechCount > 0
         ? `<span class="tt-dock-badge">${vm.affordableTechCount}</span>`
         : '';
 
+    const spentPipHtml = superpowerUsed
+      ? `<span class="codex-spent-pip" aria-hidden="true">${renderIcon('check', 'icon icon-xs')}</span>`
+      : '';
+
+    const codexLabelHtml =
+      clampedTechs < AGE_THRESHOLDS[3]
+        ? `Codex <span class="codex-progress-chip">${clampedTechs}/${AGE_THRESHOLDS[3]}</span>`
+        : 'Codex';
+
+    const titleText =
+      age === 1
+        ? `Open Tech Codex — Age I (${clampedTechs}/${AGE_THRESHOLDS[3]} techs, ${Math.max(1, AGE_THRESHOLDS[2] - clampedTechs)} more to Age II)`
+        : age === 2
+          ? `Open Tech Codex — Age II (${clampedTechs}/${AGE_THRESHOLDS[3]} techs, ${Math.max(1, AGE_THRESHOLDS[3] - clampedTechs)} more to Age III & ${spShort})`
+          : superpowerUsed
+            ? `Open Tech Codex — Age III (${spShort} used)`
+            : `Open Tech Codex — Age III (${spShort} ready)`;
+
+    return `
+      <button
+        type="button"
+        class="tt-dock-btn tt-dock-btn-codex idle-codex-btn${isNearAge3 ? ' is-near-age3' : ''}${isCodexTarget ? ' is-tutorial-target' : ''}"
+        data-idle-action="tech"
+        title="${esc(titleText)}"
+        aria-label="${esc(titleText)}"
+      >
+        <span class="codex-ring-wrap${isNearAge3 ? ' is-near-age3' : ''}${age === 3 ? ' is-age-three' : ''}">
+          ${renderCodexRingSvg(clampedTechs, isNearAge3)}
+          <span class="tt-dock-medallion" aria-hidden="true">
+            ${renderFactionCodexIcon(vm.playerFaction, 'icon')}
+            ${techBadgeHtml}
+            <span class="codex-age-gem" data-codex-age="${age}">${AGE_ROMAN[age]}</span>
+            ${spentPipHtml}
+          </span>
+        </span>
+        <span class="tt-dock-label">${codexLabelHtml}</span>
+      </button>
+    `;
+  }
+
+  private renderSuperpowerButton(vm: ActionBarViewModel): string {
+    const superpowerUsed = Boolean(vm.superpowerUsed);
+    const superpowerTargeting = Boolean(vm.superpowerTargeting);
+    const canUseSuperpower = Boolean(vm.canUseSuperpower && !superpowerUsed);
+    const isVisible = (canUseSuperpower || superpowerTargeting) && !superpowerUsed;
+    const spName = vm.superpowerName ?? vm.superpowerLabel;
+    const spShort = shortSuperpowerLabel(vm.playerFaction, vm.superpowerLabel ?? spName);
+
+    const isAndroidWebView =
+      typeof document !== 'undefined' &&
+      document.documentElement?.classList?.contains('android-webview');
+
+    if (isVisible) {
+      const entering = !this.prevSuperpowerVisible && !isAndroidWebView;
+      this.clearDissolvingTimer();
+      this.prevSuperpowerVisible = true;
+
+      const btnStateClass = superpowerTargeting ? 'is-targeting' : 'is-ready';
+      const titleText = superpowerTargeting
+        ? `Cancel ${spName ?? spShort} targeting`
+        : `Activate ${spName ?? spShort} (Age III Superpower)`;
+      const badgeText = superpowerTargeting ? 'Cancel' : spShort;
+
+      return `
+        <button
+          type="button"
+          class="tt-dock-btn tt-dock-btn-superpower idle-superpower-btn ${btnStateClass}${entering ? ' is-entering' : ''}"
+          data-idle-action="superpower"
+          title="${esc(titleText)}"
+          aria-label="${esc(titleText)}"
+        >
+          <span class="sp-round-wrap ${btnStateClass}">
+            <span class="sp-round-btn ${btnStateClass}" aria-hidden="true">
+              <span class="sp-btn-gloss"></span>
+              ${!superpowerTargeting ? '<span class="sp-btn-sweep"></span>' : ''}
+              ${
+                superpowerTargeting
+                  ? renderIcon('close', 'icon sp-round-icon')
+                  : renderFactionSuperpowerIcon(vm.playerFaction, 'icon sp-round-icon')
+              }
+            </span>
+          </span>
+          <span class="tt-dock-label sp-round-badge ${btnStateClass}">${esc(badgeText)}</span>
+        </button>
+      `;
+    }
+
+    if (this.prevSuperpowerVisible && superpowerUsed && !isAndroidWebView) {
+      this.prevSuperpowerVisible = false;
+      this.clearDissolvingTimer();
+      this.dissolvingSnapshot = { faction: vm.playerFaction, label: spShort };
+      if (typeof window !== 'undefined') {
+        this.dissolvingTimer = window.setTimeout(() => {
+          this.dissolvingTimer = null;
+          this.dissolvingSnapshot = null;
+          this.root.querySelector('.idle-superpower-btn.is-dissolving')?.remove();
+        }, 280);
+      }
+    } else if (!superpowerUsed) {
+      this.clearDissolvingTimer();
+      this.prevSuperpowerVisible = false;
+    } else {
+      this.prevSuperpowerVisible = false;
+    }
+
+    if (this.dissolvingSnapshot) {
+      return `
+        <div
+          class="tt-dock-btn tt-dock-btn-superpower idle-superpower-btn is-dissolving"
+          aria-hidden="true"
+        >
+          <span class="sp-round-wrap is-ready">
+            <span class="sp-round-btn is-ready">
+              ${renderFactionSuperpowerIcon(this.dissolvingSnapshot.faction, 'icon sp-round-icon')}
+            </span>
+          </span>
+          <span class="tt-dock-label sp-round-badge is-ready">${esc(this.dissolvingSnapshot.label)}</span>
+        </div>
+      `;
+    }
+
+    return '';
+  }
+
+  private renderIdleBar(vm: ActionBarViewModel): string {
     const shouldGlow = vm.isHumanTurn && vm.allUnitsActed;
-    const isCodexTarget = vm.tutorialTargetIdleAction === 'tech';
     const isEndTurnTarget = vm.tutorialTargetIdleAction === 'end-turn';
 
     return `
       <div class="idle-bottom-bar" role="toolbar" aria-label="Turn controls">
-        <button
-          type="button"
-          class="tt-dock-btn tt-dock-btn-codex idle-codex-btn${isCodexTarget ? ' is-tutorial-target' : ''}"
-          data-idle-action="tech"
-          title="Open Tech Codex"
-          aria-label="Open Tech Codex"
-        >
-          <span class="tt-dock-medallion" aria-hidden="true">
-            ${renderFactionCodexIcon(vm.playerFaction, 'icon')}
-            ${techBadgeHtml}
-          </span>
-          <span class="tt-dock-label">Codex</span>
-        </button>
-
-        ${this.renderAgeMedallion(vm)}
-
+        ${this.renderCodexButton(vm)}
+        ${this.renderSuperpowerButton(vm)}
         <button
           type="button"
           class="tt-dock-btn tt-dock-btn-end idle-end-turn-btn ${shouldGlow ? 'all-done' : ''}${isEndTurnTarget ? ' is-tutorial-target' : ''}"

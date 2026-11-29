@@ -447,34 +447,9 @@ textarea {
   color: var(--ui-ink-muted) !important;
 }
 
-.top-pill-turn,
-.top-pill-age {
+.top-pill-turn {
   min-width: 52px;
   justify-content: center;
-}
-
-.top-pill-age {
-  cursor: pointer;
-  touch-action: manipulation;
-  padding: 0 12px !important;
-}
-
-.top-pill-age:active {
-  transform: translateY(2px);
-  box-shadow:
-    0 2px 0 var(--ui-border-strong),
-    0 3px 8px rgba(0, 0, 0, 0.24),
-    var(--ui-inset-highlight) !important;
-}
-
-.top-pill-age .icon-age {
-  color: var(--ui-accent);
-  flex-shrink: 0;
-}
-
-[data-faction='orcs'] .top-pill-age .icon-age,
-[data-faction='dwarves'] .top-pill-age .icon-age {
-  color: var(--ui-gold);
 }
 
 .top-pill .icon-star {
@@ -502,14 +477,17 @@ textarea {
 }
 
 .idle-bottom-bar .idle-codex-btn {
+  grid-column: 1;
   justify-self: start;
 }
 
-.idle-bottom-bar .bottom-age-medallion {
+.idle-bottom-bar .idle-superpower-btn {
+  grid-column: 2;
   justify-self: center;
 }
 
 .idle-bottom-bar .idle-end-turn-btn {
+  grid-column: 3;
   justify-self: end;
 }
 
@@ -630,6 +608,145 @@ textarea {
   letter-spacing: 0.02em;
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.26);
   white-space: nowrap;
+}
+
+/* Unified Codex 7-Segment Age Progress Ring & Badges */
+@keyframes codexNextSegPulse {
+  0%,
+  100% {
+    stroke: rgba(245, 184, 51, 0.4);
+  }
+  50% {
+    stroke: #fde047;
+  }
+}
+
+.codex-ring-wrap {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  margin: -6px 0;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.codex-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 76px;
+  height: 76px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.codex-ring-seg {
+  fill: none;
+  stroke: rgba(28, 36, 52, 0.24);
+  stroke-width: 3.8;
+  stroke-linecap: round;
+  transition: stroke 220ms ease;
+}
+
+[data-faction='orcs'] .codex-ring-seg,
+[data-faction='dwarves'] .codex-ring-seg {
+  stroke: rgba(244, 236, 226, 0.22);
+}
+
+.codex-ring-seg.is-filled {
+  stroke: #f5b833;
+}
+
+.codex-ring-seg.is-next-pulse {
+  stroke: rgba(245, 184, 51, 0.55);
+  animation: codexNextSegPulse 1.3s ease-in-out infinite;
+}
+
+.codex-ring-notch {
+  fill: rgba(28, 36, 52, 0.28);
+}
+
+[data-faction='orcs'] .codex-ring-notch,
+[data-faction='dwarves'] .codex-ring-notch {
+  fill: rgba(244, 236, 226, 0.28);
+}
+
+.codex-ring-notch.is-lit {
+  fill: #f5b833;
+}
+
+.codex-ring-diamond {
+  fill: rgba(28, 36, 52, 0.28);
+  stroke: rgba(255, 255, 255, 0.32);
+  stroke-width: 0.7;
+}
+
+.codex-ring-diamond.is-lit {
+  fill: #fde047;
+  stroke: #8c6419;
+}
+
+.codex-age-gem {
+  position: absolute;
+  bottom: -5px;
+  left: -5px;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f5b833 0%, #c98314 100%);
+  border: 2px solid var(--ui-surface-solid);
+  color: #1c1406;
+  font-family: var(--font-ui) !important;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+  z-index: 3;
+}
+
+.codex-spent-pip {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ui-surface-solid);
+  border: 2px solid var(--ui-gold);
+  color: var(--ui-gold);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.32);
+  z-index: 3;
+}
+
+.codex-spent-pip .icon {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.6;
+}
+
+.codex-progress-chip {
+  color: var(--ui-gold);
+  font-variant-numeric: tabular-nums;
+  margin-left: 2px;
+}
+
+.tt-dock-btn-codex .tt-dock-badge {
+  z-index: 3;
+}
+
+html.android-webview .codex-ring-seg.is-next-pulse {
+  animation: none !important;
+  stroke: #f5b833;
+}
+
+html.android-webview .codex-age-gem,
+html.android-webview .codex-spent-pip {
+  box-shadow: none !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -1633,6 +1750,34 @@ html.android-webview .resignation-panel {
   color: var(--ui-ink);
 }
 
+.tech-age-mini-bar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 4px;
+  width: min(172px, 100%);
+}
+
+.tech-age-mini-pip {
+  flex: 1 1 0;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ui-hairline);
+  transition: background 180ms ease;
+}
+
+.tech-age-mini-pip.is-filled {
+  background: linear-gradient(90deg, #f5b833 0%, #c98314 100%);
+}
+
+.tech-age-mini-pip.is-age2-end {
+  margin-right: 4px;
+}
+
+.tech-card[aria-disabled='true'] {
+  cursor: pointer;
+}
+
 .tech-city-scale-note {
   display: inline-flex;
   align-items: center;
@@ -1710,7 +1855,7 @@ html.android-webview .resignation-panel {
 }
 
 /* Horizontal Swipeable / Side-Scrollable Codex Cards on Web & Larger Screens (NO vertical scroll!) */
-@media (min-width: 720px) {
+@media (min-width: 768px) {
   .tech-modal-panel {
     width: min(1100px, 94vw) !important;
     max-height: 90dvh !important;
@@ -1771,16 +1916,6 @@ html.android-webview .resignation-panel {
 }
 
 @media (max-width: 440px) {
-  .top-pill-age {
-    height: 36px !important;
-    min-height: 36px !important;
-    padding: 0 8px !important;
-  }
-
-  .top-age-val {
-    font-size: 13px !important;
-  }
-
   .tech-age-pill {
     font-size: 10.5px;
     padding: 1px 7px;
@@ -1788,7 +1923,6 @@ html.android-webview .resignation-panel {
 }
 
 /* Android WebView GPU Safety Overrides for all new Ages / Tap-to-Research / Codex elements */
-html.android-webview .top-pill-age,
 html.android-webview .action-tile.is-tech-locked .action-tile-visual,
 html.android-webview .tile-lock-badge,
 html.android-webview .tech-age-pill,
@@ -1801,11 +1935,6 @@ html.android-webview .tech-requirements-reason {
   transition: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-}
-
-html.android-webview .top-pill-age {
-  background: var(--ui-surface-solid) !important;
-  border-bottom: 4px solid var(--ui-border-strong) !important;
 }
 
 html.android-webview .action-tile.is-tech-locked .action-tile-visual {
@@ -1871,111 +2000,89 @@ html.android-webview .tech-confirm-card {
   100% { transform: translateX(220%) skewX(-24deg); opacity: 0; }
 }
 
-@keyframes spAlmostTremble {
-  0%, 100% { transform: rotate(0deg); }
-  25% { transform: rotate(-2deg); }
-  75% { transform: rotate(2deg); }
+@keyframes spMaterialize {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.72);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes spDissolve {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.68);
+  }
+}
+
+.idle-superpower-btn {
+  pointer-events: auto;
+  position: relative;
+}
+
+.idle-superpower-btn.is-entering {
+  animation: spMaterialize 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.idle-superpower-btn.is-dissolving {
+  pointer-events: none !important;
+  animation: spDissolve 260ms ease-in forwards;
 }
 
 .sp-round-wrap {
   position: relative;
-  width: 58px;
-  height: 58px;
+  width: 64px;
+  height: 64px;
   display: grid;
   place-items: center;
-  margin-top: -4px;
-  pointer-events: auto;
-}
-
-.sp-ring-svg {
-  position: absolute;
-  inset: 0;
-  width: 58px;
-  height: 58px;
-  transform: rotate(-90deg);
+  margin-top: 0;
   pointer-events: none;
-}
-
-.sp-ring-bg {
-  fill: none;
-  stroke: rgba(15, 23, 42, 0.72);
-  stroke-width: 5;
-}
-
-.sp-ring-fg {
-  fill: none;
-  stroke: var(--sp-ring-color);
-  stroke-width: 4.2;
-  stroke-linecap: round;
-  transition: stroke-dashoffset 320ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.sp-round-wrap.is-ready .sp-ring-fg {
-  stroke: #fde047;
-}
-
-.sp-round-wrap.is-targeting .sp-ring-fg {
-  stroke: #f87171;
 }
 
 .sp-round-btn {
   position: relative;
-  width: 46px;
-  height: 46px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   display: grid;
   place-items: center;
   overflow: hidden;
   padding: 0;
-  cursor: pointer;
   transition: transform 90ms ease, filter 200ms ease, box-shadow 200ms ease;
 }
 
-.sp-round-btn.is-dormant {
-  background: linear-gradient(180deg, #64748b 0%, #475569 55%, #334155 100%);
-  border: 2.5px solid #94a3b8;
-  color: rgba(226, 232, 240, 0.62);
-  box-shadow: 0 3px 0 #1e293b, inset 0 2px 3px rgba(255, 255, 255, 0.25);
-  filter: grayscale(0.65);
-}
-
-.sp-round-btn.is-almost {
-  background: linear-gradient(180deg, #78716c 0%, #57534e 55%, #44403c 100%);
-  border: 2.5px solid #f5b833;
-  color: #fde68a;
-  box-shadow: 0 3px 0 #292524, 0 0 14px var(--sp-ring-glow), inset 0 2px 4px rgba(255, 255, 255, 0.35);
-  animation: spAlmostTremble 0.32s ease-in-out infinite;
-}
-
 .sp-round-btn.is-ready {
-  width: 52px;
-  height: 52px;
+  width: 60px;
+  height: 60px;
   background: var(--sp-grad-ready);
   border: 3.5px solid #fde047;
   color: #ffffff;
   animation: spJewelPulse 1.35s ease-in-out infinite;
 }
 
-.sp-round-btn.is-ready:active {
-  transform: translateY(3px) scale(0.94) !important;
+.idle-superpower-btn:active .sp-round-btn.is-ready {
+  transform: translateY(2px) scale(0.95) !important;
   box-shadow: 0 2px 0 var(--sp-accent-deep), 0 0 14px var(--sp-ring-glow) !important;
 }
 
 .sp-round-btn.is-targeting {
-  width: 52px;
-  height: 52px;
+  width: 60px;
+  height: 60px;
   background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
   border: 3px solid #fecaca;
   color: #ffffff;
   box-shadow: 0 4px 0 #7f1d1d, 0 0 14px rgba(239, 68, 68, 0.55);
-}
-
-.sp-round-btn.is-spent {
-  background: linear-gradient(180deg, #475569 0%, #334155 100%);
-  border: 2.5px solid #94a3b8;
-  color: rgba(226, 232, 240, 0.42);
-  box-shadow: 0 3px 0 #1e293b;
-  opacity: 0.78;
 }
 
 .sp-btn-gloss {
@@ -1989,11 +2096,6 @@ html.android-webview .tech-confirm-card {
   pointer-events: none;
 }
 
-.sp-round-btn.is-dormant .sp-btn-gloss,
-.sp-round-btn.is-spent .sp-btn-gloss {
-  opacity: 0.32;
-}
-
 .sp-btn-sweep {
   position: absolute;
   inset: 0;
@@ -2004,36 +2106,32 @@ html.android-webview .tech-confirm-card {
 }
 
 .sp-round-icon {
-  width: 24px !important;
-  height: 24px !important;
+  width: 28px !important;
+  height: 28px !important;
   position: relative;
   z-index: 1;
 }
 
 .sp-round-btn.is-ready .sp-round-icon {
-  width: 27px !important;
-  height: 27px !important;
   color: #fef08a;
 }
 
 .sp-round-badge {
-  position: absolute;
-  bottom: -6px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-family: var(--font-ui);
-  font-size: 9px;
+  position: static;
+  transform: none;
+  padding: 3px 11px;
+  border-radius: 8px;
+  font-family: var(--font-ui) !important;
+  font-size: 13px;
   font-weight: 900;
-  line-height: 1.25;
-  letter-spacing: 0.05em;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
   white-space: nowrap;
-  background: var(--ui-surface-solid);
-  border: 1.5px solid var(--ui-border-color);
-  color: var(--ui-ink);
+  background: var(--tt-label-bg);
+  border: 2px solid var(--tt-label-border);
+  color: var(--tt-label-ink);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.26);
   pointer-events: none;
-  z-index: 2;
 }
 
 .sp-round-badge.is-ready {
@@ -2048,80 +2146,171 @@ html.android-webview .tech-confirm-card {
   color: #ffffff;
 }
 
-/* Bottom-Center Dock Placement for Age / Superpower Medallion */
-.bottom-age-medallion {
+/* Faction-Themed Superpower Targeting Banner & Hint Toast */
+.superpower-targeting-banner {
+  position: fixed;
+  top: calc(var(--safe-top) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 430px);
+  padding: 8px 10px 8px 13px;
+  border-radius: 14px;
+  background: var(--ui-surface);
+  border: 2px solid var(--ui-rim);
+  box-shadow:
+    0 4px 0 var(--ui-rim-deep),
+    0 10px 24px rgba(0, 0, 0, 0.42),
+    var(--ui-inset-highlight);
+  color: var(--ui-ink);
   pointer-events: auto;
-  position: relative;
 }
 
-.bottom-age-medallion .sp-round-wrap {
-  width: 64px;
-  height: 64px;
-  margin-top: 0;
-  border-radius: 50%;
-  background: rgba(12, 18, 34, 0.44);
-  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.36);
-  pointer-events: none;
+.superpower-targeting-banner.hidden {
+  display: none !important;
 }
 
-.bottom-age-medallion .sp-ring-svg {
-  width: 64px;
-  height: 64px;
+.sp-banner-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--ui-surface-recessed);
+  border: 1.5px solid var(--ui-rim);
+  color: var(--ui-gold);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
 }
 
-.bottom-age-medallion .sp-round-btn {
-  width: 50px;
-  height: 50px;
-  pointer-events: none;
+.sp-banner-icon .icon {
+  width: 19px;
+  height: 19px;
 }
 
-.bottom-age-medallion .sp-round-btn.is-ready,
-.bottom-age-medallion .sp-round-btn.is-targeting {
-  width: 54px;
-  height: 54px;
+.sp-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
 }
 
-.bottom-age-medallion .sp-round-icon {
-  width: 25px !important;
-  height: 25px !important;
-}
-
-.bottom-age-medallion .sp-round-btn.is-ready .sp-round-icon {
-  width: 28px !important;
-  height: 28px !important;
-}
-
-.bottom-age-medallion .sp-round-badge {
-  position: static;
-  bottom: auto;
-  left: auto;
-  transform: none;
-  padding: 3px 11px;
-  border-radius: 8px;
+.sp-banner-title {
   font-size: 13px;
   font-weight: 900;
-  line-height: 1.05;
   letter-spacing: 0.02em;
-  background: var(--tt-label-bg);
-  border: 2px solid var(--tt-label-border);
-  color: var(--tt-label-ink);
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.26);
+  color: var(--ui-gold);
+  line-height: 1.15;
 }
 
-.bottom-age-medallion .sp-round-badge.is-ready {
-  background: #fde047;
-  border-color: #a16207;
-  color: #1c1408;
+.sp-banner-hint {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ui-ink);
+  line-height: 1.25;
 }
 
-.bottom-age-medallion .sp-round-badge.is-targeting {
-  background: #dc2626;
-  border-color: #fecaca;
+.sp-banner-cancel {
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 800;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.ruins-reward-toast.is-targeting-hint {
+  top: calc(var(--safe-top) + 132px);
+  z-index: 46;
+}
+
+/* Instant Superpower One-Tap Confirmation Modal */
+.superpower-confirm-modal {
+  z-index: 82;
+}
+
+.superpower-confirm-panel {
+  width: min(390px, calc(100vw - 28px));
+  padding: 20px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.sp-confirm-crest {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--sp-heraldry, var(--ui-accent));
+  border: 3px solid var(--ui-gold);
   color: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
 }
 
-.bottom-age-medallion:active .sp-round-btn.is-ready {
-  transform: none !important;
+.sp-confirm-crest .icon {
+  width: 30px;
+  height: 30px;
+}
+
+.sp-confirm-kicker {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ui-gold);
+}
+
+.sp-confirm-title {
+  margin: 0;
+  font-family: var(--font-ui) !important;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: var(--ui-ink);
+}
+
+.sp-confirm-desc {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--ui-ink);
+}
+
+.sp-confirm-note {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--ui-surface-recessed);
+  border: 1.5px solid var(--ui-border-color);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ui-ink-muted);
+}
+
+.sp-confirm-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.sp-confirm-actions .btn {
+  min-height: 44px;
+  justify-content: center;
 }
 
 /* Push Tutorial Banner slightly lower so it never clips the centered Star-Crown */
@@ -2130,16 +2319,33 @@ html.android-webview .tech-confirm-card {
 }
 
 /* Android WebView GPU Safety */
+html.android-webview .idle-superpower-btn,
 html.android-webview .sp-round-btn,
 html.android-webview .sp-btn-sweep,
-html.android-webview .bottom-age-medallion .sp-round-wrap,
-html.android-webview .bottom-age-medallion .sp-round-badge {
+html.android-webview .sp-round-badge,
+html.android-webview .superpower-targeting-banner,
+html.android-webview .superpower-confirm-modal,
+html.android-webview .superpower-confirm-panel,
+html.android-webview .sp-confirm-crest,
+html.android-webview .sp-confirm-note {
   animation: none !important;
   box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.android-webview .superpower-targeting-banner,
+html.android-webview .superpower-confirm-panel {
+  background: var(--ui-surface-solid) !important;
+  border-bottom: 4px solid var(--ui-border-strong) !important;
 }
 
 html.android-webview .sp-round-btn.is-ready {
   border-bottom: 5px solid var(--sp-accent-deep) !important;
+}
+
+html.android-webview .sp-round-btn.is-targeting {
+  border-bottom: 5px solid #7f1d1d !important;
 }
 
 /* Age Advancement Celebration Modal */
@@ -2292,6 +2498,14 @@ html.android-webview .sp-round-btn.is-ready {
   color: var(--ui-ink-muted);
 }
 
+.age-up-superpower-hint {
+  margin: 3px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.28;
+  color: var(--ui-ink);
+}
+
 .age-up-cta {
   width: 100%;
   min-height: 48px;
@@ -2325,9 +2539,7 @@ html.android-webview .sp-round-btn.is-ready {
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
-/* Android WebView GPU Safety Overrides for Age Meter, AgeUpModal & Codex Drag */
-html.android-webview .top-age-meter,
-html.android-webview .top-age-meter-fill,
+/* Android WebView GPU Safety Overrides for AgeUpModal & Codex Drag */
 html.android-webview .age-up-modal,
 html.android-webview .age-up-panel,
 html.android-webview .age-up-crest-medallion,
@@ -2341,16 +2553,6 @@ html.android-webview .age-up-cta {
   transition: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-}
-
-html.android-webview .top-age-meter.is-superpower-ready {
-  border-color: var(--ui-gold) !important;
-  border-bottom: 4px solid var(--ui-accent-deep) !important;
-}
-
-html.android-webview .top-age-meter.is-superpower-targeting {
-  border-color: #f87171 !important;
-  border-bottom: 4px solid #7f1d1d !important;
 }
 
 html.android-webview .age-up-panel {

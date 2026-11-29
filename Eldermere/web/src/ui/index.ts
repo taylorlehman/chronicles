@@ -15,6 +15,11 @@ export {
 } from './ActionBar';
 export { TechModal, type TechModalCallbacks, type TechModalViewModel } from './TechModal';
 export {
+  SuperpowerConfirmModal,
+  type SuperpowerConfirmModalCallbacks,
+  type SuperpowerConfirmModalViewModel,
+} from './SuperpowerConfirmModal';
+export {
   CityRewardModal,
   type CityRewardModalCallbacks,
   type CityRewardModalViewModel,

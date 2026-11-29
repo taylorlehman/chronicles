@@ -79,6 +79,7 @@ import {
   type StartGameOptions,
   type VictoryCrownData,
 } from './Screens';
+import { SuperpowerConfirmModal } from './SuperpowerConfirmModal';
 import { TechModal, type TechModalViewModel } from './TechModal';
 import { TopBar } from './TopBar';
 import {
@@ -126,6 +127,7 @@ export class AppController {
   private readonly actionBar: ActionBar;
   private readonly techModal: TechModal;
   private readonly ageUpModal: AgeUpModal;
+  private readonly superpowerConfirmModal: SuperpowerConfirmModal;
   private readonly cityRewardModal: CityRewardModal;
   private readonly defeatNoticeModal: DefeatNoticeModal;
   private readonly factionDossierModal: FactionDossierModal;
@@ -268,6 +270,17 @@ export class AppController {
       },
     });
 
+    this.superpowerConfirmModal = new SuperpowerConfirmModal(this.hudRoot, {
+      onConfirm: () => {
+        this.resumeSceneAfterOpaqueSheet();
+        void this.handleHumanAction({ type: 'USE_SUPERPOWER' });
+      },
+      onCancel: () => {
+        this.resumeSceneAfterOpaqueSheet();
+        triggerAndroidHaptic('tap');
+      },
+    });
+
     this.cityRewardModal = new CityRewardModal(this.hudRoot, {
       onChoose: (cityId, reward) => {
         void this.handleCityRewardChoice(cityId, reward);
@@ -385,12 +398,6 @@ export class AppController {
     this.superpowerBannerEl.className = 'superpower-targeting-banner hidden';
     this.superpowerBannerEl.setAttribute('role', 'status');
     this.superpowerBannerEl.setAttribute('aria-live', 'polite');
-    this.superpowerBannerEl.style.cssText =
-      'position:fixed;top:calc(env(safe-area-inset-top, 0px) + 64px);left:50%;transform:translateX(-50%);' +
-      'z-index:45;display:none;align-items:center;gap:10px;max-width:min(92vw,420px);' +
-      'padding:8px 12px 8px 14px;border-radius:14px;' +
-      'background:rgba(20,16,13,0.92);border:1.5px solid rgba(245,197,66,0.72);' +
-      'box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f7eedc;pointer-events:auto;';
     this.hudRoot.appendChild(this.superpowerBannerEl);
 
     const savedSummary = getSavedCampaignSummary();
@@ -440,6 +447,11 @@ export class AppController {
       triggerAndroidHaptic('tap');
       return true;
     }
+    if (this.superpowerConfirmModal?.isOpen()) {
+      this.superpowerConfirmModal.cancel();
+      triggerAndroidHaptic('tap');
+      return true;
+    }
     if (this.ageUpModal.isOpen()) {
       this.ageUpModal.close();
       triggerAndroidHaptic('tap');
@@ -486,6 +498,7 @@ export class AppController {
       this.isTitleDioramaActive ||
       this.tutorial.isModalOpen() ||
       this.resignationOverlay.isOpen() ||
+      Boolean(this.superpowerConfirmModal?.isOpen()) ||
       this.ageUpModal.isOpen() ||
       this.techModal.isOpen() ||
       this.leaderboardModal.isOpen() ||
@@ -576,6 +589,7 @@ export class AppController {
     if (
       this.tutorial.isModalOpen() ||
       this.resignationOverlay.isOpen() ||
+      Boolean(this.superpowerConfirmModal?.isOpen()) ||
       this.ageUpModal.isOpen() ||
       this.techModal.isOpen() ||
       this.cityRewardModal.isOpen() ||
@@ -821,6 +835,8 @@ export class AppController {
           this.tutorial.dismissModal();
         } else if (this.defeatNoticeModal.isOpen()) {
           this.defeatNoticeModal.close();
+        } else if (this.superpowerConfirmModal?.isOpen()) {
+          this.superpowerConfirmModal.cancel();
         } else if (this.ageUpModal.isOpen()) {
           this.ageUpModal.close();
         } else if (this.techModal.isOpen()) {
@@ -925,6 +941,7 @@ export class AppController {
     this.topBar.hide();
     this.actionBar.hide();
     this.ageUpModal.close();
+    this.superpowerConfirmModal?.close();
     this.techModal.close();
     this.cityRewardModal.close();
     this.defeatNoticeModal.close(true);
@@ -955,6 +972,7 @@ export class AppController {
     this.topBar.hide();
     this.actionBar.hide();
     this.ageUpModal.close();
+    this.superpowerConfirmModal?.close();
     this.techModal.close();
     this.cityRewardModal.close();
     this.defeatNoticeModal.close(true);
@@ -992,6 +1010,7 @@ export class AppController {
     this.topBar.destroy();
     this.actionBar.destroy();
     this.ageUpModal.destroy();
+    this.superpowerConfirmModal?.destroy();
     this.techModal.destroy();
     this.cityRewardModal.destroy();
     this.defeatNoticeModal.destroy();
@@ -1008,6 +1027,7 @@ export class AppController {
     }
     this.cancelSuperpowerTargeting();
     this.ageUpModal.close();
+    this.superpowerConfirmModal?.close();
     this.defeatNoticeModal.close(true);
     this.isBusy = false;
     this.isAITurnRunning = false;
@@ -1224,6 +1244,7 @@ export class AppController {
     if (
       this.tutorial.isModalOpen() ||
       this.resignationOverlay.isOpen() ||
+      Boolean(this.superpowerConfirmModal?.isOpen()) ||
       this.ageUpModal.isOpen() ||
       this.techModal.isOpen() ||
       this.cityRewardModal.isOpen() ||
@@ -1251,7 +1272,14 @@ export class AppController {
 
     const def = SUPERPOWER_DEFINITIONS[human.faction];
     if (!def.requiresTarget) {
-      await this.handleHumanAction({ type: 'USE_SUPERPOWER' });
+      this.clearSelection();
+      this.pauseSceneBehindOpaqueSheet();
+      this.superpowerConfirmModal.open({
+        faction: human.faction,
+        name: def.name,
+        description: def.description,
+      });
+      triggerAndroidHaptic('select');
       return;
     }
 
@@ -1275,21 +1303,18 @@ export class AppController {
     const safeName = name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const safeHint = hint.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     this.superpowerBannerEl.innerHTML = `
-      <span style="display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;color:#f5c542;">
+      <span class="sp-banner-icon" aria-hidden="true">
         ${renderFactionSuperpowerIcon(faction, 'icon')}
       </span>
-      <span style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;">
-        <strong style="font-size:0.82rem;letter-spacing:0.03em;color:#f5c542;line-height:1.15;">${safeName}</strong>
-        <span style="font-size:0.76rem;color:#f7eedc;line-height:1.2;">${safeHint}</span>
+      <span class="sp-banner-copy">
+        <strong class="sp-banner-title">${safeName}</strong>
+        <span class="sp-banner-hint">${safeHint}</span>
       </span>
-      <button
-        type="button"
-        data-cancel-superpower
-        style="flex-shrink:0;padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.28);background:rgba(255,255,255,0.1);color:#f7eedc;font-size:0.74rem;font-weight:700;cursor:pointer;"
-      >Cancel</button>
+      <button type="button" class="btn btn-secondary sp-banner-cancel" data-cancel-superpower>
+        Cancel
+      </button>
     `;
     this.superpowerBannerEl.classList.remove('hidden');
-    this.superpowerBannerEl.style.display = 'flex';
     this.superpowerBannerEl
       .querySelector<HTMLButtonElement>('[data-cancel-superpower]')
       ?.addEventListener('click', () => {
@@ -1303,8 +1328,10 @@ export class AppController {
     this.isSuperpowerTargeting = false;
     this.superpowerTargets = [];
     this.superpowerBannerEl.classList.add('hidden');
-    this.superpowerBannerEl.style.display = 'none';
     this.superpowerBannerEl.innerHTML = '';
+    if (this.rewardToastEl.classList.contains('is-targeting-hint')) {
+      this.hideRewardToast();
+    }
     this.board?.clearHighlights();
     this.refreshHUD();
   }
@@ -1315,6 +1342,7 @@ export class AppController {
     if (
       this.tutorial.isModalOpen() ||
       this.resignationOverlay.isOpen() ||
+      Boolean(this.superpowerConfirmModal?.isOpen()) ||
       this.ageUpModal.isOpen() ||
       this.techModal.isOpen() ||
       this.cityRewardModal.isOpen() ||
@@ -1329,9 +1357,18 @@ export class AppController {
       const isValidTarget = this.superpowerTargets.some(
         (t) => t.x === coord.x && t.y === coord.y,
       );
-      this.cancelSuperpowerTargeting();
       if (isValidTarget) {
+        this.cancelSuperpowerTargeting();
         await this.handleHumanAction({ type: 'USE_SUPERPOWER', target: coord });
+      } else {
+        triggerAndroidHaptic('tap');
+        const human = getPlayer(this.state, this.humanPlayerId);
+        const def = human ? SUPERPOWER_DEFINITIONS[human.faction] : null;
+        this.showTargetingHintToast(
+          human?.faction ?? 'humans',
+          def?.name ?? 'Superpower',
+          def?.targetHint,
+        );
       }
       return;
     }
@@ -1558,7 +1595,7 @@ export class AppController {
       this.state = nextState;
 
       let advancedToAge: 2 | 3 | null = null;
-      if (action.type === 'RESEARCH_TECH' && prevAge !== null) {
+      if (prevAge !== null) {
         const nextHuman = getPlayer(nextState, this.humanPlayerId);
         if (nextHuman) {
           const nextAge = getPlayerAge(nextHuman);
@@ -1641,11 +1678,15 @@ export class AppController {
         const nextHuman = getPlayer(nextState, this.humanPlayerId);
         if (nextHuman) {
           this.techModal.close();
+          if (advancedToAge === 3) {
+            this.clearSelection();
+          }
           const superpowerDef = SUPERPOWER_DEFINITIONS[nextHuman.faction];
           this.ageUpModal.open({
             faction: nextHuman.faction,
             newAge: advancedToAge,
-            superpowerName: advancedToAge === 3 ? superpowerDef.name : undefined,
+            superpowerName: superpowerDef.name,
+            superpowerShortLabel: superpowerDef.shortLabel,
             superpowerDescription: advancedToAge === 3 ? superpowerDef.description : undefined,
           });
           this.pauseSceneBehindOpaqueSheet();
@@ -1995,7 +2036,14 @@ export class AppController {
   private async handleEndTurn(): Promise<void> {
     if (!this.state || this.isBusy || this.isAITurnRunning) return;
     if (!this.isHumanTurn()) return;
-    if (this.tutorial.isModalOpen() || this.resignationOverlay.isOpen() || this.ageUpModal.isOpen()) return;
+    if (
+      this.tutorial.isModalOpen() ||
+      this.resignationOverlay.isOpen() ||
+      Boolean(this.superpowerConfirmModal?.isOpen()) ||
+      this.ageUpModal.isOpen()
+    ) {
+      return;
+    }
 
     this.cancelSuperpowerTargeting();
 
@@ -2014,6 +2062,7 @@ export class AppController {
     if (this.tutorial.isActive() && this.tutorial.getStage() === 'end_turn') {
       triggerAndroidHaptic('victory');
       this.ageUpModal.close();
+      this.superpowerConfirmModal?.close();
       this.techModal.close();
       this.factionDossierModal.close();
       this.leaderboardModal.close();
@@ -2036,6 +2085,7 @@ export class AppController {
 
     const token = this.sessionToken;
     this.ageUpModal.close();
+    this.superpowerConfirmModal?.close();
     this.techModal.close();
     this.factionDossierModal.close();
     this.leaderboardModal.close();
@@ -2469,6 +2519,7 @@ export class AppController {
       this.tutorial.hide();
       this.topBar.hide();
       this.ageUpModal.close();
+      this.superpowerConfirmModal?.close();
       this.techModal.close();
       this.cityRewardModal.close();
       this.factionDossierModal.close();
@@ -2653,7 +2704,7 @@ export class AppController {
       </span>
     `;
 
-    this.rewardToastEl.classList.remove('hidden', 'toast-show');
+    this.rewardToastEl.classList.remove('hidden', 'toast-show', 'is-targeting-hint');
     // Force reflow so rapid consecutive explorations replay the pop animation
     void this.rewardToastEl.offsetWidth;
     this.rewardToastEl.classList.add('toast-show');
@@ -2666,12 +2717,41 @@ export class AppController {
     }, 3000);
   }
 
+  private showTargetingHintToast(faction: FactionId, name: string, hint?: string): void {
+    const safeName = name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const hintCopy =
+      faction === 'humans'
+        ? 'Tap a highlighted empty tile inside your borders, or tap Cancel.'
+        : (hint ? `${hint}, or tap Cancel.` : 'Tap a highlighted tile, or tap Cancel.');
+    const safeHint = hintCopy.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    this.rewardToastEl.innerHTML = `
+      <span class="toast-ruins-icon">${renderFactionSuperpowerIcon(faction, 'icon')}</span>
+      <span class="toast-ruins-body">
+        <span class="toast-ruins-kicker">${safeName} Targeting</span>
+        <span class="toast-ruins-line">${safeHint}</span>
+      </span>
+    `;
+
+    this.rewardToastEl.classList.remove('hidden', 'toast-show');
+    this.rewardToastEl.classList.add('is-targeting-hint');
+    void this.rewardToastEl.offsetWidth;
+    this.rewardToastEl.classList.add('toast-show');
+
+    if (this.rewardToastTimer !== null) {
+      window.clearTimeout(this.rewardToastTimer);
+    }
+    this.rewardToastTimer = window.setTimeout(() => {
+      this.hideRewardToast();
+    }, 2400);
+  }
+
   private hideRewardToast(): void {
     if (this.rewardToastTimer !== null) {
       window.clearTimeout(this.rewardToastTimer);
       this.rewardToastTimer = null;
     }
-    this.rewardToastEl.classList.remove('toast-show');
+    this.rewardToastEl.classList.remove('toast-show', 'is-targeting-hint');
     this.rewardToastEl.classList.add('hidden');
   }
 

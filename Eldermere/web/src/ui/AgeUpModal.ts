@@ -7,6 +7,7 @@ export interface AgeUpModalViewModel {
   faction: FactionId;
   newAge: 2 | 3;
   superpowerName?: string;
+  superpowerShortLabel?: string;
   superpowerDescription?: string;
 }
 
@@ -84,6 +85,7 @@ export class AgeUpModal {
       ? `The ${factionDef.name} enter their zenith! Age III Capstone technologies are now unlocked in your Codex.`
       : `The ${factionDef.name} advance! Age II technologies and elite units are now unlocked in your Codex.`;
 
+    const spActionLabel = vm.superpowerShortLabel ?? vm.superpowerName ?? 'Superpower';
     const superpowerCardHtml =
       isAgeThree && vm.superpowerName
         ? `
@@ -92,20 +94,25 @@ export class AgeUpModal {
               ${renderFactionSuperpowerIcon(vm.faction, 'icon icon-lg')}
             </div>
             <div class="age-up-superpower-copy">
-              <div class="age-up-superpower-label">Superpower Unlocked</div>
+              <div class="age-up-superpower-label">Superpower Unlocked &middot; 1&times; This Match</div>
               <div class="age-up-superpower-name">${esc(vm.superpowerName)}</div>
               ${
                 vm.superpowerDescription
                   ? `<p class="age-up-superpower-desc">${esc(vm.superpowerDescription)}</p>`
                   : ''
               }
+              <p class="age-up-superpower-hint">Tap <strong>${esc(spActionLabel)}</strong> on your bottom bar when ready &mdash; it clears away once used.</p>
             </div>
           </div>
         `
         : `
           <div class="age-up-unlock-strip">
             <span class="age-up-unlock-icon" aria-hidden="true">${renderIcon('codex', 'icon icon-sm')}</span>
-            <span>Age II Codex branches &amp; upgrades unlocked</span>
+            <span>${
+              vm.superpowerName
+                ? `Age II branches unlocked &middot; 4 more techs reach Age III &amp; ${esc(vm.superpowerName)}`
+                : 'Age II Codex branches &amp; upgrades unlocked'
+            }</span>
           </div>
         `;
 

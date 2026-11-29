@@ -6,6 +6,7 @@ import {
 import {
   AGE_ROMAN,
   AGE_THRESHOLDS,
+  SUPERPOWER_DEFINITIONS,
   getNextAgeProgress,
   getPlayerAge,
   getTechResearchBlockReason,
@@ -233,6 +234,10 @@ export class TechModal {
     }
     if (tech.tier > age) {
       const needed = Math.max(1, AGE_THRESHOLDS[tech.tier] - player.techs.length);
+      if (tech.tier === 3) {
+        const spName = SUPERPOWER_DEFINITIONS[player.faction].name;
+        return `Requires Age III — research ${needed} more ${needed === 1 ? 'technology' : 'technologies'} to reach Age III and unlock ${spName}.`;
+      }
       return `Requires Age ${AGE_ROMAN[tech.tier]} — research ${needed} more ${needed === 1 ? 'technology' : 'technologies'} to advance to Age ${AGE_ROMAN[tech.tier]}.`;
     }
     const missingPrereqs = tech.prerequisites.filter((id) => !researchedSet.has(id));
@@ -400,10 +405,26 @@ export class TechModal {
           )
         : '';
 
+    const spDef = SUPERPOWER_DEFINITIONS[player.faction];
+    const clampedTechs = Math.min(AGE_THRESHOLDS[3], player.techs.length);
     const ageProgressText =
-      ageProgress.nextAge !== null && ageProgress.requiredTechs !== null
-        ? `${ageProgress.currentTechs}/${ageProgress.requiredTechs} to Age ${AGE_ROMAN[ageProgress.nextAge]}`
-        : `${player.techs.length}/${totalTechs} Lore`;
+      age === 1 && ageProgress.requiredTechs !== null
+        ? `${ageProgress.currentTechs}/${ageProgress.requiredTechs} to Age II`
+        : age === 2 && ageProgress.requiredTechs !== null
+          ? `${ageProgress.currentTechs}/${ageProgress.requiredTechs} to Age III · ${spDef.shortLabel}`
+          : !player.superpowerUsed
+            ? `${spDef.shortLabel} Ready · ${player.techs.length}/${totalTechs} Lore`
+            : `${player.techs.length}/${totalTechs} Lore`;
+
+    const ageMiniBarHtml = `
+      <div class="tech-age-mini-bar" aria-hidden="true">
+        ${Array.from({ length: AGE_THRESHOLDS[3] }, (_, idx) => {
+          const filled = idx < clampedTechs ? ' is-filled' : '';
+          const age2End = idx === AGE_THRESHOLDS[2] - 1 ? ' is-age2-end' : '';
+          return `<span class="tech-age-mini-pip${filled}${age2End}"></span>`;
+        }).join('')}
+      </div>
+    `;
 
     this.root.innerHTML = `
       <div class="modal-panel tech-modal-panel">
@@ -422,6 +443,7 @@ export class TechModal {
               <span>&middot;</span>
               <span class="tech-age-progress">${esc(ageProgressText)}</span>
             </span>
+            ${ageMiniBarHtml}
           </div>
           <button type="button" class="btn btn-icon modal-close-btn" data-action="close" aria-label="Close Codex">
             ${renderIcon('close', 'icon')}
@@ -794,7 +816,8 @@ export class TechModal {
         type="button"
         class="tech-card ${layoutClass} ${tierClass} ${stateClass}${tutorialClass} ${isPending ? 'is-pending' : ''}"
         data-research-tech="${tech.id}"
-        ${canResearch ? '' : 'disabled'}
+        data-can-research="${canResearch ? '1' : '0'}"
+        ${canResearch ? '' : 'aria-disabled="true"'}
       >
         ${innerHtml}
       </button>
@@ -809,12 +832,16 @@ export class TechModal {
     this.root.querySelectorAll<HTMLButtonElement>('[data-research-tech]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const techId = btn.dataset.researchTech as TechId;
-        if (techId && !btn.disabled && this.lastVm) {
+        if (!techId || !this.lastVm) return;
+        if (btn.dataset.canResearch === '1') {
           this.pendingTechId = techId;
           this.blockedTechId = null;
-          this.render(this.lastVm);
-          this.restoreCarouselPosition(false);
+        } else {
+          this.blockedTechId = techId;
+          this.pendingTechId = null;
         }
+        this.render(this.lastVm);
+        this.restoreCarouselPosition(false);
       });
     });
 

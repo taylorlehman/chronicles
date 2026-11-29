@@ -74,7 +74,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     id: 'codex',
     icon: 'codex',
     title: 'Crack Open Your Codex',
-    body: 'A sharp mind wins as many crowns as a sharp blade! Tap Codex below and research a technology.',
+    body: 'Knowledge unlocks new Ages! Tap Codex below and research a technology to advance toward Age II.',
   },
   {
     id: 'train',
@@ -115,10 +115,13 @@ const STEP_POSE: Record<TutorialStepId, AlderwickPose> = {
   end_turn: 'point',
 };
 
-/** Lifts & pulses the bottom-center Age/Superpower medallion while Alderwick points it out. */
-function setStarShardSpotlight(on: boolean): void {
+/** Lifts & pulses the bottom-left unified Codex + Age ring while Alderwick explains Ages & Superpowers. */
+function setCodexSpotlight(on: boolean): void {
   if (typeof document === 'undefined') return;
-  document.documentElement.classList.toggle('alderwick-spotlight-shard', on);
+  document.documentElement.classList.toggle('alderwick-spotlight-codex', on);
+  if (!on) {
+    document.documentElement.classList.remove('alderwick-spotlight-shard');
+  }
 }
 
 /** Dims the board & left/right TopBar clusters while spotlighting the top-center Star-Crown indicator. */
@@ -300,7 +303,7 @@ export class TutorialController {
     this.bannerEl.classList.remove('is-suppressed');
     this.stage = nextStage;
     const isTopSpotlightStep = nextStage === 'crown' || nextStage === 'stars';
-    setStarShardSpotlight(nextStage === 'complete');
+    setCodexSpotlight(nextStage === 'complete');
     setCrownSpotlight(nextStage === 'crown');
     setStarsSpotlight(nextStage === 'stars');
     this.starsScrimEl.classList.toggle('hidden', !isTopSpotlightStep);
@@ -440,7 +443,7 @@ export class TutorialController {
 
   public destroy(): void {
     this.clearNudgeTimer();
-    setStarShardSpotlight(false);
+    setCodexSpotlight(false);
     setCrownSpotlight(false);
     setStarsSpotlight(false);
     this.occlusionObserver?.disconnect();
@@ -453,7 +456,7 @@ export class TutorialController {
   }
 
   private hideElements(): void {
-    setStarShardSpotlight(false);
+    setCodexSpotlight(false);
     setCrownSpotlight(false);
     setStarsSpotlight(false);
     this.suppressed = false;
@@ -501,9 +504,9 @@ export class TutorialController {
       case 'codex': {
         const techName = this.context.targetTechName;
         if (techName) {
-          return `A sharp mind wins as many crowns as a sharp blade! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong>.`;
+          return `Knowledge unlocks new Ages! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong> to advance toward Age II.`;
         }
-        return 'A sharp mind wins as many crowns as a sharp blade! Tap <strong>Codex</strong> below and research a technology.';
+        return 'Knowledge unlocks new Ages! Tap <strong>Codex</strong> below and research a technology to advance toward Age II.';
       }
       case 'train':
         return 'Every realm needs more boots! Tap your capital city, then tap <strong>Warrior</strong> to train a new recruit.';
@@ -645,14 +648,14 @@ export class TutorialController {
         pose: 'idea',
         bodyHtml: `
           <p class="alderwick-bubble-lead">Oh! By the way, Commander…</p>
-          <p>See the <strong>Age medallion</strong> at the bottom? Reach <strong>Age III</strong> in your Codex to charge it up and unleash <strong>${esc(yourPower)}</strong>!</p>
+          <p>See the golden ring around your <strong>Codex</strong>? Research <strong>3 technologies</strong> for <strong>Age II</strong>, and <strong>7</strong> for <strong>Age III</strong>—when your one-time <strong>${esc(yourPower)}</strong> button will appear right beside it!</p>
           <p class="alderwick-bubble-signoff">Good luck! I’ll be watching. With snacks.</p>
         `,
         actionLabel: 'Challenge accepted!',
       },
     ];
 
-    this.modalEl.setAttribute('aria-label', 'Oh, by the way: your Age medallion and Superpower');
-    mountAlderwickDialogue(this.modalEl, pages, () => this.dismissModal(), 'is-star-shard-tip');
+    this.modalEl.setAttribute('aria-label', 'Oh, by the way: your Codex Age ring and Superpower');
+    mountAlderwickDialogue(this.modalEl, pages, () => this.dismissModal(), 'is-codex-age-tip');
   }
 }

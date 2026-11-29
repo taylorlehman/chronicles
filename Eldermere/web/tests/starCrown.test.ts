@@ -426,26 +426,26 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
       expect(tutorial.isBlockingEndTurn()).toBe(false);
       expect(bannerEl.innerHTML).toContain('9 / 9');
 
-      // Complete modal spotlights Bottom-Center Age medallion and references "bottom", not "top"
+      // Complete modal spotlights unified Codex Age ring and references both thresholds & Superpower
       tutorial.setContext({ faction: 'humans' });
       tutorial.completeAndCelebrate();
       expect(tutorial.getStage()).toBe('complete');
-      expect(docEl.classList.contains('alderwick-spotlight-shard')).toBe(true);
+      expect(docEl.classList.contains('alderwick-spotlight-codex')).toBe(true);
+      expect(docEl.classList.contains('alderwick-spotlight-shard')).toBe(false);
       expect(docEl.classList.contains('alderwick-spotlight-crown')).toBe(false);
-      expect(modalEl.innerHTML).toContain('Age medallion');
-      expect(modalEl.innerHTML).toContain('at the bottom');
-      expect(modalEl.innerHTML).not.toContain('up top');
+      expect(modalEl.innerHTML).toContain('Codex');
+      expect(modalEl.innerHTML).toContain('3 technologies');
       expect(modalEl.innerHTML).toContain('Raise Watchtower');
 
       tutorial.dismissModal();
       expect(onCompleteDismiss).toHaveBeenCalledTimes(1);
-      expect(docEl.classList.contains('alderwick-spotlight-shard')).toBe(false);
+      expect(docEl.classList.contains('alderwick-spotlight-codex')).toBe(false);
       tutorial.destroy();
     });
   });
 
-  describe('4. HUD Components (TopBar Crown & Bottom-Center Age Medallion)', () => {
-    it('renders Star-Crown badge in TopBar and Age/Superpower medallion in ActionBar', () => {
+  describe('4. HUD Components (TopBar Crown & Unified Codex / Ephemeral Superpower Dock)', () => {
+    it('renders Star-Crown badge in TopBar and unified Codex ring without duplicate Age button in ActionBar', () => {
       const state = createGame({
         humanFaction: 'humans',
         difficulty: 'normal',
@@ -521,10 +521,69 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
         combatPreview: null,
       });
       const actionRoot = actionContainer.children[0];
-      expect(actionRoot.innerHTML).toContain('bottom-age-medallion');
-      expect(actionRoot.innerHTML).toContain('data-age-medallion="true"');
-      expect(actionRoot.innerHTML).toContain('AGE I');
+      expect(actionRoot.innerHTML).toContain('idle-codex-btn');
+      expect(actionRoot.innerHTML).toContain('codex-ring-svg');
+      expect(actionRoot.innerHTML).toContain('data-codex-age="1"');
+      expect(actionRoot.innerHTML).toContain('1/7');
+      expect(actionRoot.innerHTML).not.toContain('bottom-age-medallion');
+      expect(actionRoot.innerHTML).not.toContain('idle-superpower-btn');
+
+      // Age III ready -> Superpower action button materializes in center slot
+      actionBar.update({
+        isHumanTurn: true,
+        playerFaction: 'humans',
+        playerGold: 10,
+        hasAffordableTech: true,
+        affordableTechCount: 2,
+        remainingUnitsCount: 1,
+        allUnitsActed: false,
+        age: 3,
+        techCount: 7,
+        canUseSuperpower: true,
+        superpowerUsed: false,
+        superpowerName: 'Raise Watchtower',
+        superpowerTargeting: false,
+        selectionLayer: 'unit',
+        selectedUnit: null,
+        selectedCity: null,
+        selectedTile: null,
+        combatPreview: null,
+      });
+      expect(actionRoot.innerHTML).toContain('idle-superpower-btn');
+      expect(actionRoot.innerHTML).toContain('Watchtower');
+      expect(actionRoot.innerHTML).toContain('data-codex-age="3"');
+
+      // Spent state (fresh render after superpower used) -> Superpower button omitted completely
+      const freshContainer = new MockElement();
+      const freshBar = new ActionBar(freshContainer as unknown as HTMLElement, {
+        onAction: vi.fn(),
+      });
+      freshBar.update({
+        isHumanTurn: true,
+        playerFaction: 'humans',
+        playerGold: 10,
+        hasAffordableTech: false,
+        affordableTechCount: 0,
+        remainingUnitsCount: 1,
+        allUnitsActed: false,
+        age: 3,
+        techCount: 7,
+        canUseSuperpower: false,
+        superpowerUsed: true,
+        superpowerName: 'Raise Watchtower',
+        superpowerTargeting: false,
+        selectionLayer: 'unit',
+        selectedUnit: null,
+        selectedCity: null,
+        selectedTile: null,
+        combatPreview: null,
+      });
+      const freshRoot = freshContainer.children[0];
+      expect(freshRoot.innerHTML).not.toContain('idle-superpower-btn');
+      expect(freshRoot.innerHTML).toContain('codex-spent-pip');
+
       actionBar.destroy();
+      freshBar.destroy();
     });
   });
 
