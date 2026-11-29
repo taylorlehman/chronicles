@@ -105,9 +105,7 @@ export class AgeUpModal {
             <p class="age-up-superpower-hint">Tap <strong>${esc(spActionLabel)}</strong> on your bottom bar when ready.</p>
           </div>
         `
-        : !isAgeThree && vm.superpowerName
-          ? `<p class="age-up-milestone">4 more techs to Age III &amp; <strong>${esc(vm.superpowerName)}</strong></p>`
-          : '';
+        : '';
 
     this.root.setAttribute('aria-label', headline);
     this.root.innerHTML = `

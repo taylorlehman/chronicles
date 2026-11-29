@@ -674,8 +674,10 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         superpowerShortLabel: SUPERPOWER_DEFINITIONS.humans.shortLabel,
       });
       expect(modalRoot.innerHTML).toContain('Age II Reached!');
-      expect(modalRoot.innerHTML).toContain('age-up-milestone');
-      expect(modalRoot.innerHTML).toContain('Raise Watchtower');
+      expect(modalRoot.innerHTML).toContain('Onward');
+      expect(modalRoot.innerHTML).not.toContain('age-up-milestone');
+      expect(modalRoot.innerHTML).not.toContain('Raise Watchtower');
+      expect(modalRoot.innerHTML).not.toContain('4 more techs');
       expect(modalRoot.innerHTML).not.toContain('age-up-unlock-strip');
       expect(modalRoot.innerHTML).not.toContain('age-up-superpower-card');
       expect(modalRoot.innerHTML).not.toContain('Age II branches unlocked');
