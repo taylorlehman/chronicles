@@ -5,13 +5,22 @@ final class SizzleOverlayView: UIView {
     var onSkipTap: (() -> Void)?
     var onMuteTap: (() -> Void)?
 
-    private let playerContainerView = SizzlePlayerContainerView()
+    private let playerHostView = UIView()
+    private var playerLayer: AVPlayerLayer?
     private let topScrimLayer = CAGradientLayer()
     private let controlsStack = UIStackView()
     private let muteButton = UIButton(type: .system)
     private let skipButton = UIButton(type: .system)
 
     private var videoSize: CGSize = .zero
+
+    var hasAttachedPlayerLayer: Bool {
+        playerLayer != nil
+    }
+
+    var hasAttachedPlayer: Bool {
+        playerLayer?.player != nil
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -23,14 +32,19 @@ final class SizzleOverlayView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    deinit {
+        tearDownPlayerLayer()
+    }
+
     private func setupView() {
         backgroundColor = EldermereColors.bgDark
         isHidden = true
         alpha = 1.0
         clipsToBounds = true
 
-        playerContainerView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(playerContainerView)
+        playerHostView.backgroundColor = EldermereColors.bgDark
+        playerHostView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(playerHostView)
 
         topScrimLayer.colors = [
             UIColor(red: 8 / 255, green: 14 / 255, blue: 27 / 255, alpha: 0.48).cgColor,
@@ -69,10 +83,10 @@ final class SizzleOverlayView: UIView {
         controlsStack.addArrangedSubview(skipButton)
 
         NSLayoutConstraint.activate([
-            playerContainerView.topAnchor.constraint(equalTo: topAnchor),
-            playerContainerView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            playerContainerView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            playerContainerView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            playerHostView.topAnchor.constraint(equalTo: topAnchor),
+            playerHostView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            playerHostView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            playerHostView.bottomAnchor.constraint(equalTo: bottomAnchor),
 
             controlsStack.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 14),
             controlsStack.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
@@ -99,6 +113,7 @@ final class SizzleOverlayView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         topScrimLayer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: isLandscape ? 96 : 112)
+        playerLayer?.frame = playerHostView.bounds
         CATransaction.commit()
         applyVideoGravity()
     }
@@ -115,8 +130,31 @@ final class SizzleOverlayView: UIView {
 
     func attachPlayer(_ player: AVPlayer?, videoSize: CGSize) {
         self.videoSize = videoSize
-        playerContainerView.playerLayer.player = player
+        guard let player else {
+            tearDownPlayerLayer()
+            return
+        }
+        let targetLayer: AVPlayerLayer
+        if let existing = playerLayer {
+            targetLayer = existing
+        } else {
+            let created = AVPlayerLayer()
+            created.frame = playerHostView.bounds
+            playerHostView.layer.addSublayer(created)
+            playerLayer = created
+            targetLayer = created
+        }
+        targetLayer.player = player
         applyVideoGravity()
+    }
+
+    func tearDownPlayerLayer() {
+        if let existing = playerLayer {
+            existing.player = nil
+            existing.removeFromSuperlayer()
+            playerLayer = nil
+        }
+        videoSize = .zero
     }
 
     func updateVideoSize(_ size: CGSize) {
@@ -132,14 +170,16 @@ final class SizzleOverlayView: UIView {
     }
 
     func dismissAnimated(shouldFade: Bool, completion: @escaping () -> Void) {
+        layer.removeAllAnimations()
         isUserInteractionEnabled = false
         skipButton.isEnabled = false
         muteButton.isEnabled = false
 
-        guard shouldFade && !isHidden else {
+        guard shouldFade && !isHidden && window != nil else {
             isHidden = true
             alpha = 1.0
-            playerContainerView.playerLayer.player = nil
+            tearDownPlayerLayer()
+            removeFromSuperview()
             completion()
             return
         }
@@ -153,19 +193,21 @@ final class SizzleOverlayView: UIView {
         } completion: { _ in
             self.isHidden = true
             self.alpha = 1.0
-            self.playerContainerView.playerLayer.player = nil
+            self.tearDownPlayerLayer()
+            self.removeFromSuperview()
             completion()
         }
     }
 
     private func applyVideoGravity() {
+        guard let playerLayer else { return }
         let mode = SizzleVideoGravityPolicy.selectScalingMode(
             viewWidth: Double(bounds.width),
             viewHeight: Double(bounds.height),
             videoWidth: Double(videoSize.width),
             videoHeight: Double(videoSize.height)
         )
-        playerContainerView.playerLayer.videoGravity = mode == .aspectFill ? .resizeAspectFill : .resizeAspect
+        playerLayer.videoGravity = mode == .aspectFill ? .resizeAspectFill : .resizeAspect
     }
 
     @objc private func handleMutePressed() {
@@ -174,16 +216,5 @@ final class SizzleOverlayView: UIView {
 
     @objc private func handleSkipPressed() {
         onSkipTap?()
-    }
-}
-
-private final class SizzlePlayerContainerView: UIView {
-    override class var layerClass: AnyClass {
-        AVPlayerLayer.self
-    }
-
-    var playerLayer: AVPlayerLayer {
-        // Safe because layerClass is AVPlayerLayer.self
-        layer as! AVPlayerLayer
     }
 }

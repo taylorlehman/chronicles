@@ -6,7 +6,7 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
     name: 'Humans',
     realm: 'Valoria & Sunmark',
     tagline: 'Kingdom Builders & Cavalry',
-    startingTech: 'humans_gathering',
+    startingTech: 'humans_riding',
     startingUnit: 'rider',
     startingGold: 5,
     uniqueUnit: 'rohirrim_knight',

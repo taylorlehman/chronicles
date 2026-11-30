@@ -9,16 +9,19 @@ final class EldermereViewController: UIViewController {
 
     private let webContainerView = UIView()
     private var webView: WKWebView?
-    private let sizzleOverlayView = SizzleOverlayView()
-    private let loadingOverlayView = LoadingOverlayView()
-    private let stateClearedOverlayView = StateClearedOverlayView()
+    private var sizzleOverlayView: SizzleOverlayView?
+    private var loadingOverlayView: LoadingOverlayView?
+    private var stateClearedOverlayView: StateClearedOverlayView?
 
     private var sessionToken = UUID()
     private var launchElapsedMs: Int64 = 0
     private var isPageLoaded = false
+    private var hasReceivedGameReady = false
     private var isOverlayDismissed = false
     private var isAppActive = true
     private var isResettingAppState = false
+    private var isWebViewMediaSuspended = false
+    private var lastDispatchedWebViewActive: Bool?
     private var pendingSizzleFinishedNotification = false
     private var hasNotifiedSizzleFinished = false
     private var latestSafeAreaInsets = SafeAreaInsets.zero
@@ -26,6 +29,7 @@ final class EldermereViewController: UIViewController {
     private var fallbackDismissWorkItem: DispatchWorkItem?
     private var handleGameReadyWorkItem: DispatchWorkItem?
     private var sizzlePrepareTimeoutWorkItem: DispatchWorkItem?
+    private var sizzleTrackLoadTask: Task<Void, Never>?
 
     private var sizzlePlayer: AVPlayer?
     private var sizzleStatusObservation: NSKeyValueObservation?
@@ -45,7 +49,7 @@ final class EldermereViewController: UIViewController {
 
     deinit {
         cancelAllTimers()
-        releaseSizzlePlayer()
+        releaseSizzlePlayer(detachOverlay: true)
         tearDownWebView()
     }
 
@@ -63,7 +67,6 @@ final class EldermereViewController: UIViewController {
         isAppActive = UIApplication.shared.applicationState != .background
 
         setupHierarchy()
-        wireSizzleControls()
         startNewSession()
     }
 
@@ -108,24 +111,33 @@ final class EldermereViewController: UIViewController {
     func handleAppWillResignActive() {
         isAppActive = false
         handleSizzleAction(sizzleStateMachine.onAppPaused())
-        if isPageLoaded {
-            webView?.evaluateJavaScript(
-                "if(typeof window.__eldermereSetPaused==='function'){window.__eldermereSetPaused(true);}",
-                completionHandler: nil
-            )
+        loadingOverlayView?.pauseAnimations()
+        hapticEngine.releaseGenerators()
+        suspendWebViewMediaPlayback(true)
+        syncWebViewActivityState()
+    }
+
+    func handleAppDidEnterBackground() {
+        isAppActive = false
+        handleSizzleAction(sizzleStateMachine.onAppPaused())
+        loadingOverlayView?.pauseAnimations()
+        hapticEngine.releaseGenerators()
+        if sizzlePlayer != nil {
+            restoreAmbientAudioSession()
         }
+        suspendWebViewMediaPlayback(true)
+        syncWebViewActivityState()
     }
 
     func handleAppDidBecomeActive() {
         isAppActive = true
+        suspendWebViewMediaPlayback(false)
+        loadingOverlayView?.resumeAnimations()
         handleSizzleAction(sizzleStateMachine.onAppResumed())
         if isPageLoaded {
             injectSafeAreaInsets(latestSafeAreaInsets)
-            webView?.evaluateJavaScript(
-                "if(typeof window.__eldermereSetPaused==='function'){window.__eldermereSetPaused(false);}",
-                completionHandler: nil
-            )
         }
+        syncWebViewActivityState()
     }
 
     // MARK: - View Setup
@@ -135,49 +147,38 @@ final class EldermereViewController: UIViewController {
         webContainerView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(webContainerView)
 
-        sizzleOverlayView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(sizzleOverlayView)
-
-        loadingOverlayView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(loadingOverlayView)
-
-        stateClearedOverlayView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stateClearedOverlayView)
-
         NSLayoutConstraint.activate([
             webContainerView.topAnchor.constraint(equalTo: view.topAnchor),
             webContainerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webContainerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webContainerView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-
-            sizzleOverlayView.topAnchor.constraint(equalTo: view.topAnchor),
-            sizzleOverlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            sizzleOverlayView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            sizzleOverlayView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-
-            loadingOverlayView.topAnchor.constraint(equalTo: view.topAnchor),
-            loadingOverlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            loadingOverlayView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            loadingOverlayView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-
-            stateClearedOverlayView.topAnchor.constraint(equalTo: view.topAnchor),
-            stateClearedOverlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            stateClearedOverlayView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            stateClearedOverlayView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
     }
 
-    private func wireSizzleControls() {
-        sizzleOverlayView.onSkipTap = { [weak self] in
+    private func mountPinnedOverlay(_ overlay: UIView) {
+        if overlay.superview !== view {
+            overlay.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(overlay)
+            NSLayoutConstraint.activate([
+                overlay.topAnchor.constraint(equalTo: view.topAnchor),
+                overlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                overlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                overlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            ])
+        }
+    }
+
+    private func wireSizzleControls(on overlay: SizzleOverlayView) {
+        overlay.onSkipTap = { [weak self] in
             guard let self else { return }
             self.hapticEngine.trigger(.tap)
             self.handleSizzleAction(self.sizzleStateMachine.onSkipRequested())
         }
-        sizzleOverlayView.onMuteTap = { [weak self] in
+        overlay.onMuteTap = { [weak self] in
             guard let self else { return }
             self.hapticEngine.trigger(.tap)
             let muted = self.sizzleStateMachine.toggleMute()
-            self.sizzleOverlayView.updateMuteState(isMuted: muted)
+            self.sizzleOverlayView?.updateMuteState(isMuted: muted)
             self.applySizzleVolume()
         }
     }
@@ -186,22 +187,33 @@ final class EldermereViewController: UIViewController {
 
     private func startNewSession() {
         cancelAllTimers()
-        releaseSizzlePlayer()
+        releaseSizzlePlayer(detachOverlay: true)
         tearDownWebView()
-        stateClearedOverlayView.reset()
+        stateClearedOverlayView?.reset()
+        stateClearedOverlayView?.removeFromSuperview()
+        stateClearedOverlayView = nil
+        loadingOverlayView?.removeFromSuperview()
+        loadingOverlayView = nil
 
         sessionToken = UUID()
         let currentToken = sessionToken
         launchElapsedMs = Self.monotonicElapsedMs()
         isPageLoaded = false
+        hasReceivedGameReady = false
         isOverlayDismissed = false
         isResettingAppState = false
+        isWebViewMediaSuspended = false
+        lastDispatchedWebViewActive = nil
         pendingSizzleFinishedNotification = false
         hasNotifiedSizzleFinished = false
 
         sizzleStateMachine = SizzleIntroStateMachine(store: sizzleStore)
         setupSizzleOverlayForSession()
-        loadingOverlayView.startBootAnimation()
+
+        let loadingOverlay = LoadingOverlayView()
+        mountPinnedOverlay(loadingOverlay)
+        loadingOverlay.startBootAnimation()
+        loadingOverlayView = loadingOverlay
 
         let createdWebView = buildConfiguredWebView(isFirstRun: sizzleStateMachine.isFirstRunSession)
         createdWebView.frame = webContainerView.bounds
@@ -224,6 +236,9 @@ final class EldermereViewController: UIViewController {
     private func buildConfiguredWebView(isFirstRun: Bool) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
+        config.allowsAirPlayForMediaPlayback = false
+        config.allowsPictureInPictureMediaPlayback = false
+        config.dataDetectorTypes = []
         config.mediaTypesRequiringUserActionForPlayback = []
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.setURLSchemeHandler(EldermereAssetSchemeHandler(), forURLScheme: WebOriginPolicy.appScheme)
@@ -241,7 +256,7 @@ final class EldermereViewController: UIViewController {
 
         let newWebView = WKWebView(frame: .zero, configuration: config)
         newWebView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        newWebView.isOpaque = false
+        newWebView.isOpaque = true
         newWebView.backgroundColor = EldermereColors.bgDark
         newWebView.allowsLinkPreview = false
         newWebView.allowsBackForwardNavigationGestures = false
@@ -269,6 +284,7 @@ final class EldermereViewController: UIViewController {
     private func tearDownWebView() {
         guard let existing = webView else { return }
         existing.stopLoading()
+        existing.pauseAllMediaPlayback(completionHandler: nil)
         existing.configuration.userContentController.removeAllUserScripts()
         existing.configuration.userContentController.removeScriptMessageHandler(
             forName: EldermereBridgeScript.messageHandlerName
@@ -278,6 +294,8 @@ final class EldermereViewController: UIViewController {
         existing.scrollView.delegate = nil
         existing.removeFromSuperview()
         webView = nil
+        isWebViewMediaSuspended = false
+        lastDispatchedWebViewActive = nil
     }
 
     private func cancelAllTimers() {
@@ -287,18 +305,23 @@ final class EldermereViewController: UIViewController {
         handleGameReadyWorkItem = nil
         sizzlePrepareTimeoutWorkItem?.cancel()
         sizzlePrepareTimeoutWorkItem = nil
-        loadingOverlayView.stopTimersAndAnimations()
+        loadingOverlayView?.stopTimersAndAnimations()
     }
 
     // MARK: - Sizzle Video Playback
 
     private func setupSizzleOverlayForSession() {
         guard sizzleStateMachine.shouldPrepareSizzle else {
-            sizzleOverlayView.dismissAnimated(shouldFade: false, completion: {})
+            sizzleOverlayView?.dismissAnimated(shouldFade: false, completion: {})
+            sizzleOverlayView = nil
             return
         }
 
-        sizzleOverlayView.prepareForFirstRun()
+        let overlay = sizzleOverlayView ?? SizzleOverlayView()
+        wireSizzleControls(on: overlay)
+        mountPinnedOverlay(overlay)
+        overlay.prepareForFirstRun()
+        sizzleOverlayView = overlay
         prepareSizzlePlayer()
     }
 
@@ -311,11 +334,12 @@ final class EldermereViewController: UIViewController {
         }
 
         let item = AVPlayerItem(url: videoURL)
+        item.preferredForwardBufferDuration = 1.5
         let player = AVPlayer(playerItem: item)
         player.actionAtItemEnd = .pause
         sizzlePlayer = player
         applySizzleVolume()
-        sizzleOverlayView.attachPlayer(player, videoSize: item.presentationSize)
+        sizzleOverlayView?.attachPlayer(player, videoSize: item.presentationSize)
 
         let currentToken = sessionToken
         sizzleStatusObservation = item.observe(\.status, options: [.new, .initial]) { [weak self] observedItem, _ in
@@ -324,7 +348,7 @@ final class EldermereViewController: UIViewController {
                 switch observedItem.status {
                 case .readyToPlay:
                     if observedItem.presentationSize != .zero {
-                        self.sizzleOverlayView.updateVideoSize(observedItem.presentationSize)
+                        self.sizzleOverlayView?.updateVideoSize(observedItem.presentationSize)
                     }
                     self.applySizzleVolume()
                     self.handleSizzleAction(self.sizzleStateMachine.onMediaPrepared(isAppActive: self.isAppActive))
@@ -340,7 +364,7 @@ final class EldermereViewController: UIViewController {
             DispatchQueue.main.async {
                 guard let self, self.sessionToken == currentToken, self.sizzlePlayer === player else { return }
                 if observedItem.presentationSize != .zero {
-                    self.sizzleOverlayView.updateVideoSize(observedItem.presentationSize)
+                    self.sizzleOverlayView?.updateVideoSize(observedItem.presentationSize)
                 }
             }
         }
@@ -363,23 +387,27 @@ final class EldermereViewController: UIViewController {
             self.handleSizzleAction(self.sizzleStateMachine.onPlaybackErrorOrTimeout())
         }
 
-        Task { [weak self, weak item] in
-            guard let item else { return }
+        sizzleTrackLoadTask?.cancel()
+        sizzleTrackLoadTask = Task { [weak self, weak item] in
+            guard let item, !Task.isCancelled else { return }
             guard let tracks = try? await item.asset.loadTracks(withMediaType: .video),
+                  !Task.isCancelled,
                   let track = tracks.first,
-                  let (naturalSize, preferredTransform) = try? await track.load(.naturalSize, .preferredTransform) else {
+                  let (naturalSize, preferredTransform) = try? await track.load(.naturalSize, .preferredTransform),
+                  !Task.isCancelled else {
                 return
             }
             let transformed = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
             let resolvedSize = CGSize(width: abs(transformed.width), height: abs(transformed.height))
             await MainActor.run {
                 guard let self,
+                      !Task.isCancelled,
                       self.sessionToken == currentToken,
                       self.sizzlePlayer === player,
                       resolvedSize != .zero else {
                     return
                 }
-                self.sizzleOverlayView.updateVideoSize(resolvedSize)
+                self.sizzleOverlayView?.updateVideoSize(resolvedSize)
             }
         }
     }
@@ -430,10 +458,15 @@ final class EldermereViewController: UIViewController {
         restoreAmbientAudioSession()
 
         notifyWebViewSizzleFinished()
+        syncWebViewActivityState()
 
-        let shouldFade = isOverlayDismissed && !sizzleOverlayView.isHidden
-        sizzleOverlayView.dismissAnimated(shouldFade: shouldFade) { [weak self] in
-            self?.releaseSizzlePlayer()
+        guard let overlay = sizzleOverlayView else {
+            releaseSizzlePlayer(detachOverlay: true)
+            return
+        }
+        let shouldFade = isOverlayDismissed && !overlay.isHidden
+        overlay.dismissAnimated(shouldFade: shouldFade) { [weak self] in
+            self?.releaseSizzlePlayer(detachOverlay: true)
         }
     }
 
@@ -445,15 +478,14 @@ final class EldermereViewController: UIViewController {
         }
         hasNotifiedSizzleFinished = true
         pendingSizzleFinishedNotification = false
-        webView.evaluateJavaScript(
-            "if(typeof window.__eldermereOnSizzleFinished==='function'){window.__eldermereOnSizzleFinished();}",
-            completionHandler: nil
-        )
+        webView.evaluateJavaScript(EldermereBridgeScript.sizzleFinishedScript, completionHandler: nil)
     }
 
-    private func releaseSizzlePlayer() {
+    private func releaseSizzlePlayer(detachOverlay: Bool = false) {
         sizzlePrepareTimeoutWorkItem?.cancel()
         sizzlePrepareTimeoutWorkItem = nil
+        sizzleTrackLoadTask?.cancel()
+        sizzleTrackLoadTask = nil
         sizzleStatusObservation?.invalidate()
         sizzleStatusObservation = nil
         sizzleVideoSizeObservation?.invalidate()
@@ -466,9 +498,16 @@ final class EldermereViewController: UIViewController {
             NotificationCenter.default.removeObserver(failObs)
             sizzleFailObserver = nil
         }
+        sizzlePlayer?.currentItem?.asset.cancelLoading()
+        sizzlePlayer?.rate = 0
         sizzlePlayer?.pause()
         sizzlePlayer?.replaceCurrentItem(with: nil)
         sizzlePlayer = nil
+        sizzleOverlayView?.tearDownPlayerLayer()
+        if detachOverlay {
+            sizzleOverlayView?.removeFromSuperview()
+            sizzleOverlayView = nil
+        }
     }
 
     private func applySizzleVolume() {
@@ -507,12 +546,21 @@ final class EldermereViewController: UIViewController {
 
     private func handleGameReady() {
         guard !isOverlayDismissed else { return }
+        hasReceivedGameReady = true
         let remainingMs = SplashDismissPolicy.remainingDelayMs(
             launchElapsedMs: launchElapsedMs,
             nowElapsedMs: Self.monotonicElapsedMs()
         )
+        if WebViewActivityPolicy.shouldPauseDuringRemainingSplash(
+            remainingDelayMs: remainingMs,
+            shouldPrepareSizzle: sizzleStateMachine.shouldPrepareSizzle,
+            isSizzleOverlayActive: sizzleStateMachine.isSizzleOverlayActive
+        ) {
+            syncWebViewActivityState()
+        }
+
         let remainingSec = Double(remainingMs) / 1000.0
-        loadingOverlayView.completeProgress(duration: max(0.22, remainingSec))
+        loadingOverlayView?.completeProgress(duration: max(0.22, remainingSec))
 
         handleGameReadyWorkItem?.cancel()
         let currentToken = sessionToken
@@ -532,11 +580,20 @@ final class EldermereViewController: UIViewController {
         handleGameReadyWorkItem?.cancel()
         handleGameReadyWorkItem = nil
 
-        loadingOverlayView.dismiss { [weak self] in
+        let onStartFadeOut = { [weak self] in
             guard let self else { return }
             self.handleSizzleAction(
                 self.sizzleStateMachine.onLoadingOverlayDismissed(isAppActive: self.isAppActive)
             )
+            self.syncWebViewActivityState()
+        }
+
+        if let loadingOverlay = loadingOverlayView {
+            loadingOverlay.dismiss(onStartFadeOut: onStartFadeOut) { [weak self] in
+                self?.loadingOverlayView = nil
+            }
+        } else {
+            onStartFadeOut()
         }
     }
 
@@ -544,9 +601,15 @@ final class EldermereViewController: UIViewController {
         guard !isResettingAppState else { return }
         isResettingAppState = true
         cancelAllTimers()
-        releaseSizzlePlayer()
-        sizzleOverlayView.dismissAnimated(shouldFade: false, completion: {})
+        releaseSizzlePlayer(detachOverlay: true)
         restoreAmbientAudioSession()
+        if isPageLoaded {
+            lastDispatchedWebViewActive = false
+            webView?.evaluateJavaScript(
+                EldermereBridgeScript.makeAppActiveScript(isActive: false),
+                completionHandler: nil
+            )
+        }
 
         sizzleStore.clearAll()
         URLCache.shared.removeAllCachedResponses()
@@ -560,8 +623,12 @@ final class EldermereViewController: UIViewController {
             completionGroup.leave()
         }
 
+        let clearedOverlay = stateClearedOverlayView ?? StateClearedOverlayView()
+        stateClearedOverlayView = clearedOverlay
+        mountPinnedOverlay(clearedOverlay)
+
         completionGroup.enter()
-        stateClearedOverlayView.presentAndComplete {
+        clearedOverlay.presentAndComplete {
             completionGroup.leave()
         }
 
@@ -569,6 +636,33 @@ final class EldermereViewController: UIViewController {
             guard let self, self.sessionToken == currentToken else { return }
             self.startNewSession()
         }
+    }
+
+    private func suspendWebViewMediaPlayback(_ suspended: Bool) {
+        guard let webView, isWebViewMediaSuspended != suspended else { return }
+        isWebViewMediaSuspended = suspended
+        webView.setAllMediaPlaybackSuspended(suspended, completionHandler: nil)
+    }
+
+    private func syncWebViewActivityState(force: Bool = false) {
+        guard isPageLoaded, !isResettingAppState, let webView else { return }
+        let desiredActive = WebViewActivityPolicy.shouldWebViewBeActive(
+            WebViewActivityInput(
+                isAppActive: isAppActive,
+                isPageLoaded: isPageLoaded,
+                hasReceivedGameReady: hasReceivedGameReady,
+                isOverlayDismissed: isOverlayDismissed,
+                isSizzleOverlayActive: sizzleStateMachine.isSizzleOverlayActive
+            )
+        )
+        if !force && lastDispatchedWebViewActive == desiredActive {
+            return
+        }
+        lastDispatchedWebViewActive = desiredActive
+        webView.evaluateJavaScript(
+            EldermereBridgeScript.makeAppActiveScript(isActive: desiredActive),
+            completionHandler: nil
+        )
     }
 
     private func injectSafeAreaInsets(_ insets: SafeAreaInsets) {
@@ -597,6 +691,7 @@ extension EldermereViewController: WKScriptMessageHandler {
         case "onGameReady":
             handleGameReady()
         case "haptic":
+            guard isAppActive else { return }
             let style = HapticStyle.fromWireValue(body["style"] as? String)
             hapticEngine.trigger(style)
         case "resetAppStateAndExit":
@@ -621,14 +716,18 @@ extension EldermereViewController: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         isPageLoaded = true
+        lastDispatchedWebViewActive = nil
         injectSafeAreaInsets(latestSafeAreaInsets)
         if pendingSizzleFinishedNotification {
             notifyWebViewSizzleFinished()
         }
+        syncWebViewActivityState(force: true)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         isPageLoaded = false
+        hasReceivedGameReady = false
+        lastDispatchedWebViewActive = nil
         if let entryURL = URL(string: WebOriginPolicy.entryURLString) {
             webView.load(URLRequest(url: entryURL))
         }

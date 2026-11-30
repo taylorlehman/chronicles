@@ -77,10 +77,10 @@ describe('Rules-Based AI (src/ai)', () => {
     const player = state.players[0];
     // Give Humans Tier 1 & Tier 2 techs + gold so Tier 3 capstones are the next step
     player.techs.push(
+      'humans_gathering',
       'humans_farming',
       'humans_roads',
       'humans_citadel_masonry',
-      'humans_riding',
       'humans_chivalry',
       'humans_hunting',
       'humans_archery',

@@ -1,12 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ALL_FACTIONS,
+  FACTION_DEFINITIONS,
   applyAction,
   canResearchTech,
   canUnitCapture,
   chebyshevDist,
   createTutorialGame,
   getFactionTechs,
+  getPlayerAge,
   getPlayerCities,
   getTile,
   getTileActionOptions,
@@ -15,7 +17,15 @@ import {
   tileIndex,
   type FactionId,
   type MapSize,
+  type Tile,
 } from '../src/game';
+import { AppController } from '../src/ui/AppController';
+import {
+  DEFAULT_TUTORIAL_STEP_ORDER,
+  HUMANS_TUTORIAL_STEP_ORDER,
+  TutorialController,
+  getTutorialStepOrder,
+} from '../src/ui/TutorialController';
 
 describe('Curated Tutorial Scenario (createTutorialGame)', () => {
   it('is strictly deterministic for identical options', () => {
@@ -83,6 +93,8 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         expect(human.faction).toBe(faction);
         expect(human.isHuman).toBe(true);
         expect(human.gold).toBe(10);
+        expect(human.techs).toEqual([FACTION_DEFINITIONS[faction].startingTech]);
+        expect(getPlayerAge(human)).toBe(1);
         expect(human.crownShards).toEqual([faction]);
 
         const capital = getPlayerCities(state, human.id).find((c) => c.isCapital);
@@ -115,7 +127,37 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         expect(enemyUnit.ownerId).not.toBe(human.id);
         expect(enemyUnit.hp).toBe(6);
 
-        // Verify both staged resource tiles are legally harvestable on Turn 1 via getTileActionOptions
+        // Humans start with Riding (not Gathering), so Step 3 (Codex) unlocks Gathering before Step 4 (Upgrade)
+        if (faction === 'humans') {
+          expect(human.techs).toEqual(['humans_riding']);
+          expect(state.units[scenario.starterUnitId].type).toBe('rider');
+          for (const resCoord of scenario.resourceCoords) {
+            const tile = getTile(state, resCoord.x, resCoord.y)!;
+            expect(tile.cityId).toBe(capital!.id);
+            const options = getTileActionOptions(state, human.id, resCoord.x, resCoord.y);
+            const harvestOpt = options.find((o) => o.id === 'harvest_berries');
+            expect(harvestOpt).toBeDefined();
+            expect(harvestOpt!.enabled).toBe(false);
+            expect(harvestOpt!.requiredTechId).toBe('humans_gathering');
+          }
+
+          expect(canResearchTech(state, human.id, 'humans_gathering')).toBe(true);
+          const gatheringRes = applyAction(state, {
+            type: 'RESEARCH_TECH',
+            techId: 'humans_gathering',
+          });
+          expect(
+            gatheringRes.events.some(
+              (e) => e.type === 'TECH_RESEARCHED' && e.techId === 'humans_gathering',
+            ),
+          ).toBe(true);
+          state = gatheringRes.state;
+          expect(state.players[0].techs).toEqual(['humans_riding', 'humans_gathering']);
+          expect(getPlayerAge(state.players[0])).toBe(1);
+          expect(state.players[0].gold).toBe(7);
+        }
+
+        // Verify both staged resource tiles are legally harvestable via getTileActionOptions
         for (const resCoord of scenario.resourceCoords) {
           const tile = getTile(state, resCoord.x, resCoord.y)!;
           expect(tile.cityId).toBe(capital!.id);
@@ -125,7 +167,7 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
           expect(harvestOpt!.enabled).toBe(true);
         }
 
-        // Step 1a: Harvest first resource tile -> 1/2 population
+        // Upgrade 1a: Harvest first resource tile -> 1/2 population
         const h1 = applyAction(state, {
           type: 'HARVEST_TILE',
           coord: scenario.resourceCoords[0],
@@ -135,7 +177,7 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         expect(state.cities[capital!.id].level).toBe(1);
         expect(state.cities[capital!.id].population).toBe(1);
 
-        // Step 1b: Harvest second resource tile -> Capital reaches Level 2 with pending reward
+        // Upgrade 1b: Harvest second resource tile -> Capital reaches Level 2 with pending reward
         const h2 = applyAction(state, {
           type: 'HARVEST_TILE',
           coord: scenario.resourceCoords[1],
@@ -148,7 +190,7 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         expect(state.cities[capital!.id].level).toBe(2);
         expect(state.cities[capital!.id].pendingLevelRewards).toEqual([2]);
 
-        // Step 1c: Choose City Reward (Workshop)
+        // Upgrade 1c: Choose City Reward (Workshop)
         const rewardRes = applyAction(state, {
           type: 'CHOOSE_CITY_REWARD',
           cityId: capital!.id,
@@ -159,7 +201,7 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         expect(state.cities[capital!.id].hasWorkshop).toBe(true);
         expect(state.cities[capital!.id].pendingLevelRewards).toEqual([]);
 
-        // Step 2: Move starter unit capitalCoord -> moveTargetCoord
+        // Move starter unit capitalCoord -> moveTargetCoord
         const validMoves = getValidMoves(state, scenario.starterUnitId);
         expect(validMoves).toContainEqual(scenario.moveTargetCoord);
 
@@ -175,7 +217,7 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
           y: state.units[scenario.starterUnitId].y,
         }).toEqual(scenario.moveTargetCoord);
 
-        // Step 3: Fight — ATTACK_UNIT on enemyUnitId standing on villageCoord (1-hit KO)
+        // Combat: ATTACK_UNIT on enemyUnitId standing on villageCoord (1-hit KO)
         const targets = getValidAttackTargets(state, scenario.starterUnitId);
         expect(targets).toContainEqual(scenario.villageCoord);
 
@@ -209,7 +251,7 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         starter.hasAttacked = false;
         expect(canUnitCapture(state, scenario.starterUnitId)).toBe(true);
 
-        // Step 4: CAPTURE_CITY on villageCoord
+        // Capture: CAPTURE_CITY on villageCoord
         const captureRes = applyAction(state, {
           type: 'CAPTURE_CITY',
           unitId: scenario.starterUnitId,
@@ -220,24 +262,26 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         state = captureRes.state;
         expect(getPlayerCities(state, human.id)).toHaveLength(2);
 
-        // Step 5: Deterministic tutorial target tech (affordable Age I root tech) in the Codex
-        const targetTech = getFactionTechs(faction).find(
-          (t) => t.tier === 1 && canResearchTech(state, human.id, t.id),
-        );
-        expect(targetTech).toBeDefined();
-        expect(targetTech!.tier).toBe(1);
+        // Non-human factions unlock their first Codex tech after capturing the Village
+        if (faction !== 'humans') {
+          const targetTech = getFactionTechs(faction).find(
+            (t) => t.tier === 1 && canResearchTech(state, human.id, t.id),
+          );
+          expect(targetTech).toBeDefined();
+          expect(targetTech!.tier).toBe(1);
 
-        const techRes = applyAction(state, {
-          type: 'RESEARCH_TECH',
-          techId: targetTech!.id,
-        });
-        expect(
-          techRes.events.some((e) => e.type === 'TECH_RESEARCHED' && e.techId === targetTech!.id),
-        ).toBe(true);
-        state = techRes.state;
-        expect(state.players[0].techs).toContain(targetTech!.id);
+          const techRes = applyAction(state, {
+            type: 'RESEARCH_TECH',
+            techId: targetTech!.id,
+          });
+          expect(
+            techRes.events.some((e) => e.type === 'TECH_RESEARCHED' && e.techId === targetTech!.id),
+          ).toBe(true);
+          state = techRes.state;
+          expect(state.players[0].techs).toContain(targetTech!.id);
+        }
 
-        // Step 7: Train a Warrior at the unoccupied capital (all 4 factions have >= 2★ left!)
+        // Train: Train a Warrior at the unoccupied capital (all 4 factions have >= 2★ left!)
         expect(state.players[0].gold).toBeGreaterThanOrEqual(2);
         const capTileAfterCodex = getTile(state, scenario.capitalCoord.x, scenario.capitalCoord.y)!;
         expect(capTileAfterCodex.unitId).toBeNull();
@@ -272,5 +316,260 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         expect(state.players[0].gold).toBe(goldBeforeEndTurn + state.players[0].goldPerTurn);
       },
     );
+  });
+
+  describe('Humans-authentic 9-step UI flow (Codex Step 3 -> Upgrade Step 4 -> Capture -> Train)', () => {
+    function installMockDom() {
+      const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+      const prevDocument = (globalThis as unknown as { document?: unknown }).document;
+      const prevRaf = globalThis.requestAnimationFrame;
+      const prevCaf = globalThis.cancelAnimationFrame;
+
+      class MockClassList {
+        private readonly classes = new Set<string>();
+        add(...names: string[]) {
+          for (const n of names) this.classes.add(n);
+        }
+        remove(...names: string[]) {
+          for (const n of names) this.classes.delete(n);
+        }
+        toggle(name: string, force?: boolean) {
+          if (force === undefined) {
+            if (this.classes.has(name)) {
+              this.classes.delete(name);
+              return false;
+            }
+            this.classes.add(name);
+            return true;
+          }
+          if (force) this.classes.add(name);
+          else this.classes.delete(name);
+          return force;
+        }
+        contains(name: string) {
+          return this.classes.has(name);
+        }
+      }
+
+      class MockElement {
+        public className = '';
+        public classList = new MockClassList();
+        public children: MockElement[] = [];
+        public attributes = new Map<string, string>();
+        public dataset: Record<string, string> = {};
+        public style: Record<string, string> = {};
+        public listeners = new Map<string, Array<(e?: unknown) => void>>();
+        private queried = new Map<string, MockElement>();
+        private _innerHTML = '';
+
+        get innerHTML() {
+          return this._innerHTML;
+        }
+        set innerHTML(val: string) {
+          this._innerHTML = val;
+          this.queried.clear();
+        }
+        setAttribute(k: string, v: string) {
+          this.attributes.set(k, v);
+        }
+        appendChild(child: MockElement) {
+          this.children.push(child);
+          return child;
+        }
+        remove() {}
+        addEventListener(type: string, cb: (e?: unknown) => void) {
+          const list = this.listeners.get(type) ?? [];
+          list.push(cb);
+          this.listeners.set(type, list);
+        }
+        dispatch(type: string, ev: unknown = {}) {
+          for (const cb of this.listeners.get(type) ?? []) cb(ev);
+        }
+        querySelector(selector: string): MockElement | null {
+          if (selector === '[data-tutorial-next]' && this._innerHTML.includes('data-tutorial-next')) {
+            let btn = this.queried.get(selector);
+            if (!btn) {
+              btn = new MockElement();
+              this.queried.set(selector, btn);
+            }
+            return btn;
+          }
+          return null;
+        }
+        querySelectorAll(): MockElement[] {
+          return [];
+        }
+        getBoundingClientRect() {
+          return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+        }
+      }
+
+      const docEl = new MockElement();
+      const mockDocument = {
+        documentElement: docEl,
+        createElement: () => new MockElement(),
+        querySelector: () => null,
+      };
+      const mockWindow = {
+        innerHeight: 800,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        requestAnimationFrame: vi.fn(() => 1),
+        cancelAnimationFrame: vi.fn(),
+        setTimeout: vi.fn(() => 1),
+        clearTimeout: vi.fn(),
+        localStorage: {
+          getItem: () => null,
+          setItem: () => {},
+          removeItem: () => {},
+        },
+      };
+
+      (globalThis as unknown as { document: unknown }).document = mockDocument;
+      (globalThis as unknown as { window: unknown }).window = mockWindow;
+      globalThis.requestAnimationFrame = mockWindow.requestAnimationFrame as unknown as typeof requestAnimationFrame;
+      globalThis.cancelAnimationFrame = mockWindow.cancelAnimationFrame as unknown as typeof cancelAnimationFrame;
+
+      return {
+        MockElement,
+        restore: () => {
+          (globalThis as unknown as { window?: unknown }).window = prevWindow;
+          (globalThis as unknown as { document?: unknown }).document = prevDocument;
+          globalThis.requestAnimationFrame = prevRaf;
+          globalThis.cancelAnimationFrame = prevCaf;
+        },
+      };
+    }
+
+    it('orders Humans steps with codex at 3/9 before upgrade at 4/9 while preserving default order for other factions', () => {
+      expect(getTutorialStepOrder('humans')).toEqual(HUMANS_TUTORIAL_STEP_ORDER);
+      expect(HUMANS_TUTORIAL_STEP_ORDER).toEqual([
+        'crown',
+        'stars',
+        'codex',
+        'upgrade',
+        'move',
+        'combat',
+        'capture',
+        'train',
+        'end_turn',
+      ]);
+
+      for (const faction of ['orcs', 'elves', 'dwarves'] as const) {
+        expect(getTutorialStepOrder(faction)).toEqual(DEFAULT_TUTORIAL_STEP_ORDER);
+      }
+
+      const dom = installMockDom();
+      try {
+        const container = new dom.MockElement();
+        const onAdvanceFromStars = vi.fn();
+        const tutorial = new TutorialController(container as unknown as HTMLElement, {
+          onAdvanceFromStars,
+        });
+        const bannerEl = container.children[1];
+
+        tutorial.setContext({
+          faction: 'humans',
+          targetTechId: 'humans_gathering',
+          targetTechName: 'Gathering',
+          resourceThumbKey: 'berries',
+          resourceLabel: 'Berries',
+        });
+        tutorial.start('stars');
+        expect(tutorial.getStepIndex()).toBe(1);
+        expect(bannerEl.innerHTML).toContain('2 / 9');
+
+        const nextBtn = bannerEl.querySelector('[data-tutorial-next]')!;
+        nextBtn.dispatch('click');
+        expect(onAdvanceFromStars).toHaveBeenCalledTimes(1);
+        expect(tutorial.getStage()).toBe('codex');
+        expect(tutorial.getStepIndex()).toBe(2);
+        expect(bannerEl.innerHTML).toContain('3 / 9');
+        expect(bannerEl.innerHTML).toContain('Gathering');
+        expect(bannerEl.innerHTML).toContain('harvest berries');
+
+        tutorial.setStage('upgrade');
+        expect(tutorial.getStepIndex()).toBe(3);
+        expect(bannerEl.innerHTML).toContain('4 / 9');
+
+        tutorial.setContext({ faction: 'elves', resourceThumbKey: 'berries', resourceLabel: 'Berries' });
+        tutorial.start('stars');
+        const elfNextBtn = bannerEl.querySelector('[data-tutorial-next]')!;
+        elfNextBtn.dispatch('click');
+        expect(tutorial.getStage()).toBe('upgrade');
+        expect(tutorial.getStepIndex()).toBe(2);
+        expect(bannerEl.innerHTML).toContain('3 / 9');
+
+        tutorial.destroy();
+      } finally {
+        dom.restore();
+      }
+    });
+
+    it('AppController routes Humans codex -> upgrade, capture -> train, recommends humans_gathering, and exposes Unlock on berry tiles', () => {
+      const dom = installMockDom();
+      try {
+        const { state, scenario } = createTutorialGame({
+          humanFaction: 'humans',
+          difficulty: 'easy',
+          mapSize: 16,
+          maxTurns: 0,
+        });
+        const human = state.players[0];
+
+        let stage: string | null = 'codex';
+        const controller = Object.create(AppController.prototype) as Record<string, unknown>;
+        controller.state = state;
+        controller.humanPlayerId = human.id;
+        controller.tutorialScenario = scenario;
+        controller.tutorial = {
+          isActive: () => stage !== null && stage !== 'complete',
+          getStage: () => stage,
+          setStage: (next: string | null) => {
+            stage = next;
+          },
+          setContext: vi.fn(),
+          setSubProgress: vi.fn(),
+        };
+        controller.techModal = { close: vi.fn() };
+        controller.clearSelection = vi.fn();
+        controller.selectCoord = vi.fn();
+        controller.refreshHUD = vi.fn();
+        controller.board = {
+          setTutorialResourceTargets: vi.fn(),
+          setTutorialTileTargets: vi.fn(),
+        };
+        controller.sceneManager = { focusOnWorld: vi.fn() };
+
+        const getTargetTech = (
+          controller as unknown as { getTutorialTargetTechId: () => string | null }
+        ).getTutorialTargetTechId.bind(controller);
+        expect(getTargetTech()).toBe('humans_gathering');
+
+        // Tapping a berry tile during Step 3 (codex) preserves the Unlock Gathering action
+        const berryTile = getTile(state, scenario.resourceCoords[0].x, scenario.resourceCoords[0].y)!;
+        const buildTileInfo = (
+          controller as unknown as {
+            buildSelectedTileInfo: (t: Tile, p: typeof human) => { actions: Array<{ id: string; requiredTechId?: string }> };
+          }
+        ).buildSelectedTileInfo.bind(controller);
+        const tileInfo = buildTileInfo(berryTile, human);
+        expect(tileInfo.actions.some((a) => a.id === 'harvest_berries' && a.requiredTechId === 'humans_gathering')).toBe(true);
+
+        // Step 3 (codex): RESEARCH_TECH advances Humans to 'upgrade' (Step 4)
+        const advance = (
+          controller as unknown as { advanceTutorialAfterAction: (a: unknown, s: typeof state) => void }
+        ).advanceTutorialAfterAction.bind(controller);
+        advance({ type: 'RESEARCH_TECH', techId: 'humans_gathering' }, state);
+        expect(stage).toBe('upgrade');
+
+        // Step 7 (capture): CAPTURE_CITY advances Humans directly to 'train' (Step 8)
+        stage = 'capture';
+        advance({ type: 'CAPTURE_CITY', unitId: scenario.starterUnitId }, state);
+        expect(stage).toBe('train');
+      } finally {
+        dom.restore();
+      }
+    });
   });
 });

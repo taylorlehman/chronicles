@@ -222,11 +222,31 @@ function getDomeGeo(r: number, segs = 8): THREE.SphereGeometry {
 // Architectural Primitives & Reusable Helpers
 // ============================================================================
 
+export interface CityMeshOptions {
+  /**
+   * Current owner's faction (used for Beacon Network visuals since captured cities
+   * retain their architectural `city.styleFaction`).
+   */
+  ownerFaction?: FactionId;
+}
+
+/**
+ * Returns true iff a city belongs to the Humans' Beacon Network for visual rendering:
+ * its current owner's faction must be `'humans'` AND `city.connectedToCapital === true`.
+ */
+export function isCityBeaconLit(
+  city: Pick<City, 'styleFaction' | 'connectedToCapital'>,
+  ownerFaction: FactionId = city.styleFaction,
+): boolean {
+  return ownerFaction === 'humans' && city.connectedToCapital === true;
+}
+
 interface CityBuildCtx {
   banners: THREE.Object3D[];
   smokePuffs: THREE.Object3D[];
   crystals: THREE.Object3D[];
   flames: THREE.Object3D[];
+  beaconEmbers: THREE.Object3D[];
   seed: number;
 }
 
@@ -766,7 +786,12 @@ function buildPlazaBase(
 // 1. HUMANS — Valoria & Sunmark (Tiered Alabaster Citadels, Royal Blue & Gold)
 // ============================================================================
 
-function buildHumanCitadel(g: THREE.Group, tier: CityArtTier, ctx: CityBuildCtx): void {
+function buildHumanCitadel(
+  g: THREE.Group,
+  tier: CityArtTier,
+  ctx: CityBuildCtx,
+  beaconLit: boolean,
+): void {
   const stone = getCitadelMat('#f4efe4', { roughness: 0.80 });
   const stoneMid = getCitadelMat('#e3dccb', { roughness: 0.84 });
   const stoneTrim = getCitadelMat('#cbc3b1', { roughness: 0.84 });
@@ -978,12 +1003,27 @@ function buildHumanCitadel(g: THREE.Group, tier: CityArtTier, ctx: CityBuildCtx)
   addRadialCrenellations(g, 0, towerBaseY + 0.63, kz - 0.04, 0.185, 8, stone, 0.046, 0.044);
   addMesh(g, getConeGeo(0.23, 0.46, 8), royalBlue, 0, towerBaseY + 0.86, kz - 0.04);
 
-  // Blazing Golden Beacon Crown at the pinnacle!
+  // Golden Beacon Crown at the pinnacle (ignited when connected in Humans' Beacon Network)
   addMesh(g, getTorusGeo(0.085, 0.018, 5, 10), gold, 0, towerBaseY + 1.09, kz - 0.04, {
     rotX: Math.PI / 2,
     cast: false,
   });
-  addAnimatedFlame(g, ctx, 0, towerBaseY + 1.07, kz - 0.04, 0.85, flameOuter, warmGlow, ctx.seed + 0.4);
+  if (beaconLit) {
+    const crownFlame = addAnimatedFlame(
+      g,
+      ctx,
+      0,
+      towerBaseY + 1.07,
+      kz - 0.04,
+      0.85,
+      flameOuter,
+      warmGlow,
+      ctx.seed + 0.4,
+    );
+    crownFlame.name = 'beacon_network_pinnacle_flame';
+  } else {
+    addMesh(g, getOctGeo(0.062), gold, 0, towerBaseY + 1.12, kz - 0.04, { cast: false });
+  }
   addFlutterPennant(
     g,
     ctx,
@@ -2026,6 +2066,260 @@ function addCityParks(root: THREE.Group, faction: FactionId, parks: number, scal
 }
 
 // ============================================================================
+// Humans Beacon Network Signal Tower & Brazier (All City Tiers & Captured Styles)
+// ============================================================================
+
+/**
+ * Adds Valoria's sculpted low-poly stone signal-beacon tower on the back-right
+ * terrace edge (+0.65 * scale, -0.62 * scale), clear of the front-right garrison
+ * dais (+0.28, +0.28) and mirroring the Capital Royal Standard on the left wing.
+ *
+ * - `lit === true`: blazing multi-tongue faceted golden-amber fire, glowing ember
+ *   bed, soft unlit halo ring, and rising ember sparks (zero PointLights, zero outlines).
+ * - `lit === false`: unlit dormant slate-and-charcoal hearth inside the stone brazier
+ *   so connecting the city via Road visibly ignites the beacon.
+ */
+function addBeaconNetworkTower(
+  root: THREE.Group,
+  ctx: CityBuildCtx,
+  tier: CityArtTier,
+  scale: number,
+  lit: boolean,
+): { tower: THREE.Group; flameGroup: THREE.Group | null } {
+  const bx = 0.65 * scale;
+  const bz = -0.62 * scale;
+  const towerH = 0.56 + (tier - 1) * 0.12;
+  const shaftH = towerH - 0.16;
+
+  const stone = getCitadelMat('#f4efe4', { roughness: 0.80, metalness: 0.04 });
+  const stoneMid = getCitadelMat('#e3dccb', { roughness: 0.84, metalness: 0.04 });
+  const slateCradle = getCitadelMat('#4b5a72', { roughness: 0.78, metalness: 0.04 });
+  const royalBlue = getCitadelMat('#2563eb', { roughness: 0.62, metalness: 0.08 });
+  const gold = getCitadelMat('#F5C23B', {
+    metalness: 0.16,
+    roughness: 0.44,
+    emissive: '#A86A14',
+    emissiveIntensity: lit ? 0.12 : 0,
+  });
+
+  const tower = new THREE.Group();
+  tower.name = 'beacon_network_tower';
+  tower.position.set(bx, CITY_PLAZA_Y, bz);
+  tower.userData.isBeaconNetworkTower = true;
+  tower.userData.beaconLit = lit;
+  root.add(tower);
+
+  // 1. Stepped alabaster plinth
+  addMesh(tower, getBoxGeo(0.24, 0.075, 0.24), stoneMid, 0, 0.0375, 0);
+  addMesh(tower, getBoxGeo(0.195, 0.055, 0.195), stone, 0, 0.095, 0);
+
+  // 2. Tapered hexagonal stone shaft + 4 chamfered corner buttresses
+  addMesh(tower, getCylGeo(0.084, 0.108, shaftH, 6), stone, 0, 0.12 + shaftH * 0.5, 0);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    addMesh(
+      tower,
+      getBoxGeo(0.03, shaftH * 0.86, 0.03),
+      stoneMid,
+      Math.cos(a) * 0.088,
+      0.12 + shaftH * 0.45,
+      Math.sin(a) * 0.088,
+      { rotY: -a },
+    );
+  }
+
+  // 3. Royal-blue Valoria signal collar & hero-gold fillet
+  addMesh(tower, getCylGeo(0.104, 0.098, 0.056, 6), royalBlue, 0, towerH - 0.09, 0);
+  addMesh(tower, getCylGeo(0.112, 0.112, 0.022, 6), gold, 0, towerH - 0.122, 0, {
+    cast: false,
+  });
+
+  // 4. Flared stone corbel & octagonal brazier bowl with gold rim + 4 corner prongs
+  addMesh(tower, getCylGeo(0.148, 0.092, 0.075, 8), stoneMid, 0, towerH - 0.02, 0);
+  addMesh(tower, getCylGeo(0.168, 0.135, 0.078, 8), slateCradle, 0, towerH + 0.05, 0);
+  addMesh(tower, getTorusGeo(0.158, 0.024, 5, 8), gold, 0, towerH + 0.092, 0, {
+    rotX: Math.PI / 2,
+    rotZ: Math.PI / 8,
+    cast: false,
+  });
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    addMesh(
+      tower,
+      getConeGeo(0.028, 0.076, 4),
+      gold,
+      Math.cos(a) * 0.158,
+      towerH + 0.125,
+      Math.sin(a) * 0.158,
+      { rotY: -a, cast: false },
+    );
+  }
+
+  tower.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh && obj.renderOrder === 0) {
+      obj.renderOrder = 36;
+    }
+  });
+
+  const hearthY = towerH + 0.095;
+
+  if (!lit) {
+    // Dormant unlit stone/charcoal hearth waiting for a Road connection
+    const ashHearth = getCitadelMat('#2D394D', { roughness: 0.88, metalness: 0.0 });
+    const charcoalLog = getCitadelMat('#1F2838', { roughness: 0.90, metalness: 0.0 });
+    const unlitHearth = new THREE.Group();
+    unlitHearth.name = 'beacon_network_unlit_hearth';
+    unlitHearth.position.set(0, hearthY, 0);
+
+    addMesh(unlitHearth, getCylGeo(0.128, 0.115, 0.026, 8), ashHearth, 0, 0, 0, {
+      cast: false,
+    });
+    addMesh(unlitHearth, getBoxGeo(0.145, 0.036, 0.042), charcoalLog, 0, 0.02, 0, {
+      rotY: 0.52,
+      cast: false,
+    });
+    addMesh(unlitHearth, getBoxGeo(0.145, 0.036, 0.042), charcoalLog, 0, 0.024, 0, {
+      rotY: -0.52,
+      cast: false,
+    });
+
+    unlitHearth.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) obj.renderOrder = 36;
+    });
+    tower.add(unlitHearth);
+    return { tower, flameGroup: null };
+  }
+
+  // Lit Beacon Fire: glowing ember bed + subtle unlit halo + sculpted faceted flame crown
+  const emberBedMat = getCitadelMat('#ea580c', {
+    emissive: '#ea580c',
+    emissiveIntensity: 1.05,
+    roughness: 0.36,
+  });
+  const flameOuterMat = getCitadelMat('#f97316', {
+    emissive: '#ea580c',
+    emissiveIntensity: 1.25,
+    roughness: 0.28,
+  });
+  const flameMidMat = getCitadelMat('#f59e0b', {
+    emissive: '#f59e0b',
+    emissiveIntensity: 1.32,
+    roughness: 0.25,
+  });
+  const flameCoreMat = getCitadelMat('#fef08a', {
+    emissive: '#facc15',
+    emissiveIntensity: 1.48,
+    roughness: 0.22,
+  });
+  const haloMat = getCitadelMat('#fde047', {
+    emissive: '#f59e0b',
+    emissiveIntensity: 1.1,
+    roughness: 0.30,
+    opacity: 0.28,
+    depthWrite: false,
+  });
+  const emberSparkMat = getCitadelMat('#fde047', {
+    emissive: '#f59e0b',
+    emissiveIntensity: 1.35,
+    roughness: 0.25,
+    opacity: 0.88,
+    depthWrite: false,
+  });
+
+  const emberBed = addMesh(tower, getOctGeo(0.115), emberBedMat, 0, hearthY + 0.01, 0, {
+    scaleY: 0.42,
+    cast: false,
+    receive: false,
+  });
+  emberBed.renderOrder = 36;
+
+  const halo = addMesh(tower, getTorusGeo(0.20, 0.03, 4, 8), haloMat, 0, hearthY + 0.04, 0, {
+    rotX: Math.PI / 2,
+    cast: false,
+    receive: false,
+  });
+  halo.renderOrder = 37;
+
+  const flameScale = 0.94 + (tier - 1) * 0.08;
+  const flameGroup = new THREE.Group();
+  flameGroup.name = 'beacon_network_flame';
+  flameGroup.position.set(0, hearthY + 0.02, 0);
+  flameGroup.userData.phase = ctx.seed + 0.45;
+  flameGroup.userData.spinSpeed = 1.35;
+  flameGroup.userData.isBeaconFlame = true;
+
+  addMesh(
+    flameGroup,
+    getConeGeo(0.12 * flameScale, 0.42 * flameScale, 5),
+    flameOuterMat,
+    0,
+    0.21 * flameScale,
+    0,
+    { cast: false, receive: false },
+  );
+  for (let i = 0; i < 3; i++) {
+    const a = (i * Math.PI * 2) / 3 + 0.3;
+    addMesh(
+      flameGroup,
+      getConeGeo(0.072 * flameScale, 0.28 * flameScale, 4),
+      flameMidMat,
+      Math.cos(a) * 0.055 * flameScale,
+      0.14 * flameScale,
+      Math.sin(a) * 0.055 * flameScale,
+      {
+        rotZ: -Math.cos(a) * 0.24,
+        rotX: Math.sin(a) * 0.24,
+        cast: false,
+        receive: false,
+      },
+    );
+  }
+  addMesh(
+    flameGroup,
+    getOctGeo(0.092 * flameScale),
+    flameCoreMat,
+    0,
+    0.16 * flameScale,
+    0,
+    { scaleY: 1.7, cast: false, receive: false },
+  );
+  addMesh(
+    flameGroup,
+    getOctGeo(0.052 * flameScale),
+    flameMidMat,
+    0,
+    0.37 * flameScale,
+    0,
+    { scaleY: 1.9, cast: false, receive: false },
+  );
+
+  flameGroup.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) obj.renderOrder = 36;
+  });
+  tower.add(flameGroup);
+  ctx.flames.push(flameGroup);
+
+  // Subtle low-cost rising ember sparks (animated by BoardRenderer)
+  const emberBaseY = CITY_PLAZA_Y + hearthY + 0.14;
+  for (let i = 0; i < 3; i++) {
+    const spark = new THREE.Mesh(getOctGeo(0.026), emberSparkMat);
+    spark.name = 'beacon_network_ember';
+    spark.position.set(bx, emberBaseY + i * 0.16, bz);
+    spark.renderOrder = 37;
+    spark.castShadow = false;
+    spark.receiveShadow = false;
+    spark.userData.emberBaseX = bx;
+    spark.userData.emberBaseY = emberBaseY;
+    spark.userData.emberBaseZ = bz;
+    spark.userData.emberPhase = (i / 3 + ctx.seed * 0.23) % 1;
+    root.add(spark);
+    ctx.beaconEmbers.push(spark);
+  }
+
+  return { tower, flameGroup };
+}
+
+// ============================================================================
 // Unified Public City Builders (Board View & Tech Thumbnails)
 // ============================================================================
 
@@ -2038,21 +2332,30 @@ function addCityParks(root: THREE.Group, faction: FactionId, parks: number, scal
  * front-right garrison forecourt (+0.28, +0.28) and default isometric camera,
  * while remaining fully 3D from every 90° camera orbit angle.
  */
-export function createCityMesh(city: City): THREE.Group {
+export function createCityMesh(city: City, options?: CityMeshOptions): THREE.Group {
   const root = new THREE.Group();
   root.position.y = TILE_TOP_Y;
+
+  const ownerFaction = options?.ownerFaction ?? city.styleFaction;
+  const beaconLit = isCityBeaconLit(city, ownerFaction);
 
   const ctx: CityBuildCtx = {
     banners: [],
     smokePuffs: [],
     crystals: [],
     flames: [],
+    beaconEmbers: [],
     seed: city.x * 0.73 + city.y * 1.19,
   };
   root.userData.banners = ctx.banners;
   root.userData.smokePuffs = ctx.smokePuffs;
   root.userData.crystals = ctx.crystals;
   root.userData.flames = ctx.flames;
+  root.userData.beaconEmbers = ctx.beaconEmbers;
+  root.userData.beaconLit = beaconLit;
+  root.userData.ownerFaction = ownerFaction;
+  root.userData.beaconTower = null;
+  root.userData.beaconFlame = null;
 
   const faction = city.styleFaction;
   const palette = FACTION_DEFINITIONS[faction].palette;
@@ -2072,7 +2375,7 @@ export function createCityMesh(city: City): THREE.Group {
 
   switch (faction) {
     case 'humans':
-      buildHumanCitadel(citadel, tier, ctx);
+      buildHumanCitadel(citadel, tier, ctx, beaconLit);
       break;
     case 'orcs':
       buildOrcCitadel(citadel, tier, ctx);
@@ -2109,12 +2412,21 @@ export function createCityMesh(city: City): THREE.Group {
     addRoyalStandard(root, ctx, -0.70 * scale, 0.58 * scale, primaryColor, ctx.seed);
   }
 
+  // 6. Humans Beacon Network Signal Tower on the back-right terrace edge
+  //    (lit when connectedToCapital === true, unlit stone hearth when disconnected,
+  //     omitted on non-human cities)
+  if (ownerFaction === 'humans') {
+    const beacon = addBeaconNetworkTower(root, ctx, tier, scale, beaconLit);
+    root.userData.beaconTower = beacon.tower;
+    root.userData.beaconFlame = beacon.flameGroup;
+  }
+
   return root;
 }
 
 /**
  * Board-view city builder — uses the unified sculpted 3D low-poly city architecture.
  */
-export function createCityBoardObject(city: City): THREE.Group {
-  return createCityMesh(city);
+export function createCityBoardObject(city: City, options?: CityMeshOptions): THREE.Group {
+  return createCityMesh(city, options);
 }

@@ -869,11 +869,13 @@ describe('Economy, Tech Tree, Faction Mechanics & City Leveling', () => {
   it('getTrainableUnits reflects researched techs', () => {
     const state = createGame(makeConfig({ humanFaction: 'humans' }));
     const cap = getPlayerCities(state, 'player_humans')[0];
-    expect(getTrainableUnits(state, cap.id)).toEqual(['warrior']);
+    expect(getTrainableUnits(state, cap.id)).toEqual(['warrior', 'rider']);
 
     getPlayer(state, 'player_humans')!.gold = 30;
-    const r1 = applyAction(state, { type: 'RESEARCH_TECH', techId: 'humans_riding' });
-    expect(getTrainableUnits(r1.state, cap.id)).toEqual(['warrior', 'rider']);
+    const r1 = applyAction(state, { type: 'RESEARCH_TECH', techId: 'humans_roads' });
+    const r2 = applyAction(r1.state, { type: 'RESEARCH_TECH', techId: 'humans_gathering' });
+    const r3 = applyAction(r2.state, { type: 'RESEARCH_TECH', techId: 'humans_shield_wall' });
+    expect(getTrainableUnits(r3.state, cap.id)).toEqual(['warrior', 'defender', 'rider']);
   });
 });
 
@@ -1163,12 +1165,12 @@ describe('4-Pillar Atomic Branching Tech Tree & Capstone Mechanics', () => {
 
     const state = createGame(makeConfig({ humanFaction: 'humans' }));
     const player = getPlayer(state, 'player_humans')!;
-    expect(getTechCost(state, player.id, 'humans_riding')).toBe(3);
+    expect(getTechCost(state, player.id, 'humans_gathering')).toBe(3);
     expect(getTechCost(state, player.id, 'humans_chivalry')).toBe(5);
     expect(getTechCost(state, player.id, 'humans_ride_of_rohirrim')).toBe(8);
 
     const baseScore = calculatePlayerScore(state, player.id);
-    player.techs.push('humans_riding'); // +100
+    player.techs.push('humans_gathering'); // +100
     expect(calculatePlayerScore(state, player.id)).toBe(baseScore + 100);
     player.techs.push('humans_chivalry'); // +200
     expect(calculatePlayerScore(state, player.id)).toBe(baseScore + 300);
@@ -1222,7 +1224,7 @@ describe('4-Pillar Atomic Branching Tech Tree & Capstone Mechanics', () => {
     expect(getEffectiveAttack(state, catapult)).toBe(4.5);
 
     // Plains Charge (+0.5 ATK on Plains) & Ride of the Rohirrim (+1 MOV & +3 maxHP)
-    player.techs.push('humans_riding', 'humans_plains_charge', 'humans_chivalry', 'humans_ride_of_rohirrim');
+    player.techs.push('humans_plains_charge', 'humans_chivalry', 'humans_ride_of_rohirrim');
     expect(getUnitTrainMaxHp(state, player.id, 'rohirrim_knight')).toBe(18);
     expect(getUnitTrainMaxHp(state, player.id, 'rider')).toBe(13);
 
@@ -1786,7 +1788,7 @@ describe('Ages Progression & Tap-to-Research Metadata', () => {
     });
 
     // 3 techs -> Age II
-    player.techs.push('humans_riding');
+    player.techs.push('humans_gathering');
     expect(getPlayerAge(player)).toBe(2);
     expect(getNextAgeProgress(player)).toEqual({
       currentAge: 2,
@@ -1821,25 +1823,27 @@ describe('Ages Progression & Tap-to-Research Metadata', () => {
     player.gold = 50;
 
     // Already researched
-    expect(canResearchTech(state, player.id, 'humans_gathering')).toBe(false);
-    expect(getTechResearchBlockReason(state, player.id, 'humans_gathering')).toBe(
+    expect(canResearchTech(state, player.id, 'humans_riding')).toBe(false);
+    expect(getTechResearchBlockReason(state, player.id, 'humans_riding')).toBe(
       'Already researched',
     );
 
-    // Age I (1 tech): Tier 2 tech is blocked even when prerequisite (humans_gathering) is owned
-    expect(canResearchTech(state, player.id, 'humans_farming')).toBe(false);
-    expect(getTechResearchBlockReason(state, player.id, 'humans_farming')).toBe(
+    // Age I (1 tech): Tier 2 tech is blocked even when prerequisite (humans_riding) is owned
+    expect(canResearchTech(state, player.id, 'humans_chivalry')).toBe(false);
+    expect(getTechResearchBlockReason(state, player.id, 'humans_chivalry')).toBe(
       'Requires Age II (research 2 more techs)',
     );
 
     // Age I (2 techs): singular "1 more tech"
     player.techs.push('humans_roads');
-    expect(getTechResearchBlockReason(state, player.id, 'humans_farming')).toBe(
+    expect(getTechResearchBlockReason(state, player.id, 'humans_chivalry')).toBe(
       'Requires Age II (research 1 more tech)',
     );
 
     // Age II (3 techs): Tier 2 with prereq met is now researchable; Tier 2 without prereq shows Prereq; Tier 3 shows Age III
-    player.techs.push('humans_riding');
+    player.techs.push('humans_gathering');
+    expect(canResearchTech(state, player.id, 'humans_chivalry')).toBe(true);
+    expect(getTechResearchBlockReason(state, player.id, 'humans_chivalry')).toBeNull();
     expect(canResearchTech(state, player.id, 'humans_farming')).toBe(true);
     expect(getTechResearchBlockReason(state, player.id, 'humans_farming')).toBeNull();
 
@@ -1876,7 +1880,7 @@ describe('Ages Progression & Tap-to-Research Metadata', () => {
 
     // 1 city: T1=3, T2=5, T3=8
     expect(getPlayerCities(state, player.id)).toHaveLength(1);
-    expect(getTechCost(state, player.id, 'humans_riding')).toBe(3);
+    expect(getTechCost(state, player.id, 'humans_gathering')).toBe(3);
     expect(getTechCost(state, player.id, 'humans_farming')).toBe(5);
     expect(getTechCost(state, player.id, 'humans_milling')).toBe(8);
 
@@ -1884,7 +1888,7 @@ describe('Ages Progression & Tap-to-Research Metadata', () => {
     const enemyCity1 = Object.values(state.cities).find((c) => c.ownerId !== player.id)!;
     enemyCity1.ownerId = player.id;
     expect(getPlayerCities(state, player.id)).toHaveLength(2);
-    expect(getTechCost(state, player.id, 'humans_riding')).toBe(4);
+    expect(getTechCost(state, player.id, 'humans_gathering')).toBe(4);
     expect(getTechCost(state, player.id, 'humans_farming')).toBe(6);
     expect(getTechCost(state, player.id, 'humans_milling')).toBe(9);
 
@@ -1892,7 +1896,7 @@ describe('Ages Progression & Tap-to-Research Metadata', () => {
     const enemyCity2 = Object.values(state.cities).find((c) => c.ownerId !== player.id)!;
     enemyCity2.ownerId = player.id;
     expect(getPlayerCities(state, player.id)).toHaveLength(3);
-    expect(getTechCost(state, player.id, 'humans_riding')).toBe(5);
+    expect(getTechCost(state, player.id, 'humans_gathering')).toBe(5);
     expect(getTechCost(state, player.id, 'humans_farming')).toBe(7);
     expect(getTechCost(state, player.id, 'humans_milling')).toBe(10);
   });
@@ -1935,7 +1939,10 @@ describe('Ages Progression & Tap-to-Research Metadata', () => {
     // City train options set requiredTechId on tech-locked units, not on unlocked units
     const trainOpts = getCityTrainOptions(state, cap.id);
     expect(trainOpts.find((o) => o.unitType === 'warrior')?.requiredTechId).toBeUndefined();
-    expect(trainOpts.find((o) => o.unitType === 'rider')?.requiredTechId).toBe('humans_riding');
+    expect(trainOpts.find((o) => o.unitType === 'rider')?.requiredTechId).toBeUndefined();
+    expect(trainOpts.find((o) => o.unitType === 'defender')?.requiredTechId).toBe(
+      'humans_shield_wall',
+    );
     expect(trainOpts.find((o) => o.unitType === 'rohirrim_knight')?.requiredTechId).toBe(
       'humans_chivalry',
     );

@@ -11,7 +11,7 @@ import {
   type Tile,
   type UnitType,
 } from '../game/types';
-import { createCityBoardObject } from './assets/cityMesh';
+import { createCityBoardObject, isCityBeaconLit } from './assets/cityMesh';
 import { createCloudCluster, type CloudCluster } from './assets/cloudMesh';
 import {
   CITY_PLAZA_Y,
@@ -66,13 +66,15 @@ interface CachedUnitEntry {
   built: BuiltUnitSprite;
   type: UnitType;
   faction: FactionId;
+  x: number;
+  y: number;
   isVeteran: boolean;
   canPromote: boolean;
   hitMesh: THREE.Mesh;
   lastVisualKey: string;
 }
 
-const MAX_FRAME_DT = 0.033;
+const MAX_FRAME_DT = 0.2;
 
 function coordKey(x: number, y: number): string {
   return `${x},${y}`;
@@ -351,6 +353,7 @@ export class BoardRenderer {
   private citySmokePuffs: THREE.Object3D[] = [];
   private cityCrystals: THREE.Object3D[] = [];
   private cityFlames: THREE.Object3D[] = [];
+  private cityBeaconEmbers: THREE.Object3D[] = [];
   private floatingMotes: THREE.Object3D[] = [];
   private tileResourceGroups = new Map<string, { group: THREE.Group; baseY: number; phase: number }>();
 
@@ -371,6 +374,7 @@ export class BoardRenderer {
   private animatingUnitIds = new Set<string>();
   private animatingCloudKeys = new Set<string>();
   private cityPulses = new Map<string, { elapsed: number; duration: number }>();
+  private shadowDirty = true;
 
   // Overlays
   private hoverBracket: THREE.Group;
@@ -487,10 +491,29 @@ export class BoardRenderer {
       elapsed: 0,
       duration: BoardRenderer.CITY_PULSE_DURATION,
     });
+    this.markShadowDirty();
   }
 
   public isCityPulsing(cityId: string): boolean {
     return this.cityPulses.has(cityId);
+  }
+
+  public hasActiveVisualAnimations(): boolean {
+    return (
+      this.animatingUnitIds.size > 0 ||
+      this.animatingCloudKeys.size > 0 ||
+      this.cityPulses.size > 0
+    );
+  }
+
+  public markShadowDirty(): void {
+    this.shadowDirty = true;
+  }
+
+  public consumeShadowDirty(): boolean {
+    const dirty = this.shadowDirty;
+    this.shadowDirty = false;
+    return dirty;
   }
 
   public getTutorialOverlayCount(): number {
@@ -511,6 +534,7 @@ export class BoardRenderer {
     } else {
       this.animatingUnitIds.delete(unitId);
     }
+    this.markShadowDirty();
   }
 
   public markCloudAnimating(x: number, y: number, active: boolean): void {
@@ -530,6 +554,7 @@ export class BoardRenderer {
       this.disposeCloudFadeMaterials(cloud);
       this.cloudsGroup.remove(cloud.group);
       this.cloudObjects.delete(key);
+      this.markShadowDirty();
     }
   }
 
@@ -638,6 +663,7 @@ export class BoardRenderer {
           });
         }
       }
+      this.markShadowDirty();
     }
   }
 
@@ -688,6 +714,7 @@ export class BoardRenderer {
     this.citySmokePuffs = [];
     this.cityCrystals = [];
     this.cityFlames = [];
+    this.cityBeaconEmbers = [];
 
     for (const prev of this.unitEntries.values()) {
       disposeUnitSprite(prev.built);
@@ -699,6 +726,7 @@ export class BoardRenderer {
     this.unitHitMeshes = [];
     this.unitBanners = [];
     this.animatingUnitIds.clear();
+    this.markShadowDirty();
   }
 
   public syncState(state: GameState, viewerPlayerId: PlayerId): void {
@@ -828,9 +856,11 @@ export class BoardRenderer {
       if (this.tutorialTileCoords.length > 0) {
         this.rebuildTutorialOverlays();
       }
+      this.markShadowDirty();
     }
 
     // 3. Incremental Fog Clouds (keep existing clusters alive; only add missing / remove revealed!)
+    let cloudsChanged = false;
     for (let y = 0; y < state.mapSize; y++) {
       for (let x = 0; x < state.mapSize; x++) {
         const idx = tileIndex(x, y, state.mapSize);
@@ -841,11 +871,15 @@ export class BoardRenderer {
             const cluster = createCloudCluster(x, y, pos);
             this.cloudsGroup.add(cluster.group);
             this.cloudObjects.set(key, cluster);
+            cloudsChanged = true;
           }
         } else if (this.cloudObjects.has(key) && !this.animatingCloudKeys.has(key)) {
           this.removeCloudImmediate(x, y);
         }
       }
+    }
+    if (cloudsChanged) {
+      this.markShadowDirty();
     }
 
     // 4. Incremental Territory Borders (only rebuild when revealed ownership fingerprint changes)
@@ -863,6 +897,12 @@ export class BoardRenderer {
     if (borderFingerprint !== this.lastBorderFingerprint) {
       this.lastBorderFingerprint = borderFingerprint;
       this.rebuildTerritoryBorders(state, revealed);
+      this.markShadowDirty();
+    }
+
+    const playerFactionMap = new Map<PlayerId, FactionId>();
+    for (const p of state.players) {
+      playerFactionMap.set(p.id, p.faction);
     }
 
     // 5. Incremental Cities (only rebuild cities whose visual fingerprint changed)
@@ -876,7 +916,10 @@ export class BoardRenderer {
       activeCityIds.add(city.id);
       this.cityCoords.add(coordKey(city.x, city.y));
 
-      const fp = `${city.x}|${city.y}|${city.styleFaction}|${city.ownerId}|${city.level}|${city.isCapital ? 1 : 0}|${city.hasWalls ? 1 : 0}|${city.parks}`;
+      const ownerFaction = playerFactionMap.get(city.ownerId) ?? city.styleFaction;
+      const isHumanOwner = ownerFaction === 'humans';
+      const beaconLit = isCityBeaconLit(city, ownerFaction);
+      const fp = `${city.x}|${city.y}|${city.styleFaction}|${city.ownerId}|${ownerFaction}|${city.level}|${city.isCapital ? 1 : 0}|${city.hasWalls ? 1 : 0}|${city.parks}|${isHumanOwner ? 1 : 0}|${beaconLit ? 1 : 0}`;
       const existing = this.cityEntries.get(city.id);
       if (existing && existing.fingerprint === fp) {
         continue;
@@ -886,7 +929,7 @@ export class BoardRenderer {
         this.citiesGroup.remove(existing.mesh);
       }
 
-      const mesh = createCityBoardObject(city);
+      const mesh = createCityBoardObject(city, { ownerFaction });
       const pos = tileToWorld(city.x, city.y, state.mapSize, TILE_TOP_Y);
       mesh.position.set(pos.x, TILE_TOP_Y, pos.z);
       mesh.userData.baseY = TILE_TOP_Y;
@@ -911,6 +954,7 @@ export class BoardRenderer {
       this.citySmokePuffs = [];
       this.cityCrystals = [];
       this.cityFlames = [];
+      this.cityBeaconEmbers = [];
       for (const entry of this.cityEntries.values()) {
         const cityBanners = entry.mesh.userData.banners as THREE.Object3D[] | undefined;
         if (cityBanners && cityBanners.length > 0) {
@@ -928,16 +972,17 @@ export class BoardRenderer {
         if (cityFlames && cityFlames.length > 0) {
           this.cityFlames.push(...cityFlames);
         }
+        const beaconEmbers = entry.mesh.userData.beaconEmbers as THREE.Object3D[] | undefined;
+        if (beaconEmbers && beaconEmbers.length > 0) {
+          this.cityBeaconEmbers.push(...beaconEmbers);
+        }
       }
+      this.markShadowDirty();
     }
 
     // 6. Incremental Units (keep existing BuiltUnitSprite objects alive by unit.id!)
-    const playerFactionMap = new Map<PlayerId, FactionId>();
-    for (const p of state.players) {
-      playerFactionMap.set(p.id, p.faction);
-    }
-
     const activeUnitIds = new Set<string>();
+    let unitsChanged = false;
     this.unitHitMeshes = [];
     this.unitBanners = [];
     this.unitWorldCoords.clear();
@@ -972,6 +1017,11 @@ export class BoardRenderer {
         entry.canPromote === unit.canPromote;
 
       if (canReuse && entry) {
+        if (entry.x !== unit.x || entry.y !== unit.y) {
+          entry.x = unit.x;
+          entry.y = unit.y;
+          unitsChanged = true;
+        }
         entry.hitMesh.userData.tileX = unit.x;
         entry.hitMesh.userData.tileY = unit.y;
 
@@ -1032,6 +1082,8 @@ export class BoardRenderer {
           built,
           type: unit.type,
           faction,
+          x: unit.x,
+          y: unit.y,
           isVeteran: unit.isVeteran,
           canPromote: unit.canPromote,
           hitMesh: unitHitMesh,
@@ -1039,6 +1091,7 @@ export class BoardRenderer {
         };
         this.unitEntries.set(unit.id, entry);
         this.unitObjects.set(unit.id, built);
+        unitsChanged = true;
       }
 
       this.unitHitMeshes.push(entry.hitMesh);
@@ -1076,7 +1129,12 @@ export class BoardRenderer {
         this.unitEntries.delete(unitId);
         this.unitObjects.delete(unitId);
         this.unitBaseMeta.delete(unitId);
+        unitsChanged = true;
       }
+    }
+
+    if (unitsChanged) {
+      this.markShadowDirty();
     }
   }
 
@@ -1733,8 +1791,27 @@ export class BoardRenderer {
       flame.scale.set(1 + pulse * 0.06, 1 + pulse * 0.14, 1 + pulse * 0.06);
       flame.rotation.y += dt * spin;
     }
+    for (const ember of this.cityBeaconEmbers) {
+      const bx = (ember.userData.emberBaseX as number) ?? 0;
+      const by = (ember.userData.emberBaseY as number) ?? 0;
+      const bz = (ember.userData.emberBaseZ as number) ?? 0;
+      const phase = (ember.userData.emberPhase as number) ?? 0;
+      const t = (elapsed * 0.52 + phase) % 1;
+      ember.position.set(
+        bx + Math.sin(t * Math.PI * 2 + phase * 5) * 0.045,
+        by + t * 0.56,
+        bz + Math.cos(t * Math.PI * 2 + phase * 5) * 0.045,
+      );
+      const s = 0.35 + Math.sin(t * Math.PI) * 0.75;
+      ember.scale.setScalar(s);
+    }
+
+    if (this.animatingUnitIds.size > 0 || this.cityPulses.size > 0) {
+      this.markShadowDirty();
+    }
 
     // 8c. Subtle damped micro-hop & tilt wiggle on owning city when player taps its territory tile
+    const pulseDt = Math.min(dt, 0.05);
     for (const [cityId, pulse] of this.cityPulses) {
       const mesh = this.cityObjects.get(cityId);
       if (!mesh) {
@@ -1742,7 +1819,7 @@ export class BoardRenderer {
         continue;
       }
       const baseY = (mesh.userData.baseY as number | undefined) ?? TILE_TOP_Y;
-      pulse.elapsed += dt;
+      pulse.elapsed += pulseDt;
       if (pulse.elapsed >= pulse.duration) {
         mesh.position.y = baseY;
         mesh.scale.set(1, 1, 1);

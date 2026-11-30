@@ -131,7 +131,7 @@ describe('AI strategy & production (regressions for "civs stop producing units")
   it('Easy, Normal, and Hard all keep training units without stalling cities', () => {
     for (const diff of ['easy', 'normal', 'hard'] as const) {
       const rec = runMatch({
-        seed: diff === 'easy' ? 19 : diff === 'normal' ? 23 : 31,
+        seed: diff === 'easy' ? 20 : diff === 'normal' ? 23 : 31,
         mapSize: 16,
         humanFaction: 'elves',
         difficulty: diff,

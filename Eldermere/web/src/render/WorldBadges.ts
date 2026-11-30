@@ -81,31 +81,32 @@ function ensureWorldBadgeStyles(): void {
   const style = document.createElement('style');
   style.setAttribute('data-world-badges-style', 'true');
   style.textContent = `
+    .floating-popup,
+    .capture-affordance-btn {
+      will-change: transform;
+      backface-visibility: hidden;
+    }
     .unit-badge,
     .city-badge,
-    .city-pip-wrap,
-    .floating-popup {
-      will-change: transform;
+    .city-pip-wrap {
       backface-visibility: hidden;
     }
     @keyframes wb-lethal-pulse {
       0%, 100% {
-        box-shadow: 0 0 0 1.5px rgba(250, 204, 21, 0.85), 0 0 10px rgba(239, 68, 68, 0.78);
         transform: scale(1);
       }
       50% {
-        box-shadow: 0 0 0 2.5px rgba(250, 204, 21, 1), 0 0 16px rgba(239, 68, 68, 0.95);
-        transform: scale(1.06);
+        transform: scale(1.07);
       }
     }
     @keyframes wb-capture-pulse {
       0%, 100% {
-        box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.88), 0 4px 14px rgba(0, 0, 0, 0.55);
-        filter: brightness(1);
+        opacity: 0.45;
+        transform: scale(1);
       }
       50% {
-        box-shadow: 0 0 0 5px rgba(250, 204, 21, 0.35), 0 6px 20px rgba(250, 204, 21, 0.55);
-        filter: brightness(1.08);
+        opacity: 1;
+        transform: scale(1.05);
       }
     }
     .unit-badge.ready-unit {
@@ -134,10 +135,10 @@ function ensureWorldBadgeStyles(): void {
     }
     @keyframes wb-upgrade-pulse {
       0%, 100% {
-        box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.85), 0 0 12px rgba(250, 204, 21, 0.55), 0 2px 8px rgba(15, 10, 6, 0.6);
+        opacity: 0.4;
       }
       50% {
-        box-shadow: 0 0 0 3.5px rgba(254, 240, 138, 1), 0 0 18px rgba(250, 204, 21, 0.92), 0 3px 10px rgba(15, 10, 6, 0.65);
+        opacity: 1;
       }
     }
     .city-pip-wrap,
@@ -205,6 +206,16 @@ function ensureWorldBadgeStyles(): void {
     .city-pip-badge.reward-ready,
     .city-pip-wrap.ready-upgrade {
       border-color: #facc15;
+      box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.85), 0 0 12px rgba(250, 204, 21, 0.55), 0 2px 8px rgba(15, 10, 6, 0.6);
+    }
+    .city-pip-badge.reward-ready::after,
+    .city-pip-wrap.ready-upgrade::after {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: inherit;
+      border: 2px solid rgba(254, 240, 138, 0.95);
+      pointer-events: none;
       animation: wb-upgrade-pulse 1.25s ease-in-out infinite;
     }
     .city-pip-wrap.ready-upgrade .city-pip-seg.filled {
@@ -256,8 +267,17 @@ function ensureWorldBadgeStyles(): void {
       touch-action: manipulation;
       z-index: 15;
       will-change: transform;
-      animation: wb-capture-pulse 1.35s ease-in-out infinite;
+      box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.85), 0 4px 14px rgba(0, 0, 0, 0.55);
       transition: transform 90ms ease, filter 90ms ease;
+    }
+    .capture-affordance-btn::after {
+      content: '';
+      position: absolute;
+      inset: -5px;
+      border-radius: inherit;
+      border: 2px solid rgba(254, 240, 138, 0.92);
+      pointer-events: none;
+      animation: wb-capture-pulse 1.35s ease-in-out infinite;
     }
     .capture-affordance-btn:hover {
       filter: brightness(1.08);
@@ -276,7 +296,10 @@ function ensureWorldBadgeStyles(): void {
       color: #3b1d02;
       min-height: 38px;
       padding: 6px 14px 6px 10px;
-      box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.35), 0 0 18px rgba(253, 224, 71, 0.75);
+      box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.45), 0 0 18px rgba(253, 224, 71, 0.75);
+    }
+    .capture-affordance-btn.promote-affordance-btn::after {
+      border-color: rgba(253, 224, 71, 0.95);
       animation: wb-promote-pulse 1.1s ease-in-out infinite;
     }
     .promote-affordance-btn .capture-affordance-icon {
@@ -285,8 +308,8 @@ function ensureWorldBadgeStyles(): void {
       filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.9));
     }
     @keyframes wb-promote-pulse {
-      0%, 100% { box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.35), 0 0 14px rgba(253, 224, 71, 0.6); filter: brightness(1); }
-      50% { box-shadow: 0 0 0 6px rgba(251, 191, 36, 0.18), 0 0 26px rgba(253, 224, 71, 0.95); filter: brightness(1.12); }
+      0%, 100% { opacity: 0.45; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.06); }
     }
     .city-pip-crown {
       display: inline-grid;
@@ -311,6 +334,13 @@ function ensureWorldBadgeStyles(): void {
   document.head.appendChild(style);
 }
 
+function matricesEqual16(a: ArrayLike<number>, b: Float64Array): boolean {
+  for (let i = 0; i < 16; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 export class WorldBadges {
   private readonly root: HTMLElement;
   private readonly unitLayer: HTMLDivElement;
@@ -326,6 +356,14 @@ export class WorldBadges {
   private readonly popups: ActivePopup[] = [];
   private readonly tempVec = new THREE.Vector3();
   private mapSize = 11;
+
+  private badgesDirty = true;
+  private hasProjectionSnapshot = false;
+  private lastViewportWidth = 0;
+  private lastViewportHeight = 0;
+  private readonly lastMatrixWorldInverse = new Float64Array(16);
+  private readonly lastProjectionMatrix = new Float64Array(16);
+  private projectionPassCount = 0;
 
   private selectedCoord: Coord | null = null;
   private lethalCoords = new Set<string>();
@@ -363,6 +401,18 @@ export class WorldBadges {
     this.onPromoteClick = cb;
   }
 
+  public hasActivePopups(): boolean {
+    return this.popups.length > 0;
+  }
+
+  public markBadgesDirty(): void {
+    this.badgesDirty = true;
+  }
+
+  public getProjectionPassCount(): number {
+    return this.projectionPassCount;
+  }
+
   public setUnitOverrideWorldPos(unitId: string, worldPos: THREE.Vector3): void {
     let vec = this.unitWorldPosOverrides.get(unitId);
     if (!vec) {
@@ -370,10 +420,13 @@ export class WorldBadges {
       this.unitWorldPosOverrides.set(unitId, vec);
     }
     vec.set(worldPos.x, worldPos.y + 0.08, worldPos.z);
+    this.badgesDirty = true;
   }
 
   public clearUnitOverrideWorldPos(unitId: string): void {
-    this.unitWorldPosOverrides.delete(unitId);
+    if (this.unitWorldPosOverrides.delete(unitId)) {
+      this.badgesDirty = true;
+    }
   }
 
   public hideUnitBadge(unitId: string): void {
@@ -384,11 +437,13 @@ export class WorldBadges {
       entry.lastDisplay = 'none';
     }
     this.unitWorldPosOverrides.delete(unitId);
+    this.badgesDirty = true;
   }
 
   public setSelectedCoord(coord: Coord | null): void {
     this.selectedCoord = coord ? { x: coord.x, y: coord.y } : null;
     this.refreshCityBadgeModes();
+    this.badgesDirty = true;
   }
 
   public setLethalTargets(coords: Coord[]): void {
@@ -780,6 +835,7 @@ export class WorldBadges {
         this.cityBadges.delete(cityId);
       }
     }
+    this.badgesDirty = true;
   }
 
   public spawnFloatingText(
@@ -802,9 +858,33 @@ export class WorldBadges {
   }
 
   public update(camera: THREE.Camera, rawDt: number): void {
+    if (
+      this.unitBadges.size === 0 &&
+      this.cityBadges.size === 0 &&
+      this.captureAffordances.size === 0 &&
+      this.popups.length === 0
+    ) {
+      return;
+    }
+
     const dt = Math.min(Math.max(rawDt, 0), MAX_FRAME_DT);
-    const width = this.root.clientWidth || window.innerWidth;
-    const height = this.root.clientHeight || window.innerHeight;
+    const width = this.root.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1);
+    const height = this.root.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 1);
+
+    camera.updateMatrixWorld();
+    const matInv = camera.matrixWorldInverse.elements;
+    const matProj = camera.projectionMatrix.elements;
+    const cameraOrViewportChanged =
+      !this.hasProjectionSnapshot ||
+      width !== this.lastViewportWidth ||
+      height !== this.lastViewportHeight ||
+      !matricesEqual16(matInv, this.lastMatrixWorldInverse) ||
+      !matricesEqual16(matProj, this.lastProjectionMatrix);
+
+    const shouldProjectStaticBadges = this.badgesDirty || cameraOrViewportChanged;
+    if (!shouldProjectStaticBadges && this.popups.length === 0) {
+      return;
+    }
 
     const project = (worldPos: THREE.Vector3, offsetY = 0) => {
       this.tempVec.copy(worldPos);
@@ -817,73 +897,83 @@ export class WorldBadges {
       return { x, y, visible };
     };
 
-    for (const [unitId, badge] of this.unitBadges) {
-      if (this.hiddenUnitIds.has(unitId)) {
-        if (badge.lastDisplay !== 'none') {
-          badge.el.style.display = 'none';
-          badge.lastDisplay = 'none';
-        }
-        continue;
-      }
-      const worldPos = this.unitWorldPosOverrides.get(unitId) ?? badge.worldPos;
-      const p = project(worldPos);
-      const nextDisplay = p.visible ? 'inline-flex' : 'none';
-      if (badge.lastDisplay !== nextDisplay) {
-        badge.el.style.display = nextDisplay;
-        badge.lastDisplay = nextDisplay;
-      }
-      if (p.visible) {
-        const nextTransform = `translate3d(${p.x.toFixed(1)}px, ${(p.y + 16).toFixed(1)}px, 0) translate(-50%, -50%)`;
-        if (badge.lastTransform !== nextTransform) {
-          badge.el.style.transform = nextTransform;
-          badge.lastTransform = nextTransform;
-        }
-      }
-    }
+    if (shouldProjectStaticBadges) {
+      this.projectionPassCount += 1;
+      this.hasProjectionSnapshot = true;
+      this.badgesDirty = false;
+      this.lastViewportWidth = width;
+      this.lastViewportHeight = height;
+      this.lastMatrixWorldInverse.set(matInv);
+      this.lastProjectionMatrix.set(matProj);
 
-    for (const cap of this.captureAffordances.values()) {
-      const p = project(cap.worldPos);
-      const nextDisplay = p.visible ? 'inline-flex' : 'none';
-      if (cap.lastDisplay !== nextDisplay) {
-        cap.el.style.display = nextDisplay;
-        cap.lastDisplay = nextDisplay;
-      }
-      if (p.visible) {
-        const nextTransform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
-        if (cap.lastTransform !== nextTransform) {
-          cap.el.style.transform = nextTransform;
-          cap.lastTransform = nextTransform;
-        }
-      }
-    }
-
-    for (const badge of this.cityBadges.values()) {
-      const pos = badge.isSelected ? badge.selectedWorldPos : badge.unselectedWorldPos;
-      const p = project(pos);
-      if (badge.isSelected) {
-        const nextDisplay = p.visible ? 'flex' : 'none';
-        if (badge.lastDisplay !== nextDisplay) {
-          badge.el.style.display = nextDisplay;
-          badge.lastDisplay = nextDisplay;
-        }
-        if (p.visible) {
-          const nextTransform = `translate3d(${p.x.toFixed(1)}px, ${(p.y - 6).toFixed(1)}px, 0) translate(-50%, -100%)`;
-          if (badge.lastTransform !== nextTransform) {
-            badge.el.style.transform = nextTransform;
-            badge.lastTransform = nextTransform;
+      for (const [unitId, badge] of this.unitBadges) {
+        if (this.hiddenUnitIds.has(unitId)) {
+          if (badge.lastDisplay !== 'none') {
+            badge.el.style.display = 'none';
+            badge.lastDisplay = 'none';
           }
+          continue;
         }
-      } else {
+        const worldPos = this.unitWorldPosOverrides.get(unitId) ?? badge.worldPos;
+        const p = project(worldPos);
         const nextDisplay = p.visible ? 'inline-flex' : 'none';
         if (badge.lastDisplay !== nextDisplay) {
           badge.el.style.display = nextDisplay;
           badge.lastDisplay = nextDisplay;
         }
         if (p.visible) {
-          const nextTransform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+          const nextTransform = `translate3d(${p.x.toFixed(1)}px, ${(p.y + 16).toFixed(1)}px, 0) translate(-50%, -50%)`;
           if (badge.lastTransform !== nextTransform) {
             badge.el.style.transform = nextTransform;
             badge.lastTransform = nextTransform;
+          }
+        }
+      }
+
+      for (const cap of this.captureAffordances.values()) {
+        const p = project(cap.worldPos);
+        const nextDisplay = p.visible ? 'inline-flex' : 'none';
+        if (cap.lastDisplay !== nextDisplay) {
+          cap.el.style.display = nextDisplay;
+          cap.lastDisplay = nextDisplay;
+        }
+        if (p.visible) {
+          const nextTransform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          if (cap.lastTransform !== nextTransform) {
+            cap.el.style.transform = nextTransform;
+            cap.lastTransform = nextTransform;
+          }
+        }
+      }
+
+      for (const badge of this.cityBadges.values()) {
+        const pos = badge.isSelected ? badge.selectedWorldPos : badge.unselectedWorldPos;
+        const p = project(pos);
+        if (badge.isSelected) {
+          const nextDisplay = p.visible ? 'flex' : 'none';
+          if (badge.lastDisplay !== nextDisplay) {
+            badge.el.style.display = nextDisplay;
+            badge.lastDisplay = nextDisplay;
+          }
+          if (p.visible) {
+            const nextTransform = `translate3d(${p.x.toFixed(1)}px, ${(p.y - 6).toFixed(1)}px, 0) translate(-50%, -100%)`;
+            if (badge.lastTransform !== nextTransform) {
+              badge.el.style.transform = nextTransform;
+              badge.lastTransform = nextTransform;
+            }
+          }
+        } else {
+          const nextDisplay = p.visible ? 'inline-flex' : 'none';
+          if (badge.lastDisplay !== nextDisplay) {
+            badge.el.style.display = nextDisplay;
+            badge.lastDisplay = nextDisplay;
+          }
+          if (p.visible) {
+            const nextTransform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+            if (badge.lastTransform !== nextTransform) {
+              badge.el.style.transform = nextTransform;
+              badge.lastTransform = nextTransform;
+            }
           }
         }
       }
@@ -913,5 +1003,7 @@ export class WorldBadges {
     this.unitWorldPosOverrides.clear();
     this.hiddenUnitIds.clear();
     this.popups.length = 0;
+    this.badgesDirty = true;
+    this.hasProjectionSnapshot = false;
   }
 }

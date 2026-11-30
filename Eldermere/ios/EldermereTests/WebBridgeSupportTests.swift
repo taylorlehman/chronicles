@@ -70,4 +70,106 @@ final class WebBridgeSupportTests: XCTestCase {
         XCTAssertTrue(repeatScript.contains("return false;"))
         XCTAssertFalse(repeatScript.contains("return true;"))
     }
+
+    func testAppActiveScriptPrefersSetAppActiveWithLegacyPausedFallback() {
+        let activeScript = EldermereBridgeScript.makeAppActiveScript(isActive: true)
+        XCTAssertTrue(activeScript.contains("window.__eldermereSetAppActive(true)"))
+        XCTAssertTrue(activeScript.contains("window.__eldermereSetPaused(false)"))
+
+        let inactiveScript = EldermereBridgeScript.makeAppActiveScript(isActive: false)
+        XCTAssertTrue(inactiveScript.contains("window.__eldermereSetAppActive(false)"))
+        XCTAssertTrue(inactiveScript.contains("window.__eldermereSetPaused(true)"))
+
+        XCTAssertTrue(EldermereBridgeScript.sizzleFinishedScript.contains("window.__eldermereOnSizzleFinished()"))
+    }
+
+    func testWebViewActivityPolicySuspendsWhenInactiveOrObscured() {
+        // Before onGameReady while app active: stays active so boot RAFs can fire onGameReady
+        XCTAssertTrue(WebViewActivityPolicy.shouldWebViewBeActive(WebViewActivityInput(
+            isAppActive: true,
+            isPageLoaded: true,
+            hasReceivedGameReady: false,
+            isOverlayDismissed: false,
+            isSizzleOverlayActive: false
+        )))
+
+        // Backgrounded before onGameReady: paused immediately
+        XCTAssertFalse(WebViewActivityPolicy.shouldWebViewBeActive(WebViewActivityInput(
+            isAppActive: false,
+            isPageLoaded: true,
+            hasReceivedGameReady: false,
+            isOverlayDismissed: false,
+            isSizzleOverlayActive: false
+        )))
+
+        // After onGameReady while Loading overlay still covers WebView: paused
+        XCTAssertFalse(WebViewActivityPolicy.shouldWebViewBeActive(WebViewActivityInput(
+            isAppActive: true,
+            isPageLoaded: true,
+            hasReceivedGameReady: true,
+            isOverlayDismissed: false,
+            isSizzleOverlayActive: false
+        )))
+
+        // Loading dismissed on repeat launch (no sizzle): active
+        XCTAssertTrue(WebViewActivityPolicy.shouldWebViewBeActive(WebViewActivityInput(
+            isAppActive: true,
+            isPageLoaded: true,
+            hasReceivedGameReady: true,
+            isOverlayDismissed: true,
+            isSizzleOverlayActive: false
+        )))
+
+        // Loading dismissed into Sizzle video: stays paused until Sizzle ends
+        XCTAssertFalse(WebViewActivityPolicy.shouldWebViewBeActive(WebViewActivityInput(
+            isAppActive: true,
+            isPageLoaded: true,
+            hasReceivedGameReady: true,
+            isOverlayDismissed: true,
+            isSizzleOverlayActive: true
+        )))
+
+        // Returning to foreground while Sizzle is still active: must stay paused
+        XCTAssertFalse(WebViewActivityPolicy.shouldWebViewBeActive(WebViewActivityInput(
+            isAppActive: true,
+            isPageLoaded: true,
+            hasReceivedGameReady: true,
+            isOverlayDismissed: true,
+            isSizzleOverlayActive: true
+        )))
+
+        // Backgrounded during gameplay: paused
+        XCTAssertFalse(WebViewActivityPolicy.shouldWebViewBeActive(WebViewActivityInput(
+            isAppActive: false,
+            isPageLoaded: true,
+            hasReceivedGameReady: true,
+            isOverlayDismissed: true,
+            isSizzleOverlayActive: false
+        )))
+
+        // Before page load: never evaluates JS
+        XCTAssertFalse(WebViewActivityPolicy.shouldWebViewBeActive(WebViewActivityInput(
+            isAppActive: true,
+            isPageLoaded: false,
+            hasReceivedGameReady: false,
+            isOverlayDismissed: true,
+            isSizzleOverlayActive: false
+        )))
+
+        XCTAssertFalse(WebViewActivityPolicy.shouldPauseDuringRemainingSplash(
+            remainingDelayMs: 0,
+            shouldPrepareSizzle: false,
+            isSizzleOverlayActive: false
+        ))
+        XCTAssertTrue(WebViewActivityPolicy.shouldPauseDuringRemainingSplash(
+            remainingDelayMs: 400,
+            shouldPrepareSizzle: false,
+            isSizzleOverlayActive: false
+        ))
+        XCTAssertTrue(WebViewActivityPolicy.shouldPauseDuringRemainingSplash(
+            remainingDelayMs: 0,
+            shouldPrepareSizzle: true,
+            isSizzleOverlayActive: false
+        ))
+    }
 }

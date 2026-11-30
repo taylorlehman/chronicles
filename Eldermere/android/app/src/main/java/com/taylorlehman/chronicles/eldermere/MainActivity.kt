@@ -18,6 +18,7 @@ import android.view.HapticFeedbackConstants
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
@@ -70,8 +71,11 @@ class MainActivity : AppCompatActivity() {
 
     private var launchElapsedMs: Long = 0L
     private var isPageLoaded: Boolean = false
+    private var hasReceivedGameReady: Boolean = false
     private var isOverlayDismissed: Boolean = false
     private var isActivityResumed: Boolean = false
+    private var isWebViewNativePaused: Boolean = false
+    private var lastDispatchedWebViewActive: Boolean? = null
     private var isResettingAppState: Boolean = false
     private var pendingSizzleFinishedNotification: Boolean = false
     private var hasNotifiedSizzleFinished: Boolean = false
@@ -88,6 +92,10 @@ class MainActivity : AppCompatActivity() {
 
     private val fallbackDismissRunnable = Runnable {
         Log.w(LOG_TAG, "Loading overlay fallback timeout reached (${SplashDismissPolicy.MAX_SPLASH_TIMEOUT_MS}ms); dismissing overlay")
+        dismissLoadingOverlay()
+    }
+
+    private val dismissLoadingRunnable = Runnable {
         dismissLoadingOverlay()
     }
 
@@ -177,21 +185,25 @@ class MainActivity : AppCompatActivity() {
             val bars = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-            loadingHeader.updatePadding(
-                left = baseHeaderLeftPadding + bars.left,
-                top = baseHeaderTopPadding + bars.top,
-                right = baseHeaderRightPadding + bars.right,
-            )
-            loadingFooter.updatePadding(
-                left = baseFooterLeftPadding + bars.left,
-                right = baseFooterRightPadding + bars.right,
-                bottom = baseFooterBottomPadding + bars.bottom,
-            )
-            sizzleControlsContainer.updatePadding(
-                left = baseSizzleControlsLeftPadding + bars.left,
-                top = baseSizzleControlsTopPadding + bars.top,
-                right = baseSizzleControlsRightPadding + bars.right,
-            )
+            if (!isOverlayDismissed && loadingOverlay.parent != null) {
+                loadingHeader.updatePadding(
+                    left = baseHeaderLeftPadding + bars.left,
+                    top = baseHeaderTopPadding + bars.top,
+                    right = baseHeaderRightPadding + bars.right,
+                )
+                loadingFooter.updatePadding(
+                    left = baseFooterLeftPadding + bars.left,
+                    right = baseFooterRightPadding + bars.right,
+                    bottom = baseFooterBottomPadding + bars.bottom,
+                )
+            }
+            if (sizzleOverlay.parent != null) {
+                sizzleControlsContainer.updatePadding(
+                    left = baseSizzleControlsLeftPadding + bars.left,
+                    top = baseSizzleControlsTopPadding + bars.top,
+                    right = baseSizzleControlsRightPadding + bars.right,
+                )
+            }
 
             latestSafeInsets = SafeAreaInsets.fromPixels(
                 topPx = bars.top,
@@ -210,7 +222,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupSizzleOverlay() {
         if (!sizzleStateMachine.shouldPrepareSizzle) {
-            sizzleOverlay.visibility = View.GONE
+            detachSizzleOverlay()
             return
         }
 
@@ -415,6 +427,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun finishSizzleAndRevealGame() {
         mainHandler.removeCallbacks(sizzlePrepareTimeoutRunnable)
+        sizzleOverlay.animate().cancel()
         sizzleMediaPlayer?.let { player ->
             try {
                 player.setVolume(0f, 0f)
@@ -432,10 +445,12 @@ class MainActivity : AppCompatActivity() {
         sizzleMuteButton.isEnabled = false
 
         notifyWebViewSizzleFinished()
+        syncWebViewActivityState()
 
-        if (!isOverlayDismissed || sizzleOverlay.visibility != View.VISIBLE) {
+        if (!isOverlayDismissed || sizzleOverlay.visibility != View.VISIBLE || sizzleOverlay.parent == null) {
             sizzleOverlay.visibility = View.GONE
             releaseSizzleMediaPlayer()
+            detachSizzleOverlay()
             return
         }
 
@@ -447,6 +462,7 @@ class MainActivity : AppCompatActivity() {
                 sizzleOverlay.visibility = View.GONE
                 sizzleOverlay.alpha = 1f
                 releaseSizzleMediaPlayer()
+                detachSizzleOverlay()
             }
             .start()
     }
@@ -459,10 +475,7 @@ class MainActivity : AppCompatActivity() {
         }
         hasNotifiedSizzleFinished = true
         pendingSizzleFinishedNotification = false
-        webView.evaluateJavascript(
-            "if(typeof window.__eldermereOnSizzleFinished==='function'){window.__eldermereOnSizzleFinished();}",
-            null,
-        )
+        webView.evaluateJavascript(WebViewActivityPolicy.SIZZLE_FINISHED_SCRIPT, null)
     }
 
     private fun releaseSizzleMediaPlayer() {
@@ -470,6 +483,13 @@ class MainActivity : AppCompatActivity() {
         val player = sizzleMediaPlayer
         sizzleMediaPlayer = null
         if (player != null) {
+            try {
+                player.setOnVideoSizeChangedListener(null)
+                player.setOnPreparedListener(null)
+                player.setOnCompletionListener(null)
+                player.setOnErrorListener(null)
+            } catch (ignored: Throwable) {
+            }
             try {
                 if (player.isPlaying) {
                     player.stop()
@@ -491,6 +511,17 @@ class MainActivity : AppCompatActivity() {
         }
         sizzleSurface?.release()
         sizzleSurface = null
+    }
+
+    private fun detachSizzleOverlay() {
+        sizzleOverlay.animate().cancel()
+        sizzleOverlay.visibility = View.GONE
+        sizzleOverlay.alpha = 1f
+        sizzleSkipButton.setOnClickListener(null)
+        sizzleMuteButton.setOnClickListener(null)
+        sizzleTextureView.surfaceTextureListener = null
+        (sizzleTextureView.parent as? ViewGroup)?.removeView(sizzleTextureView)
+        (sizzleOverlay.parent as? ViewGroup)?.removeView(sizzleOverlay)
     }
 
     private fun applySizzleVolume(player: MediaPlayer) {
@@ -546,7 +577,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupWebView() {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        // Rely on window hardware acceleration (LAYER_TYPE_NONE) instead of forcing an extra offscreen FBO layer.
         webView.setBackgroundColor(Color.parseColor("#0B1221"))
         webView.overScrollMode = View.OVER_SCROLL_NEVER
         webView.isVerticalScrollBarEnabled = false
@@ -635,10 +666,12 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
                 isPageLoaded = true
+                lastDispatchedWebViewActive = null
                 injectSafeAreaInsets(latestSafeInsets)
                 if (pendingSizzleFinishedNotification) {
                     notifyWebViewSizzleFinished()
                 }
+                syncWebViewActivityState(force = true)
             }
         }
     }
@@ -689,10 +722,19 @@ class MainActivity : AppCompatActivity() {
     private fun handleGameReady() {
         if (isOverlayDismissed) return
         Log.i(LOG_TAG, "EldermereAndroid.onGameReady() received")
+        hasReceivedGameReady = true
         val remainingDelay = SplashDismissPolicy.remainingDelayMs(
             launchElapsedMs = launchElapsedMs,
             nowElapsedMs = SystemClock.elapsedRealtime(),
         )
+        if (WebViewActivityPolicy.shouldPauseDuringRemainingSplash(
+                remainingDelayMs = remainingDelay,
+                shouldPrepareSizzle = sizzleStateMachine.shouldPrepareSizzle,
+                isSizzleOverlayActive = sizzleStateMachine.isSizzleOverlayActive,
+            )
+        ) {
+            syncWebViewActivityState()
+        }
         progressAnimator?.cancel()
         progressAnimator = ValueAnimator.ofInt(loadingProgressBar.progress, 1000).apply {
             duration = remainingDelay.coerceAtLeast(220L)
@@ -702,19 +744,24 @@ class MainActivity : AppCompatActivity() {
             }
             start()
         }
-        mainHandler.postDelayed({ dismissLoadingOverlay() }, remainingDelay)
+        mainHandler.removeCallbacks(dismissLoadingRunnable)
+        mainHandler.postDelayed(dismissLoadingRunnable, remainingDelay)
     }
 
     private fun dismissLoadingOverlay() {
         if (isOverlayDismissed) return
         isOverlayDismissed = true
         mainHandler.removeCallbacks(fallbackDismissRunnable)
+        mainHandler.removeCallbacks(dismissLoadingRunnable)
         mainHandler.removeCallbacks(tipCycleRunnable)
+        loadingTipText.animate().cancel()
         progressAnimator?.cancel()
+        progressAnimator = null
         loadingProgressBar.progress = 1000
 
         // Kick off first-run sizzle playback as the loading screen cross-fades out.
         handleSizzleAction(sizzleStateMachine.onLoadingOverlayDismissed(isActivityResumed))
+        syncWebViewActivityState()
 
         loadingOverlay.animate()
             .alpha(0f)
@@ -726,14 +773,75 @@ class MainActivity : AppCompatActivity() {
                 loadingOverlay.visibility = View.GONE
                 loadingOverlay.scaleX = 1f
                 loadingOverlay.scaleY = 1f
+                loadingBgImage.setImageDrawable(null)
+                (loadingOverlay.parent as? ViewGroup)?.removeView(loadingOverlay)
             }
             .start()
+    }
+
+    private fun pauseLoadingOverlayAnimations() {
+        if (isOverlayDismissed) return
+        mainHandler.removeCallbacks(tipCycleRunnable)
+        loadingTipText.animate().cancel()
+        loadingTipText.alpha = 1f
+        val animator = progressAnimator
+        if (animator != null && animator.isRunning && !animator.isPaused) {
+            animator.pause()
+        }
+    }
+
+    private fun resumeLoadingOverlayAnimationsIfNeeded() {
+        if (isOverlayDismissed) return
+        if (loadingTips.isNotEmpty()) {
+            mainHandler.removeCallbacks(tipCycleRunnable)
+            mainHandler.postDelayed(tipCycleRunnable, TIP_CYCLE_INTERVAL_MS)
+        }
+        val animator = progressAnimator
+        if (animator != null && animator.isPaused) {
+            animator.resume()
+        }
+    }
+
+    private fun pauseWebViewTimersAndRenderer() {
+        if (isWebViewNativePaused) return
+        isWebViewNativePaused = true
+        webView.onPause()
+        webView.pauseTimers()
+    }
+
+    private fun resumeWebViewTimersAndRenderer() {
+        if (!isWebViewNativePaused) return
+        isWebViewNativePaused = false
+        webView.resumeTimers()
+        webView.onResume()
+    }
+
+    private fun syncWebViewActivityState(force: Boolean = false) {
+        if (!isPageLoaded || isDestroyed || isResettingAppState) return
+        val desiredActive = WebViewActivityPolicy.shouldWebViewBeActive(
+            WebViewActivityInput(
+                isAppActive = isActivityResumed,
+                isPageLoaded = isPageLoaded,
+                hasReceivedGameReady = hasReceivedGameReady,
+                isOverlayDismissed = isOverlayDismissed,
+                isSizzleOverlayActive = sizzleStateMachine.isSizzleOverlayActive,
+            ),
+        )
+        if (!force && lastDispatchedWebViewActive == desiredActive) return
+        lastDispatchedWebViewActive = desiredActive
+        webView.evaluateJavascript(WebViewActivityPolicy.makeAppActiveScript(desiredActive), null)
     }
 
     private fun handleSecretStateResetAndExit() {
         if (isResettingAppState || isFinishing || isDestroyed) return
         isResettingAppState = true
         Log.i(LOG_TAG, "Secret state reset triggered; clearing SharedPreferences and WebView storage")
+        releaseSizzleMediaPlayer()
+        detachSizzleOverlay()
+        if (isPageLoaded) {
+            lastDispatchedWebViewActive = false
+            webView.evaluateJavascript(WebViewActivityPolicy.makeAppActiveScript(false), null)
+        }
 
         try {
             sizzleStore.clearAll()
@@ -788,7 +896,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun performHaptic(style: HapticStyle) {
-        if (isDestroyed) return
+        if (isDestroyed || !isActivityResumed) return
         when (style) {
             HapticStyle.TAP -> {
                 webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -828,10 +936,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (!isOverlayDismissed) {
+        if (!isOverlayDismissed && loadingOverlay.parent != null) {
             loadingBgImage.setImageResource(R.drawable.splash_loading_bg)
         }
-        if (sizzleTextureView.width > 0 && sizzleTextureView.height > 0) {
+        if (sizzleOverlay.parent != null && sizzleTextureView.width > 0 && sizzleTextureView.height > 0) {
             applySizzleVideoTransform(sizzleTextureView.width, sizzleTextureView.height)
         }
         ViewCompat.requestApplyInsets(rootContainer)
@@ -840,28 +948,35 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         isActivityResumed = false
         handleSizzleAction(sizzleStateMachine.onActivityPaused())
-        if (isPageLoaded) {
-            webView.evaluateJavascript(
-                "if(typeof window.__eldermereSetPaused==='function'){window.__eldermereSetPaused(true);}",
-                null,
-            )
-        }
-        webView.onPause()
+        pauseLoadingOverlayAnimations()
+        syncWebViewActivityState()
+        pauseWebViewTimersAndRenderer()
         super.onPause()
+    }
+
+    override fun onStop() {
+        isActivityResumed = false
+        handleSizzleAction(sizzleStateMachine.onActivityPaused())
+        pauseLoadingOverlayAnimations()
+        syncWebViewActivityState()
+        pauseWebViewTimersAndRenderer()
+        if (sizzleStateMachine.phase == SizzlePlaybackPhase.FINISHED) {
+            releaseSizzleMediaPlayer()
+            detachSizzleOverlay()
+        }
+        super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
         isActivityResumed = true
+        resumeWebViewTimersAndRenderer()
+        resumeLoadingOverlayAnimationsIfNeeded()
         handleSizzleAction(sizzleStateMachine.onActivityResumed())
-        webView.onResume()
         if (isPageLoaded) {
             injectSafeAreaInsets(latestSafeInsets)
-            webView.evaluateJavascript(
-                "if(typeof window.__eldermereSetPaused==='function'){window.__eldermereSetPaused(false);}",
-                null,
-            )
         }
+        syncWebViewActivityState()
     }
 
     override fun onDestroy() {
@@ -873,6 +988,7 @@ class MainActivity : AppCompatActivity() {
         sizzleOverlay.animate().cancel()
         stateClearedOverlay.animate().cancel()
         releaseSizzleMediaPlayer()
+        detachSizzleOverlay()
         webView.removeJavascriptInterface(JS_BRIDGE_NAME)
         webView.stopLoading()
         webView.destroy()

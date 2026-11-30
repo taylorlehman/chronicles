@@ -21,6 +21,16 @@ interface ActivePointer {
 
 const MOUSE_DRAG_THRESHOLD_PX = 6;
 const TOUCH_DRAG_THRESHOLD_PX = 10;
+const MOVEMENT_KEYS = new Set([
+  'KeyW',
+  'KeyA',
+  'KeyS',
+  'KeyD',
+  'ArrowUp',
+  'ArrowLeft',
+  'ArrowDown',
+  'ArrowRight',
+]);
 
 export class InputController {
   private readonly sceneManager: SceneManager;
@@ -84,7 +94,16 @@ export class InputController {
     this.inputLocked = locked;
   }
 
+  public isInteracting(): boolean {
+    if (this.activePointers.size > 0) return true;
+    for (const key of this.keysDown) {
+      if (MOVEMENT_KEYS.has(key)) return true;
+    }
+    return false;
+  }
+
   public update(rawDt: number): void {
+    if (this.keysDown.size === 0) return;
     const dt = Math.min(Math.max(rawDt, 0), 0.033);
     let right = 0;
     let forward = 0;
@@ -189,6 +208,7 @@ export class InputController {
         this.lastPinchMidY = metrics.midY;
       }
     }
+    this.sceneManager.notifyActivity();
   }
 
   private handlePointerMove(e: PointerEvent): void {
@@ -232,14 +252,15 @@ export class InputController {
       return;
     }
 
-    // Hover feedback for desktop mouse/pen only
-    if (e.pointerType === 'touch') return;
+    // Hover feedback for desktop mouse/pen only (skip when locked or paused/obscured)
+    if (e.pointerType === 'touch' || this.inputLocked || !this.sceneManager.isRunning()) return;
     const coord = this.raycastTile(e.clientX, e.clientY);
     const key = coord ? `${coord.x},${coord.y}` : null;
     if (key !== this.lastHoveredKey) {
       this.lastHoveredKey = key;
       this.board.setHoverTile(coord);
       this.callbacks.onTileHover(coord);
+      this.sceneManager.notifyActivity();
     }
   }
 
@@ -307,6 +328,8 @@ export class InputController {
     } else if (e.code === 'Space' && !this.inputLocked) {
       e.preventDefault();
       this.callbacks.onEndTurnHotkey?.();
+    } else if (MOVEMENT_KEYS.has(e.code)) {
+      this.sceneManager.notifyActivity();
     }
   }
 

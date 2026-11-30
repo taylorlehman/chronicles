@@ -35,6 +35,10 @@ final class LoadingOverlayView: UIView {
     private var isDismissed = false
     private var lastIsLandscape: Bool?
 
+    var hasActiveTimersOrAnimations: Bool {
+        tipTimer != nil || progressBar.hasActiveDisplayLink
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         setupView()
@@ -46,8 +50,7 @@ final class LoadingOverlayView: UIView {
     }
 
     deinit {
-        tipTimer?.invalidate()
-        progressBar.stopAnimations()
+        stopTimersAndAnimations()
     }
 
     private func setupView() {
@@ -197,7 +200,7 @@ final class LoadingOverlayView: UIView {
         )
         CATransaction.commit()
 
-        if lastIsLandscape != isLandscape {
+        if lastIsLandscape != isLandscape || backgroundImageView.image == nil {
             lastIsLandscape = isLandscape
             let imageName = isLandscape ? "SplashLoadingLandscape" : "SplashLoadingPortrait"
             if let img = UIImage(named: imageName) {
@@ -226,14 +229,16 @@ final class LoadingOverlayView: UIView {
         alpha = 1.0
         transform = .identity
         isUserInteractionEnabled = true
+        if backgroundImageView.image == nil {
+            lastIsLandscape = nil
+            setNeedsLayout()
+        }
 
         tipIndex = 0
+        tipLabel.layer.removeAllAnimations()
         tipLabel.alpha = 1.0
         tipLabel.text = Self.loadingTips[0]
-        tipTimer?.invalidate()
-        tipTimer = Timer.scheduledTimer(withTimeInterval: Self.tipCycleIntervalSec, repeats: true) { [weak self] _ in
-            self?.advanceTip()
-        }
+        scheduleTipTimer()
 
         progressBar.setProgressImmediate(0.12)
         progressBar.animateProgress(
@@ -247,15 +252,39 @@ final class LoadingOverlayView: UIView {
         progressBar.animateProgress(to: 1.0, duration: max(0.22, duration))
     }
 
-    func dismiss(onStartFadeOut: (() -> Void)? = nil) {
+    func pauseAnimations() {
+        guard !isDismissed, !isHidden else { return }
+        tipTimer?.invalidate()
+        tipTimer = nil
+        tipLabel.layer.removeAllAnimations()
+        tipLabel.alpha = 1.0
+        progressBar.pauseAnimations()
+    }
+
+    func resumeAnimations() {
+        guard !isDismissed, !isHidden else { return }
+        if tipTimer == nil {
+            scheduleTipTimer()
+        }
+        progressBar.resumeAnimationsIfNeeded()
+    }
+
+    func dismiss(onStartFadeOut: (() -> Void)? = nil, completion: (() -> Void)? = nil) {
         guard !isDismissed else { return }
         isDismissed = true
         tipTimer?.invalidate()
         tipTimer = nil
+        tipLabel.layer.removeAllAnimations()
         progressBar.setProgressImmediate(1.0)
         isUserInteractionEnabled = false
 
         onStartFadeOut?()
+
+        guard !isHidden, window != nil else {
+            finishDismissCleanup()
+            completion?()
+            return
+        }
 
         UIView.animate(
             withDuration: SplashDismissPolicy.fadeOutDurationSec,
@@ -266,16 +295,33 @@ final class LoadingOverlayView: UIView {
             self.transform = CGAffineTransform(scaleX: 1.03, y: 1.03)
         } completion: { _ in
             guard self.isDismissed else { return }
-            self.isHidden = true
-            self.transform = .identity
+            self.finishDismissCleanup()
+            completion?()
         }
     }
 
     func stopTimersAndAnimations() {
         tipTimer?.invalidate()
         tipTimer = nil
+        tipLabel.layer.removeAllAnimations()
         progressBar.stopAnimations()
         layer.removeAllAnimations()
+    }
+
+    private func scheduleTipTimer() {
+        tipTimer?.invalidate()
+        tipTimer = Timer.scheduledTimer(withTimeInterval: Self.tipCycleIntervalSec, repeats: true) { [weak self] _ in
+            self?.advanceTip()
+        }
+    }
+
+    private func finishDismissCleanup() {
+        stopTimersAndAnimations()
+        isHidden = true
+        transform = .identity
+        backgroundImageView.image = nil
+        lastIsLandscape = nil
+        removeFromSuperview()
     }
 
     private func advanceTip() {
@@ -333,6 +379,11 @@ private final class GoldProgressBarView: UIView {
     private var targetProgress: CGFloat = 0.12
     private var animationStartTime: CFTimeInterval = 0
     private var animationDuration: CFTimeInterval = 0
+    private var pausedRemainingDuration: CFTimeInterval = 0
+
+    var hasActiveDisplayLink: Bool {
+        displayLink != nil
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -363,8 +414,16 @@ private final class GoldProgressBarView: UIView {
         displayLink?.invalidate()
     }
 
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil {
+            stopAnimations()
+        }
+    }
+
     func setProgressImmediate(_ value: CGFloat) {
         stopAnimations()
+        pausedRemainingDuration = 0
         currentProgress = min(1, max(0, value))
         targetProgress = currentProgress
         setNeedsLayout()
@@ -377,14 +436,33 @@ private final class GoldProgressBarView: UIView {
             return
         }
         stopAnimations()
+        pausedRemainingDuration = 0
         startProgress = currentProgress
         targetProgress = clamped
         animationStartTime = CACurrentMediaTime()
         animationDuration = duration
 
-        let link = CADisplayLink(target: self, selector: #selector(handleDisplayLink))
+        let proxy = WeakDisplayLinkTarget { [weak self] in
+            self?.handleDisplayLink()
+        }
+        let link = CADisplayLink(target: proxy, selector: #selector(WeakDisplayLinkTarget.tick))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link.add(to: .main, forMode: .common)
         displayLink = link
+    }
+
+    func pauseAnimations() {
+        guard displayLink != nil else { return }
+        let elapsed = CACurrentMediaTime() - animationStartTime
+        pausedRemainingDuration = max(0, animationDuration - elapsed)
+        stopAnimations()
+    }
+
+    func resumeAnimationsIfNeeded() {
+        guard displayLink == nil, pausedRemainingDuration > 0.01, targetProgress > currentProgress else {
+            return
+        }
+        animateProgress(to: targetProgress, duration: pausedRemainingDuration)
     }
 
     func stopAnimations() {
@@ -392,7 +470,7 @@ private final class GoldProgressBarView: UIView {
         displayLink = nil
     }
 
-    @objc private func handleDisplayLink() {
+    private func handleDisplayLink() {
         let elapsed = CACurrentMediaTime() - animationStartTime
         let rawT = min(1.0, max(0.0, elapsed / max(0.001, animationDuration)))
         // Decelerate easing matching Android DecelerateInterpolator(1.6f)
@@ -400,6 +478,7 @@ private final class GoldProgressBarView: UIView {
         currentProgress = startProgress + (targetProgress - startProgress) * CGFloat(eased)
         setNeedsLayout()
         if rawT >= 1.0 {
+            pausedRemainingDuration = 0
             stopAnimations()
         }
     }
@@ -420,6 +499,18 @@ private final class GoldProgressBarView: UIView {
         CATransaction.setDisableActions(true)
         fillGradient.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height)
         CATransaction.commit()
+    }
+}
+
+private final class WeakDisplayLinkTarget: NSObject {
+    private let callback: () -> Void
+
+    init(callback: @escaping () -> Void) {
+        self.callback = callback
+    }
+
+    @objc func tick() {
+        callback()
     }
 }
 

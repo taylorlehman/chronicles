@@ -23,6 +23,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         rootViewController?.handleAppWillResignActive()
     }
 
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        rootViewController?.handleAppDidEnterBackground()
+    }
+
     func sceneDidBecomeActive(_ scene: UIScene) {
         rootViewController?.handleAppDidBecomeActive()
     }

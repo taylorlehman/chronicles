@@ -13,6 +13,7 @@
 		70CED2DFA580F8F79145EDE3 /* WebBridgeSupportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B7117B87FCE92DD64E36C68 /* WebBridgeSupportTests.swift */; };
 		71C5C4202525504FA4F810FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = FA91FD5D718574C308DA45DE /* LaunchScreen.storyboard */; };
 		891BF12D761C626AD7CEA430 /* AssetPathResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2054EA97301E449440711A2C /* AssetPathResolverTests.swift */; };
+		A1B2C3D4E5F6001122334455 /* BatteryLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6001122334456 /* BatteryLifecycleTests.swift */; };
 		9332148B1ADCDB283A349F92 /* EldermereAssetSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 567BC1D751D070C3DAAB5BA1 /* EldermereAssetSchemeHandler.swift */; };
 		9F118F6AC2667AF078F787C7 /* eldermere_sizzle.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 10C4769999A592D40EEB0C7E /* eldermere_sizzle.mp4 */; };
 		9FE8E16C2F97F577316AF82F /* SizzleOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B2300A5AFB0B7E8DD8961DC /* SizzleOverlayView.swift */; };
@@ -42,10 +43,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		10C4769999A592D40EEB0C7E /* eldermere_sizzle.mp4 */ = {isa = PBXFileReference; includeInIndex = 1; name = eldermere_sizzle.mp4; path = ../android/app/src/main/res/raw/eldermere_sizzle.mp4; sourceTree = SOURCE_ROOT; };
+		10C4769999A592D40EEB0C7E /* eldermere_sizzle.mp4 */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = eldermere_sizzle.mp4; path = ../android/app/src/main/res/raw/eldermere_sizzle.mp4; sourceTree = SOURCE_ROOT; };
 		1C8504BF57FA86A86B75CD4C /* SceneDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		2054EA97301E449440711A2C /* AssetPathResolverTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AssetPathResolverTests.swift; sourceTree = "<group>"; };
-		4DAAD2DCAE3B6F1EDA4DC223 /* eldermere_sizzle_land.mp4 */ = {isa = PBXFileReference; includeInIndex = 1; name = eldermere_sizzle_land.mp4; path = ../android/app/src/main/res/raw/eldermere_sizzle_land.mp4; sourceTree = SOURCE_ROOT; };
+		4DAAD2DCAE3B6F1EDA4DC223 /* eldermere_sizzle_land.mp4 */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = eldermere_sizzle_land.mp4; path = ../android/app/src/main/res/raw/eldermere_sizzle_land.mp4; sourceTree = SOURCE_ROOT; };
 		567BC1D751D070C3DAAB5BA1 /* EldermereAssetSchemeHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EldermereAssetSchemeHandler.swift; sourceTree = "<group>"; };
 		57ECFA6C48E0CC7F648439CD /* Eldermere.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Eldermere.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5853F7890155375D0B1B5A58 /* LoadingOverlayView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LoadingOverlayView.swift; sourceTree = "<group>"; };
@@ -57,6 +58,7 @@
 		956EBADB85677D760B8B8E87 /* www */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = www; sourceTree = "<group>"; };
 		9B7117B87FCE92DD64E36C68 /* WebBridgeSupportTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebBridgeSupportTests.swift; sourceTree = "<group>"; };
 		A5D45EE2F09DE1CBE1064D7C /* HapticEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HapticEngine.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6001122334456 /* BatteryLifecycleTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BatteryLifecycleTests.swift; sourceTree = "<group>"; };
 		B45EC7AB2D6A4CA5D20B8A11 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		B7BC90D5972156EF12D01C46 /* StateClearedOverlayView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StateClearedOverlayView.swift; sourceTree = "<group>"; };
 		C254ADAC00F57D1F176AA72D /* EldermereTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EldermereTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -101,7 +103,6 @@
 			children = (
 				567BC1D751D070C3DAAB5BA1 /* EldermereAssetSchemeHandler.swift */,
 			);
-			name = Web;
 			path = Web;
 			sourceTree = "<group>";
 		};
@@ -140,7 +141,6 @@
 				FA91FD5D718574C308DA45DE /* LaunchScreen.storyboard */,
 				956EBADB85677D760B8B8E87 /* www */,
 			);
-			name = Resources;
 			path = Resources;
 			sourceTree = "<group>";
 		};
@@ -150,8 +150,8 @@
 				9B7117B87FCE92DD64E36C68 /* WebBridgeSupportTests.swift */,
 				C63AEEC0828F7B36C9B80BEE /* SizzleIntroSupportTests.swift */,
 				2054EA97301E449440711A2C /* AssetPathResolverTests.swift */,
+				A1B2C3D4E5F6001122334456 /* BatteryLifecycleTests.swift */,
 			);
-			name = EldermereTests;
 			path = EldermereTests;
 			sourceTree = "<group>";
 		};
@@ -167,7 +167,6 @@
 				8A8D24E235C05FFCAEB27E28 /* EldermereViewController.swift */,
 				7537B0E9BF0EB5DA8B14679C /* Info.plist */,
 			);
-			name = Eldermere;
 			path = Eldermere;
 			sourceTree = "<group>";
 		};
@@ -188,7 +187,6 @@
 				83A18E2AF1AFEB96FFB1AFD8 /* AssetPathResolver.swift */,
 				A5D45EE2F09DE1CBE1064D7C /* HapticEngine.swift */,
 			);
-			name = Support;
 			path = Support;
 			sourceTree = "<group>";
 		};
@@ -200,7 +198,6 @@
 				8B2300A5AFB0B7E8DD8961DC /* SizzleOverlayView.swift */,
 				B7BC90D5972156EF12D01C46 /* StateClearedOverlayView.swift */,
 			);
-			name = UI;
 			path = UI;
 			sourceTree = "<group>";
 		};
@@ -250,6 +247,15 @@
 			attributes = {
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1620;
+				TargetAttributes = {
+					51CBB24F86B2713E7044565E = {
+						ProvisioningStyle = Automatic;
+					};
+					5E1C353FABC8A8E9438000F4 = {
+						DevelopmentTeam = S3TWX3Q6Z2;
+						ProvisioningStyle = Automatic;
+					};
+				};
 			};
 			buildConfigurationList = 65BB5FBB73D23B51907635AB /* Build configuration list for PBXProject "Eldermere" */;
 			compatibilityVersion = "Xcode 3.2";
@@ -260,8 +266,6 @@
 				Base,
 			);
 			mainGroup = 378E822E218FDFE4F9A5DFE0;
-			minimizedProjectReferenceProxies = 0;
-			preferredProjectObjectVersion = 77;
 			productRefGroup = 62DD21A860D8A7B007D43EA8 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -302,6 +306,7 @@
 				70CED2DFA580F8F79145EDE3 /* WebBridgeSupportTests.swift in Sources */,
 				DBE7CFF1AE02A581286C9740 /* SizzleIntroSupportTests.swift in Sources */,
 				891BF12D761C626AD7CEA430 /* AssetPathResolverTests.swift in Sources */,
+				A1B2C3D4E5F6001122334455 /* BatteryLifecycleTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -362,6 +367,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = S3TWX3Q6Z2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Eldermere/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -386,6 +392,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = S3TWX3Q6Z2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Eldermere/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -515,8 +522,7 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_OPTIMIZATION_LEVEL = "-Owholemodule";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

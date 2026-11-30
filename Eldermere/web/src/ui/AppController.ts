@@ -88,8 +88,10 @@ import {
   type TutorialStage,
 } from './TutorialController';
 import {
+  installAppLifecycleBridge,
   isNativeApp,
   notifyAndroidGameReady,
+  onAppActiveChange,
   shouldAutoStartAndroidTutorial,
   triggerAndroidHaptic,
 } from './androidBridge';
@@ -166,13 +168,12 @@ export class AppController {
   private readonly onWindowPointerUpBound: (e: PointerEvent) => void;
   private readonly onWindowPointerCancelBound: () => void;
   private readonly onAndroidBackBound: () => boolean;
-  private readonly onAndroidSetPausedBound: (paused: boolean) => void;
   private readonly onAndroidSizzleFinishedBound: () => void;
+  private readonly unsubscribeAppActive: () => void;
 
   private isBusy = false;
   private isAITurnRunning = false;
   private sessionToken = 0;
-  private titleSettleTimer: number | null = null;
   private isTitleDioramaActive = false;
   private hasAutoStartedFirstRunTutorial = false;
   private titleShowcaseState: GameState | null = null;
@@ -196,7 +197,6 @@ export class AppController {
       this.canvasMultiTouch = false;
     };
     this.onAndroidBackBound = () => this.handleAndroidBack();
-    this.onAndroidSetPausedBound = (paused: boolean) => this.setPaused(paused);
     this.onAndroidSizzleFinishedBound = () => this.handleAndroidSizzleFinished();
     this.onPagePersistBound = () => this.persistActiveCampaign();
     this.onVisibilityPersistBound = () => {
@@ -204,6 +204,12 @@ export class AppController {
         this.persistActiveCampaign();
       }
     };
+    installAppLifecycleBridge();
+    this.unsubscribeAppActive = onAppActiveChange((active) => {
+      if (!active) {
+        this.persistActiveCampaign();
+      }
+    });
 
     this.titleScreen = new TitleScreen(this.hudRoot, {
       onStartGame: (options) => this.startGame(options),
@@ -354,9 +360,10 @@ export class AppController {
       },
       onAdvanceFromStars: () => {
         triggerAndroidHaptic('tap');
+        const nextStage = this.tutorial.getStage() ?? 'upgrade';
         this.syncTutorialContext();
         this.syncTutorialProgress();
-        this.focusTutorialCameraForStage('upgrade');
+        this.focusTutorialCameraForStage(nextStage);
         this.syncTutorialHighlights();
         this.refreshHUD();
       },
@@ -417,7 +424,6 @@ export class AppController {
     }
 
     window.__eldermereHandleBack = this.onAndroidBackBound;
-    window.__eldermereSetPaused = this.onAndroidSetPausedBound;
     window.__eldermereOnSizzleFinished = this.onAndroidSizzleFinishedBound;
     window.addEventListener('pagehide', this.onPagePersistBound);
     document.addEventListener('visibilitychange', this.onVisibilityPersistBound);
@@ -492,10 +498,9 @@ export class AppController {
     return false;
   }
 
-  private shouldKeepScenePausedForAndroid(): boolean {
-    if (!window.EldermereAndroid) return false;
+  private shouldKeepSceneObscured(): boolean {
     return (
-      this.isTitleDioramaActive ||
+      this.state?.phase === 'game_over' ||
       this.tutorial.isModalOpen() ||
       this.resignationOverlay.isOpen() ||
       Boolean(this.superpowerConfirmModal?.isOpen()) ||
@@ -506,20 +511,6 @@ export class AppController {
       this.cityRewardModal.isOpen() ||
       this.defeatNoticeModal.isOpen()
     );
-  }
-
-  private setPaused(paused: boolean): void {
-    if (paused) {
-      this.persistActiveCampaign();
-    }
-    if (!this.sceneManager) return;
-    if (paused) {
-      this.sceneManager.stop();
-    } else if (this.shouldKeepScenePausedForAndroid()) {
-      this.sceneManager.renderOnce();
-    } else {
-      this.sceneManager.start();
-    }
   }
 
   private persistActiveCampaign(): void {
@@ -612,12 +603,11 @@ export class AppController {
   }
 
   /**
-   * Mounts a live, gently auto-orbiting 3D Middle-earth diorama behind the Title Screen.
+   * Mounts a 3D Middle-earth diorama behind the Title Screen and settles to 0fps once ready.
    */
   private mountTitleDiorama(): void {
     this.disposeSession();
     this.isTitleDioramaActive = true;
-    const token = this.sessionToken;
 
     const showcaseSeed = (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
     const showcaseState = createGame({
@@ -631,13 +621,17 @@ export class AppController {
     const viewer = showcaseState.players.find((p) => p.isHuman) ?? showcaseState.players[0];
     viewer.revealedTiles.fill(true);
 
-    const isAndroidWebView = Boolean(window.EldermereAndroid);
     const sceneManager = new SceneManager(this.canvasContainer);
     sceneManager.setBoardBounds(showcaseState.mapSize);
-    sceneManager.setIdleOrbit(!isAndroidWebView);
+    sceneManager.setIdleOrbit(false);
 
     const board = new BoardRenderer(sceneManager.scene);
     board.syncState(showcaseState, viewer.id);
+    sceneManager.setActivityProviders({
+      hasActiveBoardVisuals: () => board.hasActiveVisualAnimations(),
+      consumeShadowDirty: () => board.consumeShadowDirty(),
+    });
+    sceneManager.setTitleScreenMode(true, 850);
 
     this.sceneManager = sceneManager;
     this.board = board;
@@ -651,18 +645,6 @@ export class AppController {
       board.update(dt, elapsed);
     });
     sceneManager.start();
-
-    // On Android WebView, let initial textures & SVG sprites finish uploading behind the
-    // launch loading screen, then render a crisp sunlit frame and stop the 60fps RAF loop
-    // so Chromium's compositor stays completely idle behind the Title Screen.
-    if (isAndroidWebView) {
-      this.titleSettleTimer = window.setTimeout(() => {
-        this.titleSettleTimer = null;
-        if (token !== this.sessionToken || !this.isTitleDioramaActive) return;
-        sceneManager.renderOnce();
-        sceneManager.stop();
-      }, 850);
-    }
   }
 
   /**
@@ -686,13 +668,6 @@ export class AppController {
 
     const isAndroidWebView = Boolean(window.EldermereAndroid);
     this.sceneManager.focusOnWorld(worldPos, immediate || isAndroidWebView);
-    if (isAndroidWebView && !immediate) {
-      const token = this.sessionToken;
-      window.setTimeout(() => {
-        if (token !== this.sessionToken || !this.isTitleDioramaActive || !this.sceneManager) return;
-        this.sceneManager.renderOnce();
-      }, 320);
-    }
   }
 
   private startFirstRunAndroidTutorial(): void {
@@ -873,6 +848,15 @@ export class AppController {
       sceneManager.frameOpeningZoom();
     }
 
+    sceneManager.setTitleScreenMode(false);
+    sceneManager.setActivityProviders({
+      isInputActive: () => input.isInteracting(),
+      hasActiveAnimations: () => animQueue.hasActiveAnimations(),
+      hasActiveBoardVisuals: () => board.hasActiveVisualAnimations(),
+      hasActiveBadges: () => badges.hasActivePopups(),
+      consumeShadowDirty: () => board.consumeShadowDirty(),
+    });
+
     sceneManager.onUpdate((dt, elapsed) => {
       input.update(dt);
       board.update(dt, elapsed);
@@ -988,13 +972,11 @@ export class AppController {
 
   public destroy(): void {
     this.persistActiveCampaign();
+    this.unsubscribeAppActive();
     window.removeEventListener('pagehide', this.onPagePersistBound);
     document.removeEventListener('visibilitychange', this.onVisibilityPersistBound);
     if (window.__eldermereHandleBack === this.onAndroidBackBound) {
       delete window.__eldermereHandleBack;
-    }
-    if (window.__eldermereSetPaused === this.onAndroidSetPausedBound) {
-      delete window.__eldermereSetPaused;
     }
     if (window.__eldermereOnSizzleFinished === this.onAndroidSizzleFinishedBound) {
       delete window.__eldermereOnSizzleFinished;
@@ -1021,10 +1003,6 @@ export class AppController {
   private disposeSession(): void {
     this.sessionToken += 1;
     this.isTitleDioramaActive = false;
-    if (this.titleSettleTimer !== null) {
-      window.clearTimeout(this.titleSettleTimer);
-      this.titleSettleTimer = null;
-    }
     this.cancelSuperpowerTargeting();
     this.ageUpModal.close();
     this.superpowerConfirmModal?.close();
@@ -1399,6 +1377,7 @@ export class AppController {
       }
       if (ownedByHumanCityId) {
         this.board?.pulseCity(ownedByHumanCityId);
+        this.sceneManager?.notifyActivity();
       }
       return;
     }
@@ -1435,6 +1414,7 @@ export class AppController {
     this.selectCoord(coord, clickedUnit ? 'unit' : 'tile');
     if (ownedByHumanCityId) {
       this.board?.pulseCity(ownedByHumanCityId);
+      this.sceneManager?.notifyActivity();
     }
   }
 
@@ -1541,6 +1521,7 @@ export class AppController {
     triggerAndroidHaptic('select');
     this.syncTutorialHighlights();
     this.refreshActionBar();
+    this.sceneManager?.notifyActivity?.();
   }
 
   private reselectUnitIfActive(unitId: string): void {
@@ -1572,6 +1553,7 @@ export class AppController {
     this.badges?.setLethalTargets([]);
     this.syncTutorialHighlights();
     this.refreshActionBar();
+    this.sceneManager?.notifyActivity?.();
   }
 
   private async handleHumanAction(action: GameAction): Promise<void> {
@@ -1657,6 +1639,7 @@ export class AppController {
         this.selectedCoord && this.selectionLayer === 'tile' ? this.selectedCoord : null;
       this.board?.syncState(nextState, this.humanPlayerId);
       this.badges?.syncState(nextState, this.humanPlayerId, badgeCoord);
+      this.sceneManager?.notifyActivity?.();
 
       if (
         action.type === 'CAPTURE_CITY' ||
@@ -1750,8 +1733,15 @@ export class AppController {
     const scenario = this.tutorialScenario;
     if (!scenario) return;
 
+    const human = getPlayer(this.state, this.humanPlayerId);
     let target: Coord | null = null;
-    if (stage === 'crown' || stage === 'stars' || stage === 'upgrade' || stage === 'train') {
+    if (
+      stage === 'crown' ||
+      stage === 'stars' ||
+      stage === 'upgrade' ||
+      stage === 'train' ||
+      (stage === 'codex' && human?.faction === 'humans')
+    ) {
       target = scenario.capitalCoord;
     } else if (stage === 'move') {
       target = {
@@ -1832,8 +1822,12 @@ export class AppController {
     switch (stage) {
       case 'crown':
         return 'Not so fast, Commander! Tap “Got It!” above so we can inspect your Stars next.';
-      case 'stars':
-        return 'Not so fast, Commander! Tap “Got It!” above so we can grow your capital first.';
+      case 'stars': {
+        const human = this.state ? getPlayer(this.state, this.humanPlayerId) : null;
+        return human?.faction === 'humans'
+          ? 'Not so fast, Commander! Tap “Got It!” above so we can unlock Gathering in your Codex first.'
+          : 'Not so fast, Commander! Tap “Got It!” above so we can grow your capital first.';
+      }
       case 'upgrade': {
         const human = this.state ? getPlayer(this.state, this.humanPlayerId) : null;
         const resourceWord = human?.faction === 'dwarves' ? 'ore veins' : 'berries';
@@ -1848,6 +1842,10 @@ export class AppController {
       case 'codex': {
         const targetTechId = this.getTutorialTargetTechId();
         const targetTechName = targetTechId ? TECH_DEFINITIONS[targetTechId]?.name : null;
+        const human = this.state ? getPlayer(this.state, this.humanPlayerId) : null;
+        if (human?.faction === 'humans' && targetTechName) {
+          return `Crack open the Codex medallion in the bottom-left and research ${targetTechName} so you can harvest berries!`;
+        }
         return targetTechName
           ? `Crack open the Codex medallion in the bottom-left and research ${targetTechName}!`
           : 'Crack open the Codex medallion in the bottom-left and research a technology!';
@@ -1897,6 +1895,9 @@ export class AppController {
     const human = getPlayer(this.state, this.humanPlayerId);
     if (!human) return null;
 
+    if (human.faction === 'humans' && canResearchTech(this.state, human.id, 'humans_gathering')) {
+      return 'humans_gathering';
+    }
     const factionTechs = getFactionTechs(human.faction);
     const target =
       factionTechs.find((t) => t.tier === 1 && canResearchTech(this.state!, human.id, t.id)) ??
@@ -2005,7 +2006,13 @@ export class AppController {
       if (action.type === 'CAPTURE_CITY') {
         this.clearSelection();
         this.syncTutorialContext();
-        this.tutorial.setStage('codex', null);
+        const human = getPlayer(nextState, this.humanPlayerId);
+        const nextStage: TutorialStage = human?.faction === 'humans' ? 'train' : 'codex';
+        this.tutorial.setStage(nextStage, null);
+        if (nextStage === 'train') {
+          this.focusTutorialCameraForStage('train');
+        }
+        this.syncTutorialHighlights();
         this.refreshHUD();
       }
       return;
@@ -2015,8 +2022,11 @@ export class AppController {
       if (action.type === 'RESEARCH_TECH') {
         this.techModal.close();
         this.clearSelection();
-        this.tutorial.setStage('train', null);
-        this.focusTutorialCameraForStage('train');
+        this.syncTutorialContext();
+        const human = getPlayer(nextState, this.humanPlayerId);
+        const nextStage: TutorialStage = human?.faction === 'humans' ? 'upgrade' : 'train';
+        this.tutorial.setStage(nextStage, null);
+        this.focusTutorialCameraForStage(nextStage);
         this.syncTutorialHighlights();
         this.refreshHUD();
       }
@@ -2209,6 +2219,7 @@ export class AppController {
             this.sceneManager?.setEclipseMode((nextState.eclipseTurnsRemaining ?? 0) > 0);
             this.board?.syncState(nextState, this.humanPlayerId);
             this.badges?.syncState(nextState, this.humanPlayerId, null);
+            this.sceneManager?.notifyActivity?.();
 
             if (!this.isHumanAlive()) {
               this.handleHumanDefeated(humanEliminatedById ?? aiPlayer.id);
@@ -2260,6 +2271,7 @@ export class AppController {
       this.sceneManager?.setEclipseMode((this.state.eclipseTurnsRemaining ?? 0) > 0);
       this.board?.syncState(this.state, this.humanPlayerId);
       this.badges?.syncState(this.state, this.humanPlayerId, null);
+      this.sceneManager?.notifyActivity?.();
       if (this.state.phase === 'playing' && this.isHumanTurn()) {
         const curStage = this.tutorial.getStage();
         if (curStage && curStage !== 'intro' && curStage !== 'complete') {
@@ -2530,6 +2542,7 @@ export class AppController {
       this.input?.setInputLocked(true);
       const victoryCrown = this.lastVictoryCrown ?? undefined;
       this.lastVictoryCrown = null;
+      this.pauseSceneBehindOpaqueSheet();
       this.gameOverOverlay.show({
         state: this.state,
         humanPlayerId: this.humanPlayerId,
@@ -2607,19 +2620,16 @@ export class AppController {
   }
 
   /**
-   * Android WebView: pause the WebGL RAF loop behind full-screen/sheet modals so Chromium's
-   * Skia Vulkan tile-cache and ANGLE WebGL swapchain never race on the same frame.
-   * No-op in desktop/mobile browsers.
+   * Pause the WebGL RAF loop behind opaque full-screen/sheet modals across iOS, Android,
+   * and browsers so GPU/CPU stay at 0fps and WebView compositors never contend with WebGL.
    */
   private pauseSceneBehindOpaqueSheet(): void {
-    if (!window.EldermereAndroid) return;
-    this.sceneManager?.stop();
+    this.sceneManager?.setObscured?.(true);
   }
 
   private resumeSceneAfterOpaqueSheet(): void {
-    if (!window.EldermereAndroid) return;
-    if (this.shouldKeepScenePausedForAndroid()) return;
-    this.sceneManager?.start();
+    if (this.shouldKeepSceneObscured()) return;
+    this.sceneManager?.setObscured?.(false);
   }
 
   private openFactionDossier(focusFaction?: FactionId): void {
@@ -3063,8 +3073,14 @@ export class AppController {
     }
 
     const rawActions = getTileActionOptions(state, human.id, tile.x, tile.y);
+    const tutorialStage = this.tutorial.isActive() ? this.tutorial.getStage() : null;
+    const tutorialTargetTechId = tutorialStage === 'codex' ? this.getTutorialTargetTechId() : null;
     const actions = this.tutorial.isActive()
-      ? rawActions.filter((opt) => Boolean(opt.action && this.isActionAllowedByTutorial(opt.action)))
+      ? rawActions.filter(
+          (opt) =>
+            Boolean(opt.action && this.isActionAllowedByTutorial(opt.action)) ||
+            Boolean(tutorialTargetTechId && opt.requiredTechId === tutorialTargetTechId),
+        )
       : rawActions;
 
     return {

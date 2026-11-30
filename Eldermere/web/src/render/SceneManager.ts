@@ -1,6 +1,67 @@
 import * as THREE from 'three';
+import {
+  installAppLifecycleBridge,
+  isAppActive,
+  onAppActiveChange,
+  syncGlobalAnimationPauseClass,
+} from '../ui/androidBridge';
 
 export type FrameCallback = (dt: number, elapsed: number) => void;
+
+export type FramePacingMode = 'paused' | 'idle' | 'active';
+
+export interface SceneActivityProviders {
+  isInputActive?: () => boolean;
+  hasActiveAnimations?: () => boolean;
+  hasActiveBoardVisuals?: () => boolean;
+  hasActiveBadges?: () => boolean;
+  consumeShadowDirty?: () => boolean;
+}
+
+export interface SceneManagerOptions {
+  renderer?: THREE.WebGLRenderer;
+  isMobile?: boolean;
+  isNative?: boolean;
+}
+
+export const ACTIVE_FRAME_INTERVAL_MS = 14; // ~60fps cap (skips 120Hz ProMotion extra ticks, holds 60fps on 60Hz)
+export const IDLE_FRAME_INTERVAL_MS = 80; // ~12.5fps low-power ambient cadence
+export const ACTIVITY_COOLDOWN_MS = 180;
+export const MAX_IDLE_FRAME_DT = 0.2;
+export const MOBILE_MAX_PIXEL_RATIO = 1.5;
+export const DESKTOP_MAX_PIXEL_RATIO = 2;
+export const MOBILE_SHADOW_MAP_SIZE = 1024;
+export const DESKTOP_SHADOW_MAP_SIZE = 2048;
+
+export function detectMobileDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as Window & {
+    EldermereAndroid?: unknown;
+    EldermereIOS?: unknown;
+  };
+  if (win.EldermereAndroid || win.EldermereIOS) return true;
+  try {
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) {
+      return true;
+    }
+  } catch {
+    // Ignore matchMedia errors in synthetic test environments
+  }
+  if (typeof navigator !== 'undefined' && typeof navigator.userAgent === 'string') {
+    return /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  }
+  return false;
+}
+
+export function computeTargetPixelRatio(
+  rawDpr: number,
+  options?: { isMobile?: boolean; isNative?: boolean },
+): number {
+  const validDpr = Number.isFinite(rawDpr) && rawDpr > 0 ? rawDpr : 1;
+  const isMobileOrNative = Boolean(options?.isMobile || options?.isNative);
+  const maxRatio = isMobileOrNative ? MOBILE_MAX_PIXEL_RATIO : DESKTOP_MAX_PIXEL_RATIO;
+  return Math.min(validDpr, maxRatio);
+}
 
 const ELEVATION_RAD = THREE.MathUtils.degToRad(38);
 const INITIAL_AZIMUTH_RAD = THREE.MathUtils.degToRad(45);
@@ -105,8 +166,26 @@ export class SceneManager {
 
   private readonly callbacks = new Set<FrameCallback>();
   private rafId: number | null = null;
-  private lastTime = 0;
+  private lastRenderTime: number | null = null;
   private elapsed = 0;
+  private renderCount = 0;
+  private forceNextRender = false;
+  private pendingRenderOnResume = false;
+
+  // Adaptive frame pacing & lifecycle state
+  private runningRequested = false;
+  private hidden = false;
+  private appActive = true;
+  private obscured = false;
+  private titleScreenMode = false;
+  private activeUntilMs = 0;
+  private activityProviders: SceneActivityProviders = {};
+  private shadowDirty = true;
+  private wasActiveVisuals = false;
+  private cameraTransformDirty = true;
+  private readonly isMobileOrNative: boolean;
+  private readonly targetPixelRatio: number;
+  private readonly projVec = new THREE.Vector3();
 
   // Damped camera orbit/pan/zoom state
   private currentTarget = new THREE.Vector3(0, 0, 0);
@@ -139,9 +218,14 @@ export class SceneManager {
 
   private resizeObserver: ResizeObserver | null = null;
   private readonly handleWindowResize: () => void;
+  private readonly handleVisibilityChange: () => void;
+  private readonly handlePageHide: () => void;
+  private readonly handlePageShow: () => void;
+  private readonly unsubscribeAppActive: () => void;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, options?: SceneManagerOptions) {
     this.container = container;
+    installAppLifecycleBridge();
 
     this.scene = new THREE.Scene();
     const sky = createSkyGradientResources();
@@ -168,18 +252,34 @@ export class SceneManager {
     const isAndroidWebView =
       typeof window !== 'undefined' &&
       Boolean((window as Window & { EldermereAndroid?: unknown }).EldermereAndroid);
+    const isIOSWebView =
+      typeof window !== 'undefined' &&
+      Boolean((window as Window & { EldermereIOS?: unknown }).EldermereIOS);
+    const isNative = Boolean(options?.isNative || isAndroidWebView || isIOSWebView);
+    this.isMobileOrNative = Boolean(options?.isMobile ?? (isNative || detectMobileDevice())) || isNative;
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: isAndroidWebView,
+    const rawDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    this.targetPixelRatio = computeTargetPixelRatio(rawDpr, {
+      isMobile: this.isMobileOrNative,
+      isNative,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    this.renderer =
+      options?.renderer ??
+      new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'default',
+        preserveDrawingBuffer: isAndroidWebView,
+      });
+    this.renderer.setPixelRatio(this.targetPixelRatio);
     this.renderer.setSize(width, height);
     // Android WebView (ANGLE/Vulkan) exhibits depth-buffer shadow acne (pitch-black triangles)
     // on low-poly cones under cloud shadows; our 3-light studio rig already produces crisp flat facets.
     this.renderer.shadowMap.enabled = !isAndroidWebView;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // On-demand shadow updates eliminate full-scene shadow passes on idle/pan/zoom/rotate frames.
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = this.renderer.shadowMap.enabled;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -191,8 +291,39 @@ export class SceneManager {
     this.setupLighting();
     this.updateCameraTransform();
 
+    this.hidden =
+      typeof document !== 'undefined' &&
+      Boolean(document.hidden || document.visibilityState === 'hidden');
+    this.appActive = isAppActive();
+
     this.handleWindowResize = () => this.resize();
-    window.addEventListener('resize', this.handleWindowResize);
+    this.handleVisibilityChange = () => {
+      this.setHidden(
+        typeof document !== 'undefined' &&
+          Boolean(document.hidden || document.visibilityState === 'hidden'),
+      );
+    };
+    this.handlePageHide = () => {
+      this.setHidden(true);
+    };
+    this.handlePageShow = () => {
+      this.setHidden(
+        typeof document !== 'undefined' &&
+          Boolean(document.hidden || document.visibilityState === 'hidden'),
+      );
+    };
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', this.handleWindowResize);
+      window.addEventListener('pagehide', this.handlePageHide);
+      window.addEventListener('pageshow', this.handlePageShow);
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    this.unsubscribeAppActive = onAppActiveChange((active) => {
+      this.setAppActiveState(active);
+    });
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => this.resize());
       this.resizeObserver.observe(container);
@@ -210,8 +341,9 @@ export class SceneManager {
     const sun = new THREE.DirectionalLight('#fff6e6', 2.3);
     sun.position.set(36, 44, 6);
     sun.castShadow = true;
-    sun.shadow.mapSize.width = 2048;
-    sun.shadow.mapSize.height = 2048;
+    const shadowSize = this.isMobileOrNative ? MOBILE_SHADOW_MAP_SIZE : DESKTOP_SHADOW_MAP_SIZE;
+    sun.shadow.mapSize.width = shadowSize;
+    sun.shadow.mapSize.height = shadowSize;
     sun.shadow.camera.near = 2;
     sun.shadow.camera.far = 135;
     const d = 24;
@@ -232,11 +364,170 @@ export class SceneManager {
     this.scene.add(rim);
   }
 
+  public setActivityProviders(providers: SceneActivityProviders): void {
+    this.activityProviders = providers;
+  }
+
+  public getPixelRatio(): number {
+    return typeof this.renderer.getPixelRatio === 'function'
+      ? this.renderer.getPixelRatio()
+      : this.targetPixelRatio;
+  }
+
+  public getShadowMapSize(): number {
+    return this.sunLight?.shadow.mapSize.width ?? 0;
+  }
+
+  public getRenderCount(): number {
+    return this.renderCount;
+  }
+
+  public markShadowDirty(): void {
+    this.shadowDirty = true;
+  }
+
+  public notifyActivity(durationMs = ACTIVITY_COOLDOWN_MS): void {
+    const now = this.nowMs();
+    this.activeUntilMs = Math.max(this.activeUntilMs, now + Math.max(0, durationMs));
+    this.syncLoopState();
+  }
+
+  public isObscured(): boolean {
+    return this.obscured;
+  }
+
+  public setObscured(obscured: boolean): void {
+    const next = Boolean(obscured);
+    if (this.obscured === next) return;
+    this.obscured = next;
+    if (typeof document !== 'undefined' && document.documentElement?.classList) {
+      document.documentElement.classList.toggle('eldermere-board-obscured', next);
+    }
+    this.syncLoopState();
+    if (!next) {
+      this.flushPendingResumeRenderIfSettled();
+    }
+  }
+
+  public setTitleScreenMode(enabled: boolean, settleDelayMs = 850): void {
+    this.titleScreenMode = Boolean(enabled);
+    if (this.titleScreenMode && settleDelayMs > 0) {
+      this.activeUntilMs = Math.max(this.activeUntilMs, this.nowMs() + settleDelayMs);
+    }
+    this.syncLoopState();
+  }
+
+  public getFramePacingMode(): FramePacingMode {
+    const now = this.nowMs();
+    if (!this.canScheduleLoop(now)) {
+      return 'paused';
+    }
+    return this.hasActiveWork(now) ? 'active' : 'idle';
+  }
+
+  private nowMs(): number {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  }
+
+  private syncLoopState(): void {
+    const now = this.nowMs();
+    if (!this.canScheduleLoop(now)) {
+      this.cancelScheduledRaf();
+      return;
+    }
+    if (this.rafId === null) {
+      this.forceNextRender = true;
+      this.lastRenderTime = now;
+      this.rafId = requestAnimationFrame(this.loop);
+    }
+  }
+
+  private flushPendingResumeRenderIfSettled(): void {
+    if (
+      this.pendingRenderOnResume &&
+      this.rafId === null &&
+      this.canRenderToGpu() &&
+      !this.obscured
+    ) {
+      this.renderOnce();
+    }
+  }
+
+  private setHidden(hidden: boolean): void {
+    if (this.hidden === hidden) return;
+    this.hidden = hidden;
+    syncGlobalAnimationPauseClass(hidden);
+    this.syncLoopState();
+    if (!hidden) {
+      this.flushPendingResumeRenderIfSettled();
+    }
+  }
+
+  private setAppActiveState(active: boolean): void {
+    if (this.appActive === active) return;
+    this.appActive = active;
+    this.syncLoopState();
+    if (active) {
+      this.flushPendingResumeRenderIfSettled();
+    }
+  }
+
+  private canRenderToGpu(): boolean {
+    return !this.hidden && this.appActive;
+  }
+
+  private canScheduleLoop(now: number): boolean {
+    if (!this.runningRequested || this.hidden || !this.appActive || this.obscured) {
+      return false;
+    }
+    if (this.titleScreenMode && !this.hasActiveWork(now)) {
+      return false;
+    }
+    return true;
+  }
+
+  private hasCameraMotionPending(): boolean {
+    if (this.idleOrbitEnabled) return true;
+    if (this.currentTarget.distanceToSquared(this.desiredTarget) > 1e-7) return true;
+    if (Math.abs(this.desiredAzimuth - this.currentAzimuth) > 1e-5) return true;
+    if (Math.abs(this.desiredZoom - this.currentZoom) > 1e-5) return true;
+    if (Math.abs(this.desiredViewShiftPx - this.currentViewShiftPx) > 0.25) return true;
+    if (this.shakeTimeRemaining > 0) return true;
+    if (Math.abs(this.eclipseTarget - this.eclipseBlend) > 1e-4) return true;
+    return false;
+  }
+
+  private hasActiveWork(now: number): boolean {
+    if (now < this.activeUntilMs) return true;
+    if (this.hasCameraMotionPending()) return true;
+    if (this.activityProviders.isInputActive?.()) return true;
+    if (this.activityProviders.hasActiveAnimations?.()) return true;
+    if (this.activityProviders.hasActiveBoardVisuals?.()) return true;
+    if (this.activityProviders.hasActiveBadges?.()) return true;
+    return false;
+  }
+
+  private cancelScheduledRaf(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
   public setEclipseMode(active: boolean): void {
     this.eclipseTarget = active ? 1 : 0;
     if (this.rafId === null) {
       this.eclipseBlend = this.eclipseTarget;
       this.applyEclipseAtmosphere(this.eclipseBlend);
+      if (this.canRenderToGpu() && !this.obscured) {
+        this.renderOnce();
+      } else {
+        this.pendingRenderOnResume = true;
+      }
+    } else {
+      this.notifyActivity();
     }
   }
 
@@ -244,6 +535,8 @@ export class SceneManager {
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
     this.shakeDuration = Math.max(duration, 0.05);
     this.shakeTimeRemaining = Math.max(this.shakeTimeRemaining, this.shakeDuration);
+    this.cameraTransformDirty = true;
+    this.notifyActivity(Math.ceil(this.shakeDuration * 1000) + ACTIVITY_COOLDOWN_MS);
   }
 
   private applyEclipseAtmosphere(blend: number): void {
@@ -282,6 +575,7 @@ export class SceneManager {
       shadowCam.bottom = -halfSpan;
       shadowCam.far = Math.max(110, halfSpan * 4.2);
       shadowCam.updateProjectionMatrix();
+      this.markShadowDirty();
     }
 
     // Set a comfortable opening framing zoom when initializing or changing map size
@@ -292,6 +586,7 @@ export class SceneManager {
       this.desiredZoom = defaultZoom;
       this.camera.zoom = defaultZoom;
       this.camera.updateProjectionMatrix();
+      this.cameraTransformDirty = true;
     }
 
     this.clampDesiredTarget();
@@ -308,58 +603,112 @@ export class SceneManager {
     return this.rafId !== null;
   }
 
-  public start(): void {
-    if (this.rafId !== null) return;
-    this.lastTime = performance.now();
-    const loop = (now: number) => {
-      this.rafId = requestAnimationFrame(loop);
-      const rawDt = (now - this.lastTime) / 1000;
-      this.lastTime = now;
-      // Clamp dt <= 33ms so slow frames or tab switches never teleport camera/animations
-      const dt = Math.min(Math.max(rawDt, 0), MAX_FRAME_DT);
-      this.elapsed += dt;
+  private readonly loop = (now: number): void => {
+    this.rafId = null;
 
-      this.stepCamera(dt);
-      for (const cb of this.callbacks) {
-        try {
-          cb(dt, this.elapsed);
-        } catch (err) {
-          console.error('[SceneManager] frame callback error:', err);
-        }
+    if (!this.canScheduleLoop(now)) {
+      return;
+    }
+
+    const activeWork = this.hasActiveWork(now);
+    const minIntervalMs = activeWork ? ACTIVE_FRAME_INTERVAL_MS : IDLE_FRAME_INTERVAL_MS;
+    const elapsedSinceRenderMs =
+      this.lastRenderTime !== null ? Math.max(0, now - this.lastRenderTime) : minIntervalMs;
+
+    if (this.forceNextRender || this.lastRenderTime === null || elapsedSinceRenderMs >= minIntervalMs) {
+      const rawDt = this.forceNextRender || this.lastRenderTime === null ? 0.016 : elapsedSinceRenderMs / 1000;
+      this.forceNextRender = false;
+      this.executeRenderFrame(rawDt, now);
+    }
+
+    if (this.canScheduleLoop(now)) {
+      this.rafId = requestAnimationFrame(this.loop);
+    }
+  };
+
+  private executeRenderFrame(rawDt: number, now: number): void {
+    const dt = Math.min(Math.max(rawDt, 0), MAX_IDLE_FRAME_DT);
+    this.lastRenderTime = now;
+    this.elapsed += dt;
+    this.pendingRenderOnResume = false;
+
+    const wasVisuals = this.wasActiveVisuals;
+    this.stepCamera(dt);
+    for (const cb of this.callbacks) {
+      try {
+        cb(dt, this.elapsed);
+      } catch (err) {
+        console.error('[SceneManager] frame callback error:', err);
       }
-      this.renderer.render(this.scene, this.camera);
-    };
-    this.rafId = requestAnimationFrame(loop);
+    }
+
+    const isVisualsNow = Boolean(
+      this.activityProviders.hasActiveAnimations?.() ||
+        this.activityProviders.hasActiveBoardVisuals?.(),
+    );
+    const externalShadowDirty = this.activityProviders.consumeShadowDirty?.() ?? false;
+    if (externalShadowDirty || wasVisuals || isVisualsNow) {
+      this.shadowDirty = true;
+    }
+    this.wasActiveVisuals = isVisualsNow;
+
+    if (this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.needsUpdate = this.shadowDirty;
+      this.shadowDirty = false;
+    }
+
+    this.renderer.render(this.scene, this.camera);
+    this.renderCount += 1;
+  }
+
+  public start(): void {
+    this.runningRequested = true;
+    if (!this.canScheduleLoop(this.nowMs())) {
+      this.pendingRenderOnResume = true;
+      return;
+    }
+    if (this.rafId !== null) return;
+    this.forceNextRender = true;
+    this.lastRenderTime = this.nowMs();
+    this.rafId = requestAnimationFrame(this.loop);
   }
 
   public stop(): void {
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
+    this.runningRequested = false;
+    this.cancelScheduledRaf();
   }
 
   public renderOnce(): void {
-    this.stepCamera(0);
-    for (const cb of this.callbacks) {
-      cb(0, this.elapsed);
+    if (!this.canRenderToGpu()) {
+      this.pendingRenderOnResume = true;
+      return;
     }
-    this.renderer.render(this.scene, this.camera);
+    this.executeRenderFrame(0, this.nowMs());
   }
 
   public resize(): void {
     const width = Math.max(this.container.clientWidth, 1);
     const height = Math.max(this.container.clientHeight, 1);
     const aspect = width / height;
+    const rawDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const nextDpr = computeTargetPixelRatio(rawDpr, {
+      isMobile: this.isMobileOrNative,
+    });
+    if (typeof this.renderer.setPixelRatio === 'function') {
+      this.renderer.setPixelRatio(nextDpr);
+    }
     this.camera.left = -BASE_FRUSTUM_HALF_HEIGHT * aspect;
     this.camera.right = BASE_FRUSTUM_HALF_HEIGHT * aspect;
     this.camera.top = BASE_FRUSTUM_HALF_HEIGHT;
     this.camera.bottom = -BASE_FRUSTUM_HALF_HEIGHT;
     this.applyViewShift();
     this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
     this.renderer.setSize(width, height);
     if (this.rafId === null) {
-      this.renderer.render(this.scene, this.camera);
+      this.renderOnce();
+    } else {
+      this.notifyActivity();
     }
   }
 
@@ -372,6 +721,7 @@ export class SceneManager {
     const height = Math.max(this.container.clientHeight, 1);
     const shift = (Math.max(0, bottomPx) - Math.max(0, topPx)) / 2;
     this.desiredViewShiftPx = THREE.MathUtils.clamp(shift, -height * 0.3, height * 0.3);
+    this.notifyActivity();
   }
 
   private applyViewShift(): void {
@@ -404,6 +754,7 @@ export class SceneManager {
     this.desiredTarget.x += rightX * moveRight + forwardX * moveForward;
     this.desiredTarget.z += rightZ * moveRight + forwardZ * moveForward;
     this.clampDesiredTarget();
+    this.notifyActivity();
   }
 
   public panByAxes(rightAxis: number, forwardAxis: number, dt: number): void {
@@ -419,6 +770,7 @@ export class SceneManager {
     this.desiredTarget.x += (rightX * rightAxis + forwardX * forwardAxis) * speed;
     this.desiredTarget.z += (rightZ * rightAxis + forwardZ * forwardAxis) * speed;
     this.clampDesiredTarget();
+    this.notifyActivity();
   }
 
   public zoomBy(delta: number): void {
@@ -430,16 +782,20 @@ export class SceneManager {
   public zoomByFactor(factor: number): void {
     if (!Number.isFinite(factor) || factor <= 0) return;
     this.desiredZoom = THREE.MathUtils.clamp(this.desiredZoom * factor, MIN_ZOOM, MAX_ZOOM);
+    this.notifyActivity();
   }
 
   public rotateStep(direction: 1 | -1): void {
     this.desiredAzimuth += direction * (Math.PI / 2);
+    this.notifyActivity();
   }
 
   public setIdleOrbit(enabled: boolean): void {
     this.idleOrbitEnabled = enabled;
     if (!enabled) {
       this.desiredAzimuth = this.currentAzimuth;
+    } else {
+      this.notifyActivity();
     }
   }
 
@@ -464,6 +820,9 @@ export class SceneManager {
       this.currentZoom = zoom;
       this.camera.zoom = zoom;
       this.camera.updateProjectionMatrix();
+      this.cameraTransformDirty = true;
+    } else {
+      this.notifyActivity();
     }
   }
 
@@ -472,7 +831,13 @@ export class SceneManager {
     this.clampDesiredTarget();
     if (instant) {
       this.currentTarget.copy(this.desiredTarget);
+      this.cameraTransformDirty = true;
       this.updateCameraTransform();
+      if (this.rafId === null) {
+        this.renderOnce();
+      }
+    } else {
+      this.notifyActivity();
     }
   }
 
@@ -486,7 +851,7 @@ export class SceneManager {
       return null;
     }
     this.camera.updateMatrixWorld();
-    const projected = worldPos.clone().project(this.camera);
+    const projected = this.projVec.copy(worldPos).project(this.camera);
     const x = rect.left + ((projected.x + 1) * 0.5) * rect.width;
     const y = rect.top + ((-projected.y + 1) * 0.5) * rect.height;
     return { x, y };
@@ -518,20 +883,26 @@ export class SceneManager {
 
     if (this.currentTarget.distanceToSquared(this.desiredTarget) > 1e-7) {
       this.currentTarget.lerp(this.desiredTarget, tPan);
-    } else {
+      this.cameraTransformDirty = true;
+    } else if (!this.currentTarget.equals(this.desiredTarget)) {
       this.currentTarget.copy(this.desiredTarget);
+      this.cameraTransformDirty = true;
     }
 
     if (Math.abs(this.desiredAzimuth - this.currentAzimuth) > 1e-5) {
       this.currentAzimuth = THREE.MathUtils.lerp(this.currentAzimuth, this.desiredAzimuth, tOrbit);
-    } else {
+      this.cameraTransformDirty = true;
+    } else if (this.currentAzimuth !== this.desiredAzimuth) {
       this.currentAzimuth = this.desiredAzimuth;
+      this.cameraTransformDirty = true;
     }
 
     if (Math.abs(this.desiredZoom - this.currentZoom) > 1e-5) {
       this.currentZoom = THREE.MathUtils.lerp(this.currentZoom, this.desiredZoom, tZoom);
-    } else {
+      this.cameraTransformDirty = true;
+    } else if (this.currentZoom !== this.desiredZoom) {
       this.currentZoom = this.desiredZoom;
+      this.cameraTransformDirty = true;
     }
 
     if (Math.abs(this.desiredViewShiftPx - this.currentViewShiftPx) > 0.25) {
@@ -541,6 +912,7 @@ export class SceneManager {
       }
       this.applyViewShift();
       this.camera.updateProjectionMatrix();
+      this.cameraTransformDirty = true;
     }
 
     // Smoothly transition Starlit Eclipse atmosphere
@@ -564,9 +936,13 @@ export class SceneManager {
       if (this.shakeTimeRemaining === 0) {
         this.shakeIntensity = 0;
       }
+      this.cameraTransformDirty = true;
     }
 
-    this.updateCameraTransform();
+    if (this.cameraTransformDirty) {
+      this.updateCameraTransform();
+      this.cameraTransformDirty = false;
+    }
   }
 
   private updateCameraTransform(): void {
@@ -599,11 +975,23 @@ export class SceneManager {
       this.camera.zoom = this.currentZoom;
       this.camera.updateProjectionMatrix();
     }
+    this.camera.updateMatrixWorld();
   }
 
   public dispose(): void {
     this.stop();
-    window.removeEventListener('resize', this.handleWindowResize);
+    this.unsubscribeAppActive();
+    if (typeof document !== 'undefined' && document.documentElement?.classList) {
+      document.documentElement.classList.remove('eldermere-board-obscured');
+    }
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('resize', this.handleWindowResize);
+      window.removeEventListener('pagehide', this.handlePageHide);
+      window.removeEventListener('pageshow', this.handlePageShow);
+    }
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
       this.resizeObserver = null;

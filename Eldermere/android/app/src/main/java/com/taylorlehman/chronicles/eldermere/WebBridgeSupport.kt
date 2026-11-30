@@ -98,3 +98,56 @@ object SplashDismissPolicy {
         return max(0L, MIN_SPLASH_DISPLAY_MS - elapsed)
     }
 }
+
+data class WebViewActivityInput(
+    val isAppActive: Boolean,
+    val isPageLoaded: Boolean,
+    val hasReceivedGameReady: Boolean,
+    val isOverlayDismissed: Boolean,
+    val isSizzleOverlayActive: Boolean,
+)
+
+object WebViewActivityPolicy {
+    /**
+     * Determines whether the WebView render loop and CSS animations should be active.
+     * Allows initial boot until `onGameReady()` fires (while resumed), then suspends WebGL
+     * whenever the Activity is paused/stopped or fully obscured by Loading/Sizzle overlays.
+     */
+    fun shouldWebViewBeActive(input: WebViewActivityInput): Boolean {
+        if (!input.isPageLoaded || !input.isAppActive) {
+            return false
+        }
+        if (input.isSizzleOverlayActive) {
+            return false
+        }
+        if (input.hasReceivedGameReady && !input.isOverlayDismissed) {
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Avoids a redundant pause->resume toggle if `onGameReady()` arrives after the minimum
+     * splash delay has elapsed and no sizzle video will play.
+     */
+    fun shouldPauseDuringRemainingSplash(
+        remainingDelayMs: Long,
+        shouldPrepareSizzle: Boolean,
+        isSizzleOverlayActive: Boolean,
+    ): Boolean = remainingDelayMs > 0L || shouldPrepareSizzle || isSizzleOverlayActive
+
+    fun makeAppActiveScript(isActive: Boolean): String {
+        val activeLiteral = if (isActive) "true" else "false"
+        val pausedLiteral = if (isActive) "false" else "true"
+        return "(function(){" +
+            "if(typeof window.__eldermereSetAppActive==='function'){" +
+            "window.__eldermereSetAppActive($activeLiteral);" +
+            "}else if(typeof window.__eldermereSetPaused==='function'){" +
+            "window.__eldermereSetPaused($pausedLiteral);" +
+            "}" +
+            "})();"
+    }
+
+    const val SIZZLE_FINISHED_SCRIPT =
+        "if(typeof window.__eldermereOnSizzleFinished==='function'){window.__eldermereOnSizzleFinished();}"
+}

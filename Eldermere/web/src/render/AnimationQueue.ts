@@ -93,6 +93,10 @@ export class AnimationQueue {
     return this.playing;
   }
 
+  public hasActiveAnimations(): boolean {
+    return this.playing || this.tweens.length > 0 || this.particles.length > 0;
+  }
+
   public cancelAll(): void {
     this.cancelled = true;
     const pending = this.tweens.splice(0, this.tweens.length);
@@ -174,6 +178,7 @@ export class AnimationQueue {
 
     const safeDuration = Math.max(durationSec, 0.001);
     const timeoutMs = Math.max(1500, Math.ceil(safeDuration * 1000 * 3) + 1000);
+    this.sceneManager?.notifyActivity?.(Math.ceil(safeDuration * 1000) + 180);
 
     return new Promise((resolve) => {
       const task: TweenTask = {
@@ -231,6 +236,7 @@ export class AnimationQueue {
     const gravity = opts?.gravity ?? 6.5;
     const life = opts?.life ?? 0.55;
     const baseScale = opts?.scale ?? 1.0;
+    this.sceneManager?.notifyActivity?.(Math.ceil(life * 1200) + 180);
 
     for (let i = 0; i < count; i++) {
       const mesh = new THREE.Mesh(geo, mat);
@@ -285,6 +291,7 @@ export class AnimationQueue {
     if (events.length === 0) return;
     this.cancelled = false;
     this.playing = true;
+    this.sceneManager?.notifyActivity?.();
     const invSpeed = 1 / Math.max(speedMultiplier, 0.25);
 
     try {

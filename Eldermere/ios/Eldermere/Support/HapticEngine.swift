@@ -1,45 +1,78 @@
 import Foundation
 import UIKit
 
+import Foundation
+import UIKit
+
+/// Fires tactile feedback on demand without keeping the Taptic Engine continuously prepared.
 @MainActor
 final class HapticEngine {
-    private let lightImpact = UIImpactFeedbackGenerator(style: .light)
-    private let heavyImpact = UIImpactFeedbackGenerator(style: .heavy)
-    private let selectionFeedback = UISelectionFeedbackGenerator()
-    private let notificationFeedback = UINotificationFeedbackGenerator()
+    private var lightImpact: UIImpactFeedbackGenerator?
+    private var heavyImpact: UIImpactFeedbackGenerator?
+    private var selectionFeedback: UISelectionFeedbackGenerator?
+    private var notificationFeedback: UINotificationFeedbackGenerator?
+    private var pendingVictoryWorkItem: DispatchWorkItem?
 
-    init() {
-        prepare()
+    deinit {
+        pendingVictoryWorkItem?.cancel()
     }
 
-    func prepare() {
-        lightImpact.prepare()
-        heavyImpact.prepare()
-        selectionFeedback.prepare()
-        notificationFeedback.prepare()
+    var activeGeneratorCount: Int {
+        [lightImpact, heavyImpact, selectionFeedback, notificationFeedback]
+            .compactMap { $0 }
+            .count
+    }
+
+    var hasPendingVictoryWork: Bool {
+        pendingVictoryWorkItem != nil
+    }
+
+    /// Releases cached feedback generators and pending delayed impacts when leaving the foreground
+    /// so UIKit does not retain prepared Taptic Engine state while backgrounded or idle.
+    func releaseGenerators() {
+        pendingVictoryWorkItem?.cancel()
+        pendingVictoryWorkItem = nil
+        lightImpact = nil
+        heavyImpact = nil
+        selectionFeedback = nil
+        notificationFeedback = nil
     }
 
     func trigger(_ style: HapticStyle) {
         switch style {
         case .tap:
-            lightImpact.impactOccurred(intensity: 0.7)
-            lightImpact.prepare()
+            let generator = lightImpact ?? UIImpactFeedbackGenerator(style: .light)
+            lightImpact = generator
+            generator.impactOccurred(intensity: 0.7)
         case .select:
-            selectionFeedback.selectionChanged()
-            selectionFeedback.prepare()
+            let generator = selectionFeedback ?? UISelectionFeedbackGenerator()
+            selectionFeedback = generator
+            generator.selectionChanged()
         case .combat:
-            heavyImpact.impactOccurred()
-            heavyImpact.prepare()
+            let generator = heavyImpact ?? UIImpactFeedbackGenerator(style: .heavy)
+            heavyImpact = generator
+            generator.impactOccurred()
         case .capture:
-            notificationFeedback.notificationOccurred(.success)
-            notificationFeedback.prepare()
+            let generator = notificationFeedback ?? UINotificationFeedbackGenerator()
+            notificationFeedback = generator
+            generator.notificationOccurred(.success)
         case .victory:
-            notificationFeedback.notificationOccurred(.success)
-            notificationFeedback.prepare()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) { [weak self] in
-                self?.heavyImpact.impactOccurred()
-                self?.heavyImpact.prepare()
+            pendingVictoryWorkItem?.cancel()
+            let noteGenerator = notificationFeedback ?? UINotificationFeedbackGenerator()
+            notificationFeedback = noteGenerator
+            noteGenerator.notificationOccurred(.success)
+
+            let followUpGenerator = heavyImpact ?? UIImpactFeedbackGenerator(style: .heavy)
+            heavyImpact = followUpGenerator
+            followUpGenerator.prepare()
+
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.pendingVictoryWorkItem = nil
+                self.heavyImpact?.impactOccurred()
             }
+            pendingVictoryWorkItem = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11, execute: work)
         }
     }
 }

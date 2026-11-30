@@ -112,8 +112,73 @@ public enum SplashDismissPolicy {
     }
 }
 
+public struct WebViewActivityInput: Equatable {
+    public let isAppActive: Bool
+    public let isPageLoaded: Bool
+    public let hasReceivedGameReady: Bool
+    public let isOverlayDismissed: Bool
+    public let isSizzleOverlayActive: Bool
+
+    public init(
+        isAppActive: Bool,
+        isPageLoaded: Bool,
+        hasReceivedGameReady: Bool,
+        isOverlayDismissed: Bool,
+        isSizzleOverlayActive: Bool
+    ) {
+        self.isAppActive = isAppActive
+        self.isPageLoaded = isPageLoaded
+        self.hasReceivedGameReady = hasReceivedGameReady
+        self.isOverlayDismissed = isOverlayDismissed
+        self.isSizzleOverlayActive = isSizzleOverlayActive
+    }
+}
+
+public enum WebViewActivityPolicy {
+    /// Determines whether the WebView render loop and CSS animations should be active.
+    /// Keeps initial boot alive until `onGameReady()` fires (while the app is active), then
+    /// suspends WebGL whenever the app is inactive or fully obscured by native Loading/Sizzle overlays.
+    public static func shouldWebViewBeActive(_ input: WebViewActivityInput) -> Bool {
+        guard input.isPageLoaded, input.isAppActive else {
+            return false
+        }
+        if input.isSizzleOverlayActive {
+            return false
+        }
+        if input.hasReceivedGameReady && !input.isOverlayDismissed {
+            return false
+        }
+        return true
+    }
+
+    /// Avoids a redundant pause->resume toggle when `onGameReady` arrives after the minimum
+    /// splash window has already elapsed and no sizzle video will play.
+    public static func shouldPauseDuringRemainingSplash(
+        remainingDelayMs: Int64,
+        shouldPrepareSizzle: Bool,
+        isSizzleOverlayActive: Bool
+    ) -> Bool {
+        remainingDelayMs > 0 || shouldPrepareSizzle || isSizzleOverlayActive
+    }
+}
+
 public enum EldermereBridgeScript {
     public static let messageHandlerName = "eldermere"
+
+    public static let sizzleFinishedScript =
+        "if(typeof window.__eldermereOnSizzleFinished==='function'){window.__eldermereOnSizzleFinished();}"
+
+    public static func makeAppActiveScript(isActive: Bool) -> String {
+        let activeLiteral = isActive ? "true" : "false"
+        let pausedLiteral = isActive ? "false" : "true"
+        return "(function(){" +
+            "if(typeof window.__eldermereSetAppActive==='function'){" +
+            "window.__eldermereSetAppActive(\(activeLiteral));" +
+            "}else if(typeof window.__eldermereSetPaused==='function'){" +
+            "window.__eldermereSetPaused(\(pausedLiteral));" +
+            "}" +
+            "})();"
+    }
 
     public static func makeUserScriptSource(isFirstRun: Bool) -> String {
         let autoStartLiteral = isFirstRun ? "true" : "false"

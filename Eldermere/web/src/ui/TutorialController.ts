@@ -102,6 +102,35 @@ const STEP_INDEX_BY_ID: Record<TutorialStepId, number> = {
   end_turn: 8,
 };
 
+export const DEFAULT_TUTORIAL_STEP_ORDER: readonly TutorialStepId[] = [
+  'crown',
+  'stars',
+  'upgrade',
+  'move',
+  'combat',
+  'capture',
+  'codex',
+  'train',
+  'end_turn',
+];
+
+export const HUMANS_TUTORIAL_STEP_ORDER: readonly TutorialStepId[] = [
+  'crown',
+  'stars',
+  'codex',
+  'upgrade',
+  'move',
+  'combat',
+  'capture',
+  'train',
+  'end_turn',
+];
+
+/** Returns the faction-specific 9-step tutorial progression order. */
+export function getTutorialStepOrder(faction?: FactionId): readonly TutorialStepId[] {
+  return faction === 'humans' ? HUMANS_TUTORIAL_STEP_ORDER : DEFAULT_TUTORIAL_STEP_ORDER;
+}
+
 /** Which full-body Alderwick pose accompanies each scripted step. */
 const STEP_POSE: Record<TutorialStepId, AlderwickPose> = {
   crown: 'greet',
@@ -183,7 +212,11 @@ export class TutorialController {
       if (this.stage === 'crown') {
         this.nudge('Tap “Got It!” above so we can inspect your Stars next.');
       } else if (this.stage === 'stars') {
-        this.nudge('Tap “Got It!” above so we can grow your capital first.');
+        this.nudge(
+          this.context.faction === 'humans'
+            ? 'Tap “Got It!” above so we can unlock Gathering in your Codex first.'
+            : 'Tap “Got It!” above so we can grow your capital first.',
+        );
       }
     });
     container.appendChild(this.starsScrimEl);
@@ -288,7 +321,9 @@ export class TutorialController {
 
   public getStepIndex(): number | null {
     if (!isTutorialStepStage(this.stage)) return null;
-    return STEP_INDEX_BY_ID[this.stage];
+    const order = getTutorialStepOrder(this.context.faction);
+    const idx = order.indexOf(this.stage);
+    return idx >= 0 ? idx : STEP_INDEX_BY_ID[this.stage];
   }
 
   public start(initialStage: TutorialStage = 'intro', subProgress: string | null = null): void {
@@ -503,6 +538,12 @@ export class TutorialController {
         return 'Splendidly struck! Tap the glowing <strong>Claim</strong> button below to raise your banner over your second city.';
       case 'codex': {
         const techName = this.context.targetTechName;
+        if (this.context.faction === 'humans') {
+          if (techName) {
+            return `Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong> to harvest berries and advance toward Age II.`;
+          }
+          return 'Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and research <strong>Gathering</strong> to harvest berries and advance toward Age II.';
+        }
         if (techName) {
           return `Knowledge unlocks new Ages! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong> to advance toward Age II.`;
         }
@@ -529,11 +570,14 @@ export class TutorialController {
   }
 
   private renderBanner(stepId: TutorialStepId, pulse = false): void {
+    const order = getTutorialStepOrder(this.context.faction);
+    const stepPos = order.indexOf(stepId);
     const idx = STEP_INDEX_BY_ID[stepId];
     const step = TUTORIAL_STEPS[idx];
     if (!step) return;
 
-    const total = TUTORIAL_STEPS.length;
+    const total = order.length;
+    const displayNum = (stepPos >= 0 ? stepPos : idx) + 1;
     const bodyCopyHtml = this.formatStepBodyHtml(stepId, step);
     const mainBodyHtml =
       stepId === 'codex'
@@ -586,7 +630,7 @@ export class TutorialController {
       headerHtml: `
         <span class="tutorial-icon-badge" aria-hidden="true">${renderIcon(step.icon, 'icon icon-xs')}</span>
         <strong class="tutorial-title">${esc(step.title)}</strong>
-        <span class="tutorial-step-pill">${idx + 1} / ${total}</span>
+        <span class="tutorial-step-pill">${displayNum} / ${total}</span>
       `,
       bodyHtml: `
         ${mainBodyHtml}
@@ -608,7 +652,9 @@ export class TutorialController {
         .querySelector<HTMLButtonElement>('[data-tutorial-next]')
         ?.addEventListener('click', () => {
           if (this.stage !== 'stars') return;
-          this.setStage('upgrade');
+          const nextStage: TutorialStage =
+            this.context.faction === 'humans' ? 'codex' : 'upgrade';
+          this.setStage(nextStage);
           this.callbacks.onAdvanceFromStars?.();
         });
     }

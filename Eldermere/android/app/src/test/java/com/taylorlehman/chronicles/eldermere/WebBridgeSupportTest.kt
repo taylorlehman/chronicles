@@ -72,4 +72,146 @@ class WebBridgeSupportTest {
         assertEquals(900L, SplashDismissPolicy.remainingDelayMs(launchElapsedMs = 1000L, nowElapsedMs = 1600L))
         assertEquals(0L, SplashDismissPolicy.remainingDelayMs(launchElapsedMs = 1000L, nowElapsedMs = 3000L))
     }
+
+    @Test
+    fun appActiveScript_prefersSetAppActiveWithLegacyPausedFallback() {
+        val activeScript = WebViewActivityPolicy.makeAppActiveScript(isActive = true)
+        assertTrue(activeScript.contains("window.__eldermereSetAppActive(true)"))
+        assertTrue(activeScript.contains("window.__eldermereSetPaused(false)"))
+
+        val inactiveScript = WebViewActivityPolicy.makeAppActiveScript(isActive = false)
+        assertTrue(inactiveScript.contains("window.__eldermereSetAppActive(false)"))
+        assertTrue(inactiveScript.contains("window.__eldermereSetPaused(true)"))
+
+        assertTrue(WebViewActivityPolicy.SIZZLE_FINISHED_SCRIPT.contains("window.__eldermereOnSizzleFinished()"))
+    }
+
+    @Test
+    fun webViewActivityPolicy_suspendsWhenPausedOrObscured() {
+        // Before onGameReady while resumed: active so initial RAFs fire onGameReady
+        assertTrue(
+            WebViewActivityPolicy.shouldWebViewBeActive(
+                WebViewActivityInput(
+                    isAppActive = true,
+                    isPageLoaded = true,
+                    hasReceivedGameReady = false,
+                    isOverlayDismissed = false,
+                    isSizzleOverlayActive = false,
+                ),
+            ),
+        )
+
+        // Paused/stopped before onGameReady: suspended immediately
+        assertFalse(
+            WebViewActivityPolicy.shouldWebViewBeActive(
+                WebViewActivityInput(
+                    isAppActive = false,
+                    isPageLoaded = true,
+                    hasReceivedGameReady = false,
+                    isOverlayDismissed = false,
+                    isSizzleOverlayActive = false,
+                ),
+            ),
+        )
+
+        // After onGameReady while Loading overlay still covers WebView: suspended
+        assertFalse(
+            WebViewActivityPolicy.shouldWebViewBeActive(
+                WebViewActivityInput(
+                    isAppActive = true,
+                    isPageLoaded = true,
+                    hasReceivedGameReady = true,
+                    isOverlayDismissed = false,
+                    isSizzleOverlayActive = false,
+                ),
+            ),
+        )
+
+        // Loading dismissed on repeat launch (no sizzle): active
+        assertTrue(
+            WebViewActivityPolicy.shouldWebViewBeActive(
+                WebViewActivityInput(
+                    isAppActive = true,
+                    isPageLoaded = true,
+                    hasReceivedGameReady = true,
+                    isOverlayDismissed = true,
+                    isSizzleOverlayActive = false,
+                ),
+            ),
+        )
+
+        // Loading dismissed into Sizzle video: stays suspended until Sizzle ends
+        assertFalse(
+            WebViewActivityPolicy.shouldWebViewBeActive(
+                WebViewActivityInput(
+                    isAppActive = true,
+                    isPageLoaded = true,
+                    hasReceivedGameReady = true,
+                    isOverlayDismissed = true,
+                    isSizzleOverlayActive = true,
+                ),
+            ),
+        )
+
+        // onResume mid-Sizzle: must remain suspended behind Sizzle overlay
+        assertFalse(
+            WebViewActivityPolicy.shouldWebViewBeActive(
+                WebViewActivityInput(
+                    isAppActive = true,
+                    isPageLoaded = true,
+                    hasReceivedGameReady = true,
+                    isOverlayDismissed = true,
+                    isSizzleOverlayActive = true,
+                ),
+            ),
+        )
+
+        // Backgrounded during gameplay: suspended
+        assertFalse(
+            WebViewActivityPolicy.shouldWebViewBeActive(
+                WebViewActivityInput(
+                    isAppActive = false,
+                    isPageLoaded = true,
+                    hasReceivedGameReady = true,
+                    isOverlayDismissed = true,
+                    isSizzleOverlayActive = false,
+                ),
+            ),
+        )
+
+        // Before page load: never evaluates JS
+        assertFalse(
+            WebViewActivityPolicy.shouldWebViewBeActive(
+                WebViewActivityInput(
+                    isAppActive = true,
+                    isPageLoaded = false,
+                    hasReceivedGameReady = false,
+                    isOverlayDismissed = true,
+                    isSizzleOverlayActive = false,
+                ),
+            ),
+        )
+
+        assertFalse(
+            WebViewActivityPolicy.shouldPauseDuringRemainingSplash(
+                remainingDelayMs = 0L,
+                shouldPrepareSizzle = false,
+                isSizzleOverlayActive = false,
+            ),
+        )
+        assertTrue(
+            WebViewActivityPolicy.shouldPauseDuringRemainingSplash(
+                remainingDelayMs = 300L,
+                shouldPrepareSizzle = false,
+                isSizzleOverlayActive = false,
+            ),
+        )
+        assertTrue(
+            WebViewActivityPolicy.shouldPauseDuringRemainingSplash(
+                remainingDelayMs = 0L,
+                shouldPrepareSizzle = true,
+                isSizzleOverlayActive = false,
+            ),
+        )
+    }
 }

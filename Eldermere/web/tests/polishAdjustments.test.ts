@@ -233,8 +233,15 @@ describe('Polish Adjustments — Tutorial Rings, Owning-City Pulse & Alderwick R
       board.pulseCity(capital.id); // restart mid-pulse
       board.update(0.03, elapsed + 0.06);
 
-      // Harvest both tutorial resources so city levels up and syncState rebuilds the city mesh
-      const h1 = applyAction(state, { type: 'HARVEST_TILE', coord: scenario.resourceCoords[0] }).state;
+      // Unlock Gathering (Humans Step 3/9 Codex) then harvest both tutorial resources so city levels up and syncState rebuilds the city mesh
+      const withGathering = applyAction(state, {
+        type: 'RESEARCH_TECH',
+        techId: 'humans_gathering',
+      }).state;
+      const h1 = applyAction(withGathering, {
+        type: 'HARVEST_TILE',
+        coord: scenario.resourceCoords[0],
+      }).state;
       const h2 = applyAction(h1, { type: 'HARVEST_TILE', coord: scenario.resourceCoords[1] }).state;
       board.syncState(h2, human.id);
 
