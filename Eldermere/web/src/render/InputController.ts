@@ -319,11 +319,7 @@ export class InputController {
 
     this.keysDown.add(e.code);
 
-    if (e.code === 'KeyQ') {
-      this.sceneManager.rotateStep(-1);
-    } else if (e.code === 'KeyE') {
-      this.sceneManager.rotateStep(1);
-    } else if (e.code === 'Escape') {
+    if (e.code === 'Escape') {
       this.callbacks.onDeselectHotkey?.();
     } else if (e.code === 'Space' && !this.inputLocked) {
       e.preventDefault();

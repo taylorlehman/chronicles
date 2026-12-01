@@ -23,7 +23,17 @@ export {
   createTileMesh,
   createDioramaSkirt,
 } from './assets/terrainMesh';
-export { createCityMesh, CITY_KEEP_OFFSET_X, CITY_KEEP_OFFSET_Z } from './assets/cityMesh';
+export {
+  createCityMesh,
+  createNeutralVillageCard,
+  getCityArtTier,
+  getCityArtUrl,
+  getNeutralVillageArtUrl,
+  preloadCityTextures,
+  setOnCityTextureLoad,
+  CITY_KEEP_OFFSET_X,
+  CITY_KEEP_OFFSET_Z,
+} from './assets/cityMesh';
 export {
   createUnitMesh,
   type BuiltUnitMesh,

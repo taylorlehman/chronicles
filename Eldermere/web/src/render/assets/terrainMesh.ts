@@ -8,6 +8,7 @@ import {
   type Tile,
 } from '../../game/types';
 import { getTexturedMaterial, type SurfaceTextureKind } from './textures';
+import { createNeutralVillageCard } from './cityMesh';
 
 export const TILE_SIZE = 2.0;
 export const TILE_TOP_Y = 0.22;
@@ -1039,116 +1040,12 @@ function addResourceProp(
 
 function addNeutralVillage(
   group: THREE.Group,
-  tile: Tile,
-  smokePuffs: THREE.Object3D[],
+  _tile: Tile,
+  _smokePuffs: THREE.Object3D[],
 ): void {
-  const wallMat = getTexturedMaterial('timber', {
-    color: '#f2eadb',
-    roughness: 0.88,
-    bumpScale: 0.026,
-  });
-  const roofMat = getTexturedMaterial('thatch', {
-    color: '#cc9b56',
-    roughness: 0.90,
-    bumpScale: 0.032,
-    flatShading: true,
-  });
-  const timberMat = getTexturedMaterial('timber', {
-    color: '#784c28',
-    roughness: 0.88,
-    bumpScale: 0.028,
-  });
-  const stoneMat = getTexturedMaterial('stone_masonry', {
-    color: '#9ca8b8',
-    roughness: 0.88,
-    bumpScale: 0.032,
-  });
-  const cobbleMat = getTexturedMaterial('cobble', {
-    color: '#ddd5c5',
-    roughness: 0.90,
-    bumpScale: 0.026,
-  });
-  const winMat = getFlatMaterial('#fcd34d', {
-    emissive: '#f59e0b',
-    emissiveIntensity: 0.9,
-  });
-  const fireMat = getFlatMaterial('#fb923c', {
-    emissive: '#f97316',
-    emissiveIntensity: 0.95,
-  });
-  const smokeMat = getTexturedMaterial('cloud', {
-    color: '#f1f5f9',
-    roughness: 0.95,
-    bumpScale: 0.01,
-    transparent: true,
-    opacity: 0.68,
-    flatShading: false,
-  });
-
-  // Low cobbled village plaza under the back-left huts & firepit (flush so front-right stays unobstructed)
-  const plazaDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.68, 0.022, 8), cobbleMat);
-  plazaDisc.position.set(-0.14, TILE_TOP_Y + 0.011, -0.14);
-  plazaDisc.receiveShadow = true;
-  group.add(plazaDisc);
-
-  // Arranged tightly toward back-left so front-right apron (+0.28, +0.28) stays 100% open!
-  const huts: [number, number, number][] = [
-    [-0.46, -0.44, 0.35],
-    [0.20, -0.50, -0.45],
-    [-0.50, 0.22, 0.15],
-  ];
-
-  huts.forEach(([hx, hz, rot], idx) => {
-    const hut = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.30), wallMat);
-    base.position.y = 0.11;
-    base.castShadow = true;
-    hut.add(base);
-
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 4), roofMat);
-    roof.position.y = 0.33;
-    roof.rotation.y = Math.PI / 4;
-    roof.castShadow = true;
-    hut.add(roof);
-
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.075, 0.025), winMat);
-    win.position.set(0.08, 0.12, 0.155);
-    hut.add(win);
-
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.13, 0.025), timberMat);
-    door.position.set(-0.07, 0.065, 0.155);
-    hut.add(door);
-
-    if (idx < 2) {
-      const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.18, 0.07), stoneMat);
-      chimney.position.set(0.10, 0.34, -0.08);
-      hut.add(chimney);
-
-      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.055, 0), smokeMat);
-      puff.position.set(0.10, 0.48, -0.08);
-      puff.userData = {
-        smokeBaseX: 0.10,
-        smokeBaseY: 0.46,
-        smokeBaseZ: -0.08,
-        smokePhase: idx * 0.5 + hash(tile.x, tile.y, 610 + idx),
-      };
-      hut.add(puff);
-      smokePuffs.push(puff);
-    }
-
-    hut.position.set(hx, TILE_TOP_Y, hz);
-    hut.rotation.y = rot + hash(tile.x, tile.y, 600) * 0.22;
-    group.add(hut);
-  });
-
-  // Cozy stone firepit slightly back-center (-0.12, -0.12)
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.08, 7), stoneMat);
-  ring.position.set(-0.12, TILE_TOP_Y + 0.04, -0.12);
-  group.add(ring);
-
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.15, 5), fireMat);
-  flame.position.set(-0.12, TILE_TOP_Y + 0.13, -0.12);
-  group.add(flame);
+  const villageCard = createNeutralVillageCard();
+  villageCard.position.y = TILE_TOP_Y;
+  group.add(villageCard);
 }
 
 function addImprovementMesh(

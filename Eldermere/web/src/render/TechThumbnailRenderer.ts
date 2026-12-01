@@ -9,7 +9,7 @@ import type {
   Tile,
   UnitType,
 } from '../game/types';
-import { createCityMesh } from './assets/cityMesh';
+import { createCityMesh, getCityArtUrl } from './assets/cityMesh';
 import { getUnitSpriteUrl } from './assets/spriteManifest';
 import { createTileMesh, getFlatMaterial, TILE_TOP_Y, type TileNeighbors } from './assets/terrainMesh';
 import { getTexturedMaterial } from './assets/textures';
@@ -319,6 +319,14 @@ export class TechThumbnailRenderer {
     // All 9 unit types use our crisp 2.5D illustrated character sprites directly
     if (UNIT_TYPES.has(normalizedKey as UnitType)) {
       return getUnitSpriteUrl(normalizedKey as UnitType, faction);
+    }
+    // City & fortification tech icons use our crisp 2.5D illustrated faction city WebP directly
+    if (
+      normalizedKey === 'city' ||
+      normalizedKey === 'city_wall' ||
+      normalizedKey === 'walls'
+    ) {
+      return getCityArtUrl(faction, normalizedKey === 'city' ? 3 : 4);
     }
 
     const cacheKey = `${faction}:${normalizedKey}`;

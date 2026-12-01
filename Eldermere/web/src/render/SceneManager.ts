@@ -785,11 +785,6 @@ export class SceneManager {
     this.notifyActivity();
   }
 
-  public rotateStep(direction: 1 | -1): void {
-    this.desiredAzimuth += direction * (Math.PI / 2);
-    this.notifyActivity();
-  }
-
   public setIdleOrbit(enabled: boolean): void {
     this.idleOrbitEnabled = enabled;
     if (!enabled) {
