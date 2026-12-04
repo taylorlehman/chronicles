@@ -8,6 +8,7 @@ import {
   type Tile,
 } from '../../game/types';
 import { getTexturedMaterial, type SurfaceTextureKind } from './textures';
+import { createBuildingCard } from './buildingMesh';
 import { createNeutralVillageCard } from './cityMesh';
 
 export const TILE_SIZE = 2.0;
@@ -318,7 +319,7 @@ export function createTileMesh(
         addAncientWoodsTrees(group, tile, animatedTrees, floatingMotes, !!tile.improvement);
         break;
       case 'mountain':
-        addMountainPeaks(group, tile);
+        addMountainPeaks(group, tile, tile.improvement === 'mine');
         break;
       case 'wasteland':
         if (!tile.improvement) {
@@ -336,7 +337,7 @@ export function createTileMesh(
   // Improvements or resources
   let resourceGroup: THREE.Group | undefined;
   if (tile.improvement && !tile.isCityCenter) {
-    windmillBlades = addImprovementMesh(group, tile.improvement, tile.terrain === 'mountain');
+    windmillBlades = addImprovementMesh(group, tile.improvement, tile, floatingMotes);
   } else if (tile.resource && !tile.isCityCenter && !tile.hasVillage) {
     resourceGroup = addResourceProp(group, tile.resource, tile, floatingMotes);
   }
@@ -678,7 +679,7 @@ function addAncientWoodsTrees(
  * and 1 elevated flat lookout dais at (+0.22, +0.22) reaching MOUNTAIN_LEDGE_Y = 0.54.
  * A 1.38-tall unit standing on the dais reaches y = 1.92 — unmistakably ON TOP!
  */
-function addMountainPeaks(group: THREE.Group, tile: Tile): void {
+function addMountainPeaks(group: THREE.Group, tile: Tile, hasMine = false): void {
   const isOrc = tile.biome === 'orcs';
   const rockKind: SurfaceTextureKind = isOrc ? 'orc_rock' : 'rock';
   const rockMat = getTexturedMaterial(rockKind, {
@@ -714,9 +715,12 @@ function addMountainPeaks(group: THREE.Group, tile: Tile): void {
       });
   const rot = hash(tile.x, tile.y, 300) * Math.PI;
 
-  // 1. Crisp 6-sided main peak at (-0.30, -0.30), h = 1.05
+  // 1. Crisp 6-sided main peak at (-0.30, -0.30), h = 1.05 (tucked slightly behind when a Mine sits in front)
+  const peakOffset = hasMine ? -0.38 : -0.30;
+  const peakScale = hasMine ? 0.84 : 1.0;
   const mainPeak = new THREE.Mesh(mountainPeakGeo, rockMat);
-  mainPeak.position.set(-0.30, TILE_TOP_Y + 0.525, -0.30);
+  mainPeak.position.set(peakOffset, TILE_TOP_Y + 0.525 * peakScale, peakOffset);
+  mainPeak.scale.setScalar(peakScale);
   mainPeak.rotation.y = rot;
   mainPeak.castShadow = true;
   mainPeak.receiveShadow = true;
@@ -724,18 +728,22 @@ function addMountainPeaks(group: THREE.Group, tile: Tile): void {
 
   // 2. Crisp snow cap / volcanic ash ridge
   const cap = new THREE.Mesh(mountainSnowGeo, capMat);
-  cap.position.set(-0.30, TILE_TOP_Y + 0.85, -0.30);
+  cap.position.set(peakOffset, TILE_TOP_Y + 0.85 * peakScale, peakOffset);
+  cap.scale.setScalar(peakScale);
   cap.rotation.y = rot;
   cap.castShadow = true;
   group.add(cap);
 
-  // 3. Elevated flat lookout dais at (+0.22, +0.22), top flush at TILE_TOP_Y + 0.54
+  // 3. Elevated flat lookout dais at (+0.22, +0.22), top flush at TILE_TOP_Y + 0.54 (tucked back slightly when mined)
+  const ledgeX = hasMine ? 0.12 : MOUNTAIN_LEDGE_OFFSET_X;
+  const ledgeZ = hasMine ? 0.12 : MOUNTAIN_LEDGE_OFFSET_Z;
   const ledgeBase = new THREE.Mesh(mountainLedgeGeo, ledgeSideMat);
   ledgeBase.position.set(
-    MOUNTAIN_LEDGE_OFFSET_X,
+    ledgeX,
     TILE_TOP_Y + MOUNTAIN_LEDGE_Y * 0.5,
-    MOUNTAIN_LEDGE_OFFSET_Z,
+    ledgeZ,
   );
+  if (hasMine) ledgeBase.scale.set(0.86, 1, 0.86);
   ledgeBase.rotation.y = 0.4;
   ledgeBase.castShadow = true;
   ledgeBase.receiveShadow = true;
@@ -743,10 +751,11 @@ function addMountainPeaks(group: THREE.Group, tile: Tile): void {
 
   const ledgeTop = new THREE.Mesh(mountainLedgeCapGeo, ledgeTopMat);
   ledgeTop.position.set(
-    MOUNTAIN_LEDGE_OFFSET_X,
+    ledgeX,
     TILE_TOP_Y + MOUNTAIN_LEDGE_Y - 0.014,
-    MOUNTAIN_LEDGE_OFFSET_Z,
+    ledgeZ,
   );
+  if (hasMine) ledgeTop.scale.set(0.86, 1, 0.86);
   ledgeTop.rotation.y = 0.4;
   ledgeTop.receiveShadow = true;
   group.add(ledgeTop);
@@ -984,55 +993,14 @@ function addResourceProp(
       return resGroup;
     }
     case 'ruins': {
-      const stoneMat = getTexturedMaterial('stone_masonry', {
-        color: '#b4bfce',
-        roughness: 0.88,
-        bumpScale: 0.035,
+      const resGroup = new THREE.Group();
+      const ruinsCard = createBuildingCard('ruins', {
+        seed: hash(tile.x, tile.y, 555) * Math.PI * 2,
+        floatingMotes,
       });
-      const mossMat = getTexturedMaterial('stone_masonry', {
-        color: '#63946a',
-        roughness: 0.88,
-        bumpScale: 0.035,
-      });
-      const runeMat = getFlatMaterial('#67e8f9', {
-        emissive: '#22d3ee',
-        emissiveIntensity: 1.05,
-        roughness: 0.32,
-      });
-
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.54, 0.08, 6), stoneMat);
-      base.position.y = TILE_TOP_Y + 0.04;
-      base.receiveShadow = true;
-      group.add(base);
-
-      const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.54, 0.14), stoneMat);
-      p1.position.set(-0.28, TILE_TOP_Y + 0.31, -0.18);
-      p1.castShadow = true;
-      group.add(p1);
-
-      const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.14), stoneMat);
-      p2.position.set(0.28, TILE_TOP_Y + 0.26, -0.18);
-      p2.castShadow = true;
-      group.add(p2);
-
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.11, 0.17), mossMat);
-      lintel.position.set(-0.04, TILE_TOP_Y + 0.58, -0.18);
-      lintel.rotation.z = -0.12;
-      lintel.castShadow = true;
-      group.add(lintel);
-
-      const rune = new THREE.Mesh(new THREE.OctahedronGeometry(0.135, 0), runeMat);
-      rune.position.set(0, TILE_TOP_Y + 0.32, 0.08);
-      rune.userData = {
-        moteKind: 'rune',
-        baseX: 0,
-        baseY: TILE_TOP_Y + 0.32,
-        baseZ: 0.08,
-        phase: hash(tile.x, tile.y, 555) * Math.PI * 2,
-      };
-      group.add(rune);
-      floatingMotes.push(rune);
-      break;
+      resGroup.add(ruinsCard);
+      group.add(resGroup);
+      return resGroup;
     }
   }
   return undefined;
@@ -1051,258 +1019,16 @@ function addNeutralVillage(
 function addImprovementMesh(
   group: THREE.Group,
   improvement: ImprovementType,
-  isMountain: boolean,
+  tile: Tile,
+  floatingMotes: THREE.Object3D[],
 ): THREE.Object3D | null {
-  switch (improvement) {
-    case 'farm': {
-      const soilMat = getTexturedMaterial('farm_soil', {
-        color: '#8f6840',
-        roughness: 0.92,
-        bumpScale: 0.032,
-      });
-      const wheatMat = getTexturedMaterial('wheat', {
-        color: '#facc15',
-        roughness: 0.84,
-        bumpScale: 0.03,
-      });
-      const plot = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.04, 1.42), soilMat);
-      plot.position.y = TILE_TOP_Y + 0.02;
-      plot.receiveShadow = true;
-      group.add(plot);
-      for (let row = -2; row <= 2; row++) {
-        const crop = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.15, 0.14), wheatMat);
-        crop.position.set(0, TILE_TOP_Y + 0.105, row * 0.25);
-        crop.castShadow = true;
-        group.add(crop);
-      }
-      return null;
-    }
-    case 'windmill': {
-      const stoneMat = getTexturedMaterial('stone_masonry', {
-        color: '#ece7dc',
-        roughness: 0.88,
-        bumpScale: 0.032,
-        flatShading: true,
-      });
-      const roofMat = getTexturedMaterial('roof_shingles', {
-        color: '#2563eb',
-        roughness: 0.80,
-        bumpScale: 0.028,
-        flatShading: true,
-      });
-      const woodMat = getTexturedMaterial('timber', {
-        color: '#9a683c',
-        roughness: 0.88,
-        bumpScale: 0.028,
-      });
-      const sailMat = getTexturedMaterial('timber', {
-        color: '#fefce8',
-        roughness: 0.84,
-        bumpScale: 0.018,
-      });
-
-      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.30, 0.68, 7), stoneMat);
-      tower.position.set(-0.24, TILE_TOP_Y + 0.34, -0.24);
-      tower.castShadow = true;
-      group.add(tower);
-
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.22, 7), roofMat);
-      cap.position.set(-0.24, TILE_TOP_Y + 0.79, -0.24);
-      cap.castShadow = true;
-      group.add(cap);
-
-      const blades = new THREE.Group();
-      blades.position.set(-0.24, TILE_TOP_Y + 0.58, 0.02);
-      for (let i = 0; i < 4; i++) {
-        const arm = new THREE.Group();
-        arm.rotation.z = (i * Math.PI) / 2;
-        const spar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.38, 0.03), woodMat);
-        spar.position.y = 0.19;
-        arm.add(spar);
-        const sail = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.28, 0.02), sailMat);
-        sail.position.set(0.075, 0.21, 0);
-        arm.add(sail);
-        blades.add(arm);
-      }
-      group.add(blades);
-      return blades;
-    }
-    case 'mine': {
-      const woodMat = getTexturedMaterial('timber', {
-        color: '#8c5a32',
-        roughness: 0.88,
-        bumpScale: 0.03,
-      });
-      const darkMat = getTexturedMaterial('rock', {
-        color: '#2b2730',
-        roughness: 0.92,
-        bumpScale: 0.035,
-      });
-      const goldMat = getFlatMaterial('#f59e0b', {
-        emissive: '#f59e0b',
-        emissiveIntensity: 0.65,
-      });
-      // Tucked on front-left slope on mountains so the front-right lookout dais stays unobstructed
-      const xOff = isMountain ? -0.44 : 0.0;
-      const zOff = isMountain ? 0.28 : 0.0;
-
-      const arch = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.38, 0.20), woodMat);
-      arch.position.set(xOff, TILE_TOP_Y + 0.19, zOff);
-      arch.castShadow = true;
-      group.add(arch);
-
-      const hole = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.22), darkMat);
-      hole.position.set(xOff, TILE_TOP_Y + 0.14, zOff + 0.02);
-      group.add(hole);
-
-      const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), goldMat);
-      lantern.position.set(xOff + 0.24, TILE_TOP_Y + 0.34, zOff + 0.11);
-      group.add(lantern);
-      return null;
-    }
-    case 'sanctuary': {
-      const ivoryMat = getTexturedMaterial('marble_masonry', {
-        color: '#f7f2e4',
-        roughness: 0.82,
-        bumpScale: 0.026,
-        flatShading: true,
-      });
-      const goldMat = getTexturedMaterial('roof_shingles', {
-        color: '#facc15',
-        metalness: 0.42,
-        roughness: 0.38,
-        bumpScale: 0.024,
-        flatShading: true,
-      });
-      const mallornLeafMat = getTexturedMaterial('mallorn_foliage', {
-        color: '#34b87c',
-        roughness: 0.84,
-        bumpScale: 0.025,
-      });
-      const gemMat = getFlatMaterial('#34d399', {
-        emissive: '#10b981',
-        emissiveIntensity: 0.9,
-      });
-
-      const dais = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.08, 6), ivoryMat);
-      dais.position.y = TILE_TOP_Y + 0.04;
-      dais.receiveShadow = true;
-      group.add(dais);
-
-      for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 2 + Math.PI / 4;
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.44, 5), ivoryMat);
-        col.position.set(Math.cos(a) * 0.28, TILE_TOP_Y + 0.30, Math.sin(a) * 0.28);
-        col.castShadow = true;
-        group.add(col);
-      }
-
-      // Flanking Mallorn hedge accents framing the sanctuary shrine
-      for (const [hx, hz] of [
-        [-0.36, -0.34],
-        [0.36, -0.34],
-      ] as [number, number][]) {
-        const hedge = new THREE.Mesh(berryBushGeo, mallornLeafMat);
-        hedge.position.set(hx, TILE_TOP_Y + 0.13, hz);
-        hedge.scale.set(0.85, 0.72, 0.85);
-        hedge.castShadow = true;
-        group.add(hedge);
-      }
-
-      const dome = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.30, 6), goldMat);
-      dome.position.y = TILE_TOP_Y + 0.65;
-      dome.castShadow = true;
-      group.add(dome);
-
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), gemMat);
-      gem.position.y = TILE_TOP_Y + 0.30;
-      group.add(gem);
-      return null;
-    }
-    case 'slag_pit': {
-      const ironMat = getTexturedMaterial('dark_iron', {
-        color: '#534b5e',
-        metalness: 0.30,
-        roughness: 0.68,
-        bumpScale: 0.035,
-      });
-      const lavaMat = getFlatMaterial('#ff6b2b', {
-        emissive: '#f97316',
-        emissiveIntensity: 1.2,
-      });
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.60, 0.18, 6), ironMat);
-      rim.position.y = TILE_TOP_Y + 0.09;
-      rim.castShadow = true;
-      group.add(rim);
-
-      const pool = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.20, 6), lavaMat);
-      pool.position.y = TILE_TOP_Y + 0.10;
-      group.add(pool);
-      return null;
-    }
-    case 'foundry': {
-      const ironMat = getTexturedMaterial('dark_iron', {
-        color: '#534b5e',
-        metalness: 0.32,
-        roughness: 0.66,
-        bumpScale: 0.035,
-      });
-      const fireMat = getFlatMaterial('#ff6b2b', {
-        emissive: '#f97316',
-        emissiveIntensity: 1.15,
-      });
-      const hall = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.36, 0.64), ironMat);
-      hall.position.set(-0.18, TILE_TOP_Y + 0.18, -0.18);
-      hall.castShadow = true;
-      group.add(hall);
-
-      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.70, 6), ironMat);
-      stack.position.set(0.06, TILE_TOP_Y + 0.44, -0.32);
-      stack.castShadow = true;
-      group.add(stack);
-
-      const glow = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.08), fireMat);
-      glow.position.set(-0.24, TILE_TOP_Y + 0.14, 0.15);
-      group.add(glow);
-      return null;
-    }
-    case 'great_forge': {
-      const graniteMat = getTexturedMaterial('granite_runic', {
-        color: '#7e8c9e',
-        roughness: 0.88,
-        bumpScale: 0.036,
-      });
-      const bronzeMat = getTexturedMaterial('dark_iron', {
-        color: '#e08a1e',
-        metalness: 0.48,
-        roughness: 0.38,
-        bumpScale: 0.026,
-      });
-      const magmaMat = getFlatMaterial('#ff6b2b', {
-        emissive: '#f97316',
-        emissiveIntensity: 1.2,
-      });
-
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.38, 0.78), graniteMat);
-      base.position.set(-0.16, TILE_TOP_Y + 0.19, -0.16);
-      base.castShadow = true;
-      group.add(base);
-
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 0.68), bronzeMat);
-      roof.position.set(-0.16, TILE_TOP_Y + 0.44, -0.16);
-      group.add(roof);
-
-      const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.62, 0.26), graniteMat);
-      chimney.position.set(-0.16, TILE_TOP_Y + 0.62, -0.32);
-      chimney.castShadow = true;
-      group.add(chimney);
-
-      const hearth = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.20, 0.08), magmaMat);
-      hearth.position.set(-0.16, TILE_TOP_Y + 0.15, 0.24);
-      group.add(hearth);
-      return null;
-    }
-  }
+  const card = createBuildingCard(improvement, {
+    isMountain: tile.terrain === 'mountain',
+    seed: hash(tile.x, tile.y, 700) * Math.PI * 2,
+    floatingMotes,
+  });
+  group.add(card);
+  return null;
 }
 
 export function createDioramaSkirt(mapSize: number): THREE.Group {

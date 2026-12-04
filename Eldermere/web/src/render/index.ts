@@ -24,6 +24,19 @@ export {
   createDioramaSkirt,
 } from './assets/terrainMesh';
 export {
+  ALL_BUILDING_ART_IDS,
+  BUILDING_ART_METRICS,
+  createBuildingCard,
+  getBuildingArtUrl,
+  getBuildingWorldDimensions,
+  preloadBuildingTextures,
+  setOnBuildingTextureLoad,
+  type BuildingArtId,
+  type BuildingArtMetric,
+  type BuildingCardOptions,
+  type BuildingWorldDimensions,
+} from './assets/buildingMesh';
+export {
   createCityMesh,
   createNeutralVillageCard,
   getCityArtTier,
@@ -45,6 +58,7 @@ export {
   getUnitHeight,
   getUnitSpriteDimensions,
   getUnitSpriteTexture,
+  setOnUnitTextureLoad,
   setUnitExhausted,
   setUnitVisualState,
   type BuiltUnitSprite,
@@ -52,7 +66,7 @@ export {
   type UnitSpriteOptions,
   type UnitVisualStateOptions,
 } from './assets/unitSprite';
-export { getUnitSpriteUrl } from './assets/spriteManifest';
+export { getUnitSpriteUrl, SPECIALTY_UNIT_SPRITE_URLS } from './assets/spriteManifest';
 export { createCloudCluster, type CloudCluster } from './assets/cloudMesh';
 export {
   getSurfaceTextures,
