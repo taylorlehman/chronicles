@@ -25,6 +25,8 @@ final class EldermereAssetSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
 
+        let rangeHeader = urlSchemeTask.request.value(forHTTPHeaderField: "Range")
+
         ioQueue.async { [weak self] in
             let data = try? Data(contentsOf: resolved.fileURL, options: .mappedIfSafe)
             DispatchQueue.main.async {
@@ -41,13 +43,43 @@ final class EldermereAssetSchemeHandler: NSObject, WKURLSchemeHandler {
                     )
                     return
                 }
-                self.sendResponse(
-                    task: urlSchemeTask,
-                    url: requestURL,
-                    statusCode: 200,
-                    mimeType: resolved.mimeType,
-                    data: data
-                )
+
+                switch HttpByteRange.parse(rangeHeader, totalLength: data.count) {
+                case .none:
+                    self.sendResponse(
+                        task: urlSchemeTask,
+                        url: requestURL,
+                        statusCode: 200,
+                        mimeType: resolved.mimeType,
+                        data: data,
+                        extraHeaders: ["Accept-Ranges": "bytes"]
+                    )
+                case let .range(byteRange):
+                    let slice = data.subdata(in: byteRange.lowerBound..<(byteRange.upperBound + 1))
+                    self.sendResponse(
+                        task: urlSchemeTask,
+                        url: requestURL,
+                        statusCode: 206,
+                        mimeType: resolved.mimeType,
+                        data: slice,
+                        extraHeaders: [
+                            "Accept-Ranges": "bytes",
+                            "Content-Range": "bytes \(byteRange.lowerBound)-\(byteRange.upperBound)/\(data.count)",
+                        ]
+                    )
+                case .unsatisfiable:
+                    self.sendResponse(
+                        task: urlSchemeTask,
+                        url: requestURL,
+                        statusCode: 416,
+                        mimeType: "text/plain; charset=utf-8",
+                        data: Data(),
+                        extraHeaders: [
+                            "Accept-Ranges": "bytes",
+                            "Content-Range": "bytes */\(data.count)",
+                        ]
+                    )
+                }
             }
         }
     }
@@ -73,14 +105,18 @@ final class EldermereAssetSchemeHandler: NSObject, WKURLSchemeHandler {
         url: URL,
         statusCode: Int,
         mimeType: String,
-        data: Data
+        data: Data,
+        extraHeaders: [String: String] = [:]
     ) {
-        let headers: [String: String] = [
+        var headers: [String: String] = [
             "Content-Type": mimeType,
             "Content-Length": String(data.count),
             "Access-Control-Allow-Origin": "*",
             "Cache-Control": "no-cache",
         ]
+        for (key, value) in extraHeaders {
+            headers[key] = value
+        }
         if let response = HTTPURLResponse(
             url: url,
             statusCode: statusCode,

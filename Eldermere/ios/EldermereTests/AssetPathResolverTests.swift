@@ -52,6 +52,24 @@ final class AssetPathResolverTests: XCTestCase {
         XCTAssertEqual(AssetPathResolver.mimeType(forPathExtension: "woff2"), "font/woff2")
         XCTAssertEqual(AssetPathResolver.mimeType(forPathExtension: "png"), "image/png")
         XCTAssertEqual(AssetPathResolver.mimeType(forPathExtension: "jpg"), "image/jpeg")
+        XCTAssertEqual(AssetPathResolver.mimeType(forPathExtension: "m4a"), "audio/mp4")
+        XCTAssertEqual(AssetPathResolver.mimeType(forPathExtension: "mp3"), "audio/mpeg")
+        XCTAssertEqual(AssetPathResolver.mimeType(forPathExtension: "wav"), "audio/wav")
+        XCTAssertEqual(AssetPathResolver.mimeType(forPathExtension: "aac"), "audio/aac")
+        XCTAssertEqual(AssetPathResolver.mimeType(forPathExtension: "ogg"), "audio/ogg")
         XCTAssertEqual(AssetPathResolver.mimeType(forPathExtension: "bin"), "application/octet-stream")
+    }
+
+    func testHttpByteRangeParsing() {
+        XCTAssertEqual(HttpByteRange.parse(nil, totalLength: 100), .none)
+        XCTAssertEqual(HttpByteRange.parse("   ", totalLength: 100), .none)
+        XCTAssertEqual(HttpByteRange.parse("bytes=0-1", totalLength: 100), .range(0...1))
+        XCTAssertEqual(HttpByteRange.parse("bytes=10-", totalLength: 100), .range(10...99))
+        XCTAssertEqual(HttpByteRange.parse("bytes=-5", totalLength: 100), .range(95...99))
+        XCTAssertEqual(HttpByteRange.parse("bytes=90-500", totalLength: 100), .range(90...99))
+        XCTAssertEqual(HttpByteRange.parse("bytes=100-120", totalLength: 100), .unsatisfiable)
+        XCTAssertEqual(HttpByteRange.parse("bytes=15-10", totalLength: 100), .unsatisfiable)
+        XCTAssertEqual(HttpByteRange.parse("bytes=0-0", totalLength: 0), .unsatisfiable)
+        XCTAssertEqual(HttpByteRange.parse("items=0-5", totalLength: 100), .unsatisfiable)
     }
 }

@@ -78,8 +78,78 @@ public enum AssetPathResolver {
             return "image/x-icon"
         case "mp4":
             return "video/mp4"
+        case "m4a":
+            return "audio/mp4"
+        case "mp3":
+            return "audio/mpeg"
+        case "wav":
+            return "audio/wav"
+        case "aac":
+            return "audio/aac"
+        case "ogg":
+            return "audio/ogg"
         default:
             return "application/octet-stream"
         }
+    }
+}
+
+public enum ByteRangeParseResult: Equatable {
+    case none
+    case range(ClosedRange<Int>)
+    case unsatisfiable
+}
+
+public enum HttpByteRange {
+    /// Parses a single RFC 7233 `Range: bytes=...` header (`start-end`, `start-`, `-suffix`).
+    public static func parse(_ header: String?, totalLength: Int) -> ByteRangeParseResult {
+        guard let rawHeader = header?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawHeader.isEmpty else {
+            return .none
+        }
+        guard totalLength > 0 else {
+            return .unsatisfiable
+        }
+
+        let lower = rawHeader.lowercased()
+        guard lower.hasPrefix("bytes=") else {
+            return .unsatisfiable
+        }
+
+        let spec = String(lower.dropFirst("bytes=".count))
+            .split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
+            .first?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        let parts = spec.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2 else {
+            return .unsatisfiable
+        }
+
+        let startPart = parts[0].trimmingCharacters(in: .whitespaces)
+        let endPart = parts[1].trimmingCharacters(in: .whitespaces)
+
+        if startPart.isEmpty {
+            // Suffix range: bytes=-<suffixLength>
+            guard let suffixLength = Int(endPart), suffixLength > 0 else {
+                return .unsatisfiable
+            }
+            let lowerBound = max(0, totalLength - suffixLength)
+            return .range(lowerBound...(totalLength - 1))
+        }
+
+        guard let start = Int(startPart), start >= 0, start < totalLength else {
+            return .unsatisfiable
+        }
+
+        if endPart.isEmpty {
+            return .range(start...(totalLength - 1))
+        }
+
+        guard let requestedEnd = Int(endPart), requestedEnd >= start else {
+            return .unsatisfiable
+        }
+
+        return .range(start...min(requestedEnd, totalLength - 1))
     }
 }
