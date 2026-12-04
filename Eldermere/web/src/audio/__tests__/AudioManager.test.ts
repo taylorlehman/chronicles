@@ -1127,4 +1127,39 @@ describe('AudioManager & sfxSynth', () => {
     manager.stopMusic();
     expect(iosBridge.stopMusic).toHaveBeenCalledTimes(1);
   });
+
+  it('defers native bridge music and Alderwick voice while sizzleBlocked and flushes once unblocked', () => {
+    env = installMockBrowserEnv({ initialCtxState: 'running' });
+    const iosBridge = {
+      playMusic: vi.fn(),
+      stopMusic: vi.fn(),
+      playVoice: vi.fn(),
+      stopVoice: vi.fn(),
+      setAudioMuted: vi.fn(),
+      preloadMusic: vi.fn(),
+      preloadVoice: vi.fn(),
+    };
+    (globalThis as unknown as { window: { EldermereIOS?: typeof iosBridge } }).window.EldermereIOS =
+      iosBridge;
+
+    manager = new AudioManager();
+    manager.init();
+    manager.setSizzleBlocked(true);
+
+    manager.playMusic('ingame-humans');
+    manager.playAlderwickVoice('tutorial_intro_1');
+
+    // Must preload ONLY and never fire playMusic/playVoice over the sizzle video
+    expect(iosBridge.playMusic).not.toHaveBeenCalled();
+    expect(iosBridge.playVoice).not.toHaveBeenCalled();
+    expect(iosBridge.preloadMusic).toHaveBeenCalledWith('ingame-humans');
+    expect(iosBridge.preloadVoice).toHaveBeenCalledWith('tutorial_intro_1');
+
+    // Once sizzle finishes, flush deferred music & voice exactly once
+    manager.setSizzleBlocked(false);
+    expect(iosBridge.playMusic).toHaveBeenCalledTimes(1);
+    expect(iosBridge.playMusic).toHaveBeenCalledWith('ingame-humans', true);
+    expect(iosBridge.playVoice).toHaveBeenCalledTimes(1);
+    expect(iosBridge.playVoice).toHaveBeenCalledWith('tutorial_intro_1');
+  });
 });

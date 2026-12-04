@@ -136,7 +136,7 @@ final class EldermereViewController: UIViewController {
         suspendWebViewMediaPlayback(false)
         loadingOverlayView?.resumeAnimations()
         handleSizzleAction(sizzleStateMachine.onAppResumed())
-        audioEngine.setSuspended(sizzleStateMachine.isSizzleOverlayActive)
+        audioEngine.setSuspended(sizzleStateMachine.shouldSuppressGameAudio)
         if isPageLoaded {
             injectSafeAreaInsets(latestSafeAreaInsets)
         }
@@ -212,7 +212,7 @@ final class EldermereViewController: UIViewController {
         hasNotifiedSizzleFinished = false
 
         sizzleStateMachine = SizzleIntroStateMachine(store: sizzleStore)
-        audioEngine.setSuspended(!isAppActive || sizzleStateMachine.isSizzleOverlayActive)
+        audioEngine.setSuspended(!isAppActive || sizzleStateMachine.shouldSuppressGameAudio)
         setupSizzleOverlayForSession()
 
         let loadingOverlay = LoadingOverlayView()
@@ -592,6 +592,7 @@ final class EldermereViewController: UIViewController {
             self.handleSizzleAction(
                 self.sizzleStateMachine.onLoadingOverlayDismissed(isAppActive: self.isAppActive)
             )
+            self.audioEngine.setSuspended(!self.isAppActive || self.sizzleStateMachine.shouldSuppressGameAudio)
             self.syncWebViewActivityState()
         }
 

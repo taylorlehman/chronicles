@@ -204,6 +204,7 @@ export class AudioManager {
 
   private desiredMusicTrack: MusicTrackId | null = null;
   private desiredMusicLoop = true;
+  private nativeMusicDeferred = false;
   private currentWebMusic: ActiveWebMusicTrack | null = null;
   private fadingOutWebMusic = new Set<FadingWebMusicTrack>();
   private pausedMusic: PausedMusicState | null = null;
@@ -427,6 +428,16 @@ export class AudioManager {
     if (nativeBridge) {
       this.musicGeneration += 1;
       this.pausedMusic = null;
+      if (this.sizzleBlocked) {
+        this.nativeMusicDeferred = true;
+        try {
+          nativeBridge.preloadMusic?.(track);
+        } catch {
+          // Ignore native bridge errors
+        }
+        return;
+      }
+      this.nativeMusicDeferred = false;
       try {
         nativeBridge.playMusic!(track, loop);
       } catch {
@@ -539,6 +550,7 @@ export class AudioManager {
     this.musicGeneration += 1;
     this.desiredMusicTrack = null;
     this.desiredMusicLoop = true;
+    this.nativeMusicDeferred = false;
     this.pausedMusic = null;
 
     const nativeBridge = this.getNativeAudioBridge();
@@ -582,6 +594,16 @@ export class AudioManager {
 
     const nativeBridge = this.getNativeAudioBridge();
     if (nativeBridge) {
+      if (this.sizzleBlocked) {
+        this.pendingVoiceId = id;
+        this.activeVoiceId = null;
+        try {
+          nativeBridge.preloadVoice?.(id);
+        } catch {
+          // Ignore native bridge errors
+        }
+        return;
+      }
       this.pendingVoiceId = null;
       this.activeVoiceId = id;
       try {
@@ -771,6 +793,22 @@ export class AudioManager {
     const next = Boolean(blocked);
     if (next === this.sizzleBlocked) return;
     this.sizzleBlocked = next;
+    const nativeBridge = this.getNativeAudioBridge();
+    if (nativeBridge && next) {
+      if (this.desiredMusicTrack) {
+        this.nativeMusicDeferred = true;
+      }
+      if (this.activeVoiceId) {
+        this.pendingVoiceId = this.activeVoiceId;
+        this.activeVoiceId = null;
+      }
+      try {
+        nativeBridge.stopVoice?.();
+        nativeBridge.stopMusic?.();
+      } catch {
+        // Ignore native bridge errors
+      }
+    }
     this.syncLifecyclePlayback();
   }
 
@@ -800,6 +838,7 @@ export class AudioManager {
 
     this.desiredMusicTrack = null;
     this.desiredMusicLoop = true;
+    this.nativeMusicDeferred = false;
     this.pausedMusic = null;
     if (this.currentWebMusic) {
       this.teardownWebMusic(this.currentWebMusic);
@@ -1426,7 +1465,26 @@ export class AudioManager {
       return;
     }
 
-    if (this.getNativeAudioBridge()) {
+    const nativeBridge = this.getNativeAudioBridge();
+    if (nativeBridge) {
+      if (this.nativeMusicDeferred && this.desiredMusicTrack) {
+        this.nativeMusicDeferred = false;
+        try {
+          nativeBridge.playMusic!(this.desiredMusicTrack, this.desiredMusicLoop);
+        } catch {
+          // Ignore native bridge errors
+        }
+      }
+      if (this.pendingVoiceId && !this.muted) {
+        const nextVoice = this.pendingVoiceId;
+        this.pendingVoiceId = null;
+        this.activeVoiceId = nextVoice;
+        try {
+          nativeBridge.playVoice!(nextVoice);
+        } catch {
+          // Ignore native bridge errors
+        }
+      }
       if (this.ctx && this.isContextResumable(this.ctx)) {
         this.requestContextResume(this.ctx);
       }

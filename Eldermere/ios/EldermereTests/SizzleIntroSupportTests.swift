@@ -66,6 +66,34 @@ final class SizzleIntroSupportTests: XCTestCase {
         XCTAssertEqual(machine.onSkipRequested(), .none)
     }
 
+    func testShouldSuppressGameAudioCoversWaitingForLoadingThroughSizzleFinish() {
+        let seenStore = InMemorySizzleStore(initialSeen: true)
+        let subsequent = SizzleIntroStateMachine(store: seenStore)
+        XCTAssertEqual(subsequent.phase, .notNeeded)
+        XCTAssertFalse(subsequent.shouldSuppressGameAudio)
+
+        let firstRunStore = InMemorySizzleStore(initialSeen: false)
+        let firstRun = SizzleIntroStateMachine(store: firstRunStore)
+        XCTAssertEqual(firstRun.phase, .waitingForLoading)
+        XCTAssertTrue(firstRun.shouldSuppressGameAudio)
+
+        _ = firstRun.onLoadingOverlayDismissed(isAppActive: true)
+        XCTAssertEqual(firstRun.phase, .waitingForPrepare)
+        XCTAssertTrue(firstRun.shouldSuppressGameAudio)
+
+        _ = firstRun.onMediaPrepared(isAppActive: true)
+        XCTAssertEqual(firstRun.phase, .playing)
+        XCTAssertTrue(firstRun.shouldSuppressGameAudio)
+
+        _ = firstRun.onAppPaused()
+        XCTAssertEqual(firstRun.phase, .paused)
+        XCTAssertTrue(firstRun.shouldSuppressGameAudio)
+
+        _ = firstRun.onPlaybackCompleted()
+        XCTAssertEqual(firstRun.phase, .finished)
+        XCTAssertFalse(firstRun.shouldSuppressGameAudio)
+    }
+
     func testFirstRunLoadingDismissesBeforePreparedWaitsThenStarts() {
         let store = InMemorySizzleStore(initialSeen: false)
         let machine = SizzleIntroStateMachine(store: store)

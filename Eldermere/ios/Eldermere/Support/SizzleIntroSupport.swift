@@ -80,6 +80,13 @@ public final class SizzleIntroStateMachine {
         phase == .waitingForPrepare || phase == .playing || phase == .paused
     }
 
+    /// True from initial first-run boot (`.waitingForLoading`) all the way until sizzle finishes
+    /// (`.finished`) or is not needed (`.notNeeded`), ensuring game music/voice never bleed during
+    /// the loading-to-sizzle handoff.
+    public var shouldSuppressGameAudio: Bool {
+        shouldPrepareSizzle || isSizzleOverlayActive
+    }
+
     public func onMediaPrepared(isAppActive: Bool) -> SizzleAction {
         if phase == .notNeeded || phase == .finished {
             return .none
