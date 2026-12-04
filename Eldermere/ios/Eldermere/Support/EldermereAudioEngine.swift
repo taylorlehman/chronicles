@@ -16,6 +16,7 @@ public final class EldermereAudioEngine: NSObject, AVAudioPlayerDelegate {
     private static let unduckStopFadeDuration: TimeInterval = 0.25
     private static let unduckFinishFadeDuration: TimeInterval = 0.40
     private static let maxVoicePreloadCount = 4
+    private static let maxConcurrentSfx = 12
 
     private static let validIdentifierCharacters = Set(
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
@@ -36,6 +37,7 @@ public final class EldermereAudioEngine: NSObject, AVAudioPlayerDelegate {
     private var voicePlayer: AVAudioPlayer?
     private var preloadedMusic: (track: String, player: AVAudioPlayer)?
     private var preloadedVoices: [(lineId: String, player: AVAudioPlayer)] = []
+    private var activeSfxPlayers: [AVAudioPlayer] = []
     private var fadingOutPlayers: [(player: AVAudioPlayer, cleanup: DispatchWorkItem)] = []
     private var interruptionObserver: NSObjectProtocol?
 
@@ -61,6 +63,7 @@ public final class EldermereAudioEngine: NSObject, AVAudioPlayerDelegate {
             NotificationCenter.default.removeObserver(observer)
         }
         cancelAllFadingPlayers()
+        stopAllSfxPlayers()
         voicePlayer?.delegate = nil
         voicePlayer?.stop()
         musicPlayer?.stop()
@@ -152,6 +155,10 @@ public final class EldermereAudioEngine: NSObject, AVAudioPlayerDelegate {
         voicePlayer?.isPlaying ?? false
     }
 
+    public var activeSfxCount: Int {
+        activeSfxPlayers.count
+    }
+
     var currentVoicePlayerForTesting: AVAudioPlayer? {
         voicePlayer
     }
@@ -196,6 +203,7 @@ public final class EldermereAudioEngine: NSObject, AVAudioPlayerDelegate {
             case .began:
                 self.musicPlayer?.pause()
                 self.voicePlayer?.pause()
+                self.stopAllSfxPlayers()
             case .ended:
                 guard !self.isSuspended else { return }
                 self.activateSessionOnMain()
@@ -229,6 +237,12 @@ public final class EldermereAudioEngine: NSObject, AVAudioPlayerDelegate {
     public func stopVoice() {
         performOnMain {
             self.stopVoiceOnMain()
+        }
+    }
+
+    public func playSfx(ops: [[String: Any]]) {
+        performOnMain {
+            self.playSfxOnMain(ops: ops)
         }
     }
 
@@ -275,6 +289,7 @@ public final class EldermereAudioEngine: NSObject, AVAudioPlayerDelegate {
 
             if muted {
                 self.voicePlayer?.volume = 0
+                self.stopAllSfxPlayers()
             } else {
                 self.voicePlayer?.volume = Self.voiceVolume
                 if !self.isSuspended, let track = self.desiredMusicTrack {
@@ -296,6 +311,7 @@ public final class EldermereAudioEngine: NSObject, AVAudioPlayerDelegate {
             self.isSuspended = suspended
             if suspended {
                 self.cancelAllFadingPlayers()
+                self.stopAllSfxPlayers()
                 self.musicPlayer?.pause()
                 self.voicePlayer?.pause()
             } else {
@@ -309,6 +325,7 @@ public final class EldermereAudioEngine: NSObject, AVAudioPlayerDelegate {
         performOnMain {
             self.stopMusicOnMain()
             self.stopVoicePlayerOnly()
+            self.stopAllSfxPlayers()
             self.isVoiceDucking = false
             self.preloadedMusic = nil
             self.preloadedVoices.removeAll()
@@ -449,6 +466,38 @@ public final class EldermereAudioEngine: NSObject, AVAudioPlayerDelegate {
         activeVoiceLineId = nil
     }
 
+    private func playSfxOnMain(ops: [[String: Any]]) {
+        guard !isMuted, !isSuspended, !ops.isEmpty else {
+            return
+        }
+        guard let wavData = EldermereSfxSynth.renderWavData(from: ops) else {
+            return
+        }
+        guard let player = try? AVAudioPlayer(data: wavData, fileTypeHint: AVFileType.wav.rawValue) else {
+            return
+        }
+        if activeSfxPlayers.count >= Self.maxConcurrentSfx {
+            let oldest = activeSfxPlayers.removeFirst()
+            oldest.delegate = nil
+            oldest.stop()
+        }
+        activateSessionOnMain()
+        player.delegate = self
+        player.numberOfLoops = 0
+        player.volume = 1.0
+        player.prepareToPlay()
+        activeSfxPlayers.append(player)
+        player.play()
+    }
+
+    private func stopAllSfxPlayers() {
+        for player in activeSfxPlayers {
+            player.delegate = nil
+            player.stop()
+        }
+        activeSfxPlayers.removeAll()
+    }
+
     private func resumeDesiredPlaybackOnMain() {
         if let track = desiredMusicTrack {
             if loadedMusicTrack == track, let player = musicPlayer {
@@ -508,15 +557,20 @@ public final class EldermereAudioEngine: NSObject, AVAudioPlayerDelegate {
     // MARK: - AVAudioPlayerDelegate
 
     public func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        handleFinishedVoicePlayer(player)
+        handleFinishedPlayer(player)
     }
 
     public func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
-        handleFinishedVoicePlayer(player)
+        handleFinishedPlayer(player)
     }
 
-    private func handleFinishedVoicePlayer(_ player: AVAudioPlayer) {
+    private func handleFinishedPlayer(_ player: AVAudioPlayer) {
         performOnMain {
+            if let sfxIndex = self.activeSfxPlayers.firstIndex(where: { $0 === player }) {
+                let finished = self.activeSfxPlayers.remove(at: sfxIndex)
+                finished.delegate = nil
+                return
+            }
             guard self.voicePlayer === player else { return }
             self.voicePlayer?.delegate = nil
             self.voicePlayer = nil

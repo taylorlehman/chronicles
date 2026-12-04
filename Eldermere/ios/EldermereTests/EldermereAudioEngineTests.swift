@@ -211,6 +211,7 @@ final class EldermereAudioEngineTests: XCTestCase {
             "setAudioMuted: function(muted)",
             "preloadMusic: function(track)",
             "preloadVoice: function(lineId)",
+            "playSfx: function(ops)",
         ] {
             XCTAssertTrue(script.contains(method), "Missing bridge method: \(method)")
         }
@@ -223,8 +224,108 @@ final class EldermereAudioEngineTests: XCTestCase {
             "audioSetMuted",
             "audioPreloadMusic",
             "audioPreloadVoice",
+            "audioPlaySfx",
         ] {
             XCTAssertTrue(script.contains(messageType), "Missing bridge message type: \(messageType)")
         }
+    }
+
+    func testSfxSynthRendersValidNonZeroWavAndRespectsBounds() {
+        XCTAssertNil(EldermereSfxSynth.renderWavData(from: []))
+        XCTAssertNil(EldermereSfxSynth.renderWavData(from: [["kind": "unknown"]]))
+
+        let ops: [[String: Any]] = [
+            [
+                "kind": "tone",
+                "type": "sawtooth",
+                "freqStart": 220.0,
+                "freqEnd": 440.0,
+                "startOffset": 0.0,
+                "duration": 0.12,
+                "gainPeak": 0.25,
+                "attack": 0.008,
+                "filterType": "lowpass",
+                "filterFreq": 1400.0,
+                "filterQ": 1.2,
+            ],
+            [
+                "kind": "noise",
+                "startOffset": 0.02,
+                "duration": 0.10,
+                "gainPeak": 0.20,
+                "attack": 0.005,
+                "filterType": "bandpass",
+                "freqStart": 1200.0,
+                "freqEnd": 600.0,
+                "q": 1.5,
+            ],
+        ]
+
+        guard let wav = EldermereSfxSynth.renderWavData(from: ops) else {
+            XCTFail("Expected synthesized WAV data")
+            return
+        }
+        XCTAssertGreaterThan(wav.count, 44)
+        XCTAssertEqual(String(data: wav.prefix(4), encoding: .ascii), "RIFF")
+        XCTAssertEqual(String(data: wav.subdata(in: 8..<12), encoding: .ascii), "WAVE")
+
+        // Verify non-zero PCM sample energy
+        let payload = wav.subdata(in: 44..<wav.count)
+        var maxSampleAbs: Int32 = 0
+        payload.withUnsafeBytes { rawBuf in
+            let samples = rawBuf.bindMemory(to: Int16.self)
+            for s in samples {
+                let mag = abs(Int32(Int16(littleEndian: s)))
+                if mag > maxSampleAbs { maxSampleAbs = mag }
+            }
+        }
+        XCTAssertGreaterThan(maxSampleAbs, 500)
+
+        // Verify duration cap when excessive duration/offset supplied
+        let huge = EldermereSfxSynth.renderWavData(from: [[
+            "kind": "tone",
+            "type": "sine",
+            "freqStart": 440.0,
+            "freqEnd": 440.0,
+            "startOffset": 99.0,
+            "duration": 99.0,
+            "gainPeak": 0.2,
+            "attack": 0.01,
+        ]])
+        XCTAssertNotNil(huge)
+        let maxExpectedBytes = 44 + Int(EldermereSfxSynth.maxTotalDurationSec * EldermereSfxSynth.sampleRate) * 2
+        XCTAssertLessThanOrEqual(huge?.count ?? 0, maxExpectedBytes)
+    }
+
+    func testAudioEngineSfxRespectsMuteAndSuspend() {
+        let engine = EldermereAudioEngine(wwwRootURL: tempRoot)
+        defer { engine.stopAll() }
+
+        let tapOp: [[String: Any]] = [[
+            "kind": "tone",
+            "type": "sine",
+            "freqStart": 520.0,
+            "freqEnd": 640.0,
+            "startOffset": 0.0,
+            "duration": 0.08,
+            "gainPeak": 0.2,
+            "attack": 0.005,
+        ]]
+
+        engine.setMuted(true)
+        engine.playSfx(ops: tapOp)
+        XCTAssertEqual(engine.activeSfxCount, 0)
+
+        engine.setMuted(false)
+        engine.setSuspended(true)
+        engine.playSfx(ops: tapOp)
+        XCTAssertEqual(engine.activeSfxCount, 0)
+
+        engine.setSuspended(false)
+        engine.playSfx(ops: tapOp)
+        XCTAssertEqual(engine.activeSfxCount, 1)
+
+        engine.stopAll()
+        XCTAssertEqual(engine.activeSfxCount, 0)
     }
 }

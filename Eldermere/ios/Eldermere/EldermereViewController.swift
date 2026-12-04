@@ -729,6 +729,10 @@ extension EldermereViewController: WKScriptMessageHandler {
             if let lineId = body["lineId"] as? String {
                 audioEngine.preloadVoice(lineId: lineId)
             }
+        case "audioPlaySfx":
+            if let ops = body["ops"] as? [[String: Any]] {
+                audioEngine.playSfx(ops: ops)
+            }
         default:
             break
         }

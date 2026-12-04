@@ -75,6 +75,7 @@ app_source_files = [
   [support_group, 'AssetPathResolver.swift'],
   [support_group, 'HapticEngine.swift'],
   [support_group, 'EldermereAudioEngine.swift'],
+  [support_group, 'EldermereSfxSynth.swift'],
   [ui_group, 'EldermereColors.swift'],
   [ui_group, 'LoadingOverlayView.swift'],
   [ui_group, 'SizzleOverlayView.swift'],

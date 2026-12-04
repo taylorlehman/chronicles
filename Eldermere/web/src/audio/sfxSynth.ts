@@ -4,9 +4,41 @@ import type { FactionId, UnitType } from '../game/types';
  * Procedural Web Audio API SFX synthesizer for Chronicles of Eldermere.
  *
  * Every function accepts `AudioContext | null` and safely no-ops whenever `ctx` is null,
- * closed, or suspended. Sounds are routed through a per-context master gain + dynamics
+ * closed, or not running. Sounds are routed through a per-context master gain + dynamics
  * compressor limiter and apply subtle ±4% pitch variation so repeated actions stay organic.
  */
+
+export interface SfxToneOp {
+  kind: 'tone';
+  type: OscillatorType;
+  freqStart: number;
+  freqEnd: number;
+  startOffset: number;
+  duration: number;
+  gainPeak: number;
+  attack: number;
+  filterType?: BiquadFilterType;
+  filterFreq?: number;
+  filterQ?: number;
+}
+
+export interface SfxNoiseOp {
+  kind: 'noise';
+  startOffset: number;
+  duration: number;
+  gainPeak: number;
+  attack: number;
+  filterType: BiquadFilterType;
+  freqStart: number;
+  freqEnd: number;
+  q: number;
+}
+
+export type SfxOp = SfxToneOp | SfxNoiseOp;
+
+interface CaptureAudioContext {
+  __sfxCaptureOps?: SfxOp[];
+}
 
 interface MasterChain {
   input: GainNode;
@@ -14,10 +46,36 @@ interface MasterChain {
 }
 
 const masterChains = new WeakMap<AudioContext, MasterChain>();
+const CAPTURE_MASTER_CHAIN: MasterChain = {
+  input: null as unknown as GainNode,
+  noiseBuffer: null,
+};
+
+function getCaptureOps(ctx: AudioContext | null | undefined): SfxOp[] | null {
+  if (!ctx) return null;
+  const ops = (ctx as unknown as CaptureAudioContext).__sfxCaptureOps;
+  return Array.isArray(ops) ? ops : null;
+}
+
+export function captureSfxOps(fn: (ctx: AudioContext) => void): SfxOp[] {
+  const ops: SfxOp[] = [];
+  const captureCtx = {
+    state: 'running',
+    currentTime: 0,
+    __sfxCaptureOps: ops,
+  } as unknown as AudioContext;
+  try {
+    fn(captureCtx);
+  } catch {
+    // Ignore callback errors during SFX capture
+  }
+  return ops;
+}
 
 function isPlayableContext(ctx: AudioContext | null | undefined): ctx is AudioContext {
   if (!ctx) return false;
-  if (ctx.state === 'suspended' || ctx.state === 'closed') return false;
+  if (getCaptureOps(ctx)) return true;
+  if ((ctx.state as string) !== 'running') return false;
   if (typeof ctx.createOscillator !== 'function' || typeof ctx.createGain !== 'function') {
     return false;
   }
@@ -25,6 +83,9 @@ function isPlayableContext(ctx: AudioContext | null | undefined): ctx is AudioCo
 }
 
 function getMasterChain(ctx: AudioContext): MasterChain {
+  if (getCaptureOps(ctx)) {
+    return CAPTURE_MASTER_CHAIN;
+  }
   const existing = masterChains.get(ctx);
   if (existing) return existing;
 
@@ -82,15 +143,34 @@ function playTone(
     filterQ?: number;
   },
 ): void {
-  const now = ctx.currentTime + (opts.startOffset ?? 0);
+  const startOffset = opts.startOffset ?? 0;
   const attack = Math.min(opts.attack ?? 0.008, opts.duration * 0.45);
   const jitter = opts.pitchJitter ?? 0.04;
   const f0 = varyPitch(opts.freqStart, jitter);
   const f1 = opts.freqEnd !== undefined ? varyPitch(opts.freqEnd, jitter) : f0;
+  const oscType = opts.type ?? 'triangle';
 
+  const captureOps = getCaptureOps(ctx);
+  if (captureOps) {
+    captureOps.push({
+      kind: 'tone',
+      type: oscType,
+      freqStart: f0,
+      freqEnd: f1,
+      startOffset,
+      duration: opts.duration,
+      gainPeak: opts.gainPeak,
+      attack,
+      ...(opts.filterType ? { filterType: opts.filterType, filterFreq: opts.filterFreq ?? 1800 } : {}),
+      ...(opts.filterQ !== undefined ? { filterQ: opts.filterQ } : {}),
+    });
+    return;
+  }
+
+  const now = ctx.currentTime + startOffset;
   const osc = ctx.createOscillator();
   const env = ctx.createGain();
-  osc.type = opts.type ?? 'triangle';
+  osc.type = oscType;
   osc.frequency.setValueAtTime(f0, now);
   if (f1 !== f0) {
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + opts.duration);
@@ -132,9 +212,31 @@ function playNoise(
     q?: number;
   },
 ): void {
-  if (!chain.noiseBuffer || typeof ctx.createBufferSource !== 'function') return;
-  const now = ctx.currentTime + (opts.startOffset ?? 0);
+  const startOffset = opts.startOffset ?? 0;
   const attack = Math.min(opts.attack ?? 0.005, opts.duration * 0.4);
+  const filterType = opts.filterType ?? 'bandpass';
+  const f0 = varyPitch(opts.freqStart, 0.04);
+  const f1 = opts.freqEnd !== undefined ? Math.max(40, varyPitch(opts.freqEnd, 0.04)) : f0;
+  const q = opts.q ?? 1.4;
+
+  const captureOps = getCaptureOps(ctx);
+  if (captureOps) {
+    captureOps.push({
+      kind: 'noise',
+      startOffset,
+      duration: opts.duration,
+      gainPeak: opts.gainPeak,
+      attack,
+      filterType,
+      freqStart: f0,
+      freqEnd: f1,
+      q,
+    });
+    return;
+  }
+
+  if (!chain.noiseBuffer || typeof ctx.createBufferSource !== 'function') return;
+  const now = ctx.currentTime + startOffset;
 
   const src = ctx.createBufferSource();
   src.buffer = chain.noiseBuffer;
@@ -146,16 +248,12 @@ function playNoise(
 
   if (typeof ctx.createBiquadFilter === 'function') {
     const filter = ctx.createBiquadFilter();
-    filter.type = opts.filterType ?? 'bandpass';
-    const f0 = varyPitch(opts.freqStart, 0.04);
+    filter.type = filterType;
     filter.frequency.setValueAtTime(f0, now);
     if (opts.freqEnd !== undefined) {
-      filter.frequency.exponentialRampToValueAtTime(
-        Math.max(40, varyPitch(opts.freqEnd, 0.04)),
-        now + opts.duration,
-      );
+      filter.frequency.exponentialRampToValueAtTime(f1, now + opts.duration);
     }
-    filter.Q.value = opts.q ?? 1.4;
+    filter.Q.value = q;
     src.connect(filter);
     filter.connect(env);
   } else {

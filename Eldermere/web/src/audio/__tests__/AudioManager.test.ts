@@ -1162,4 +1162,47 @@ describe('AudioManager & sfxSynth', () => {
     expect(iosBridge.playVoice).toHaveBeenCalledTimes(1);
     expect(iosBridge.playVoice).toHaveBeenCalledWith('tutorial_intro_1');
   });
+
+  it('captures procedural SFX ops and routes them to window.EldermereIOS.playSfx without creating an AudioContext', () => {
+    env = installMockBrowserEnv({ initialCtxState: 'suspended' });
+    const iosBridge = {
+      playMusic: vi.fn(),
+      stopMusic: vi.fn(),
+      playVoice: vi.fn(),
+      stopVoice: vi.fn(),
+      setAudioMuted: vi.fn(),
+      preloadMusic: vi.fn(),
+      preloadVoice: vi.fn(),
+      playSfx: vi.fn(),
+    };
+    (globalThis as unknown as { window: { EldermereIOS?: typeof iosBridge } }).window.EldermereIOS =
+      iosBridge;
+
+    manager = new AudioManager();
+    manager.init();
+
+    // Respects sizzleBlocked and muted gates
+    manager.setSizzleBlocked(true);
+    manager.playSfx((ctx) => playUiTap(ctx));
+    expect(iosBridge.playSfx).not.toHaveBeenCalled();
+    manager.setSizzleBlocked(false);
+
+    manager.setMuted(true);
+    manager.playSfx((ctx) => playUiTap(ctx));
+    expect(iosBridge.playSfx).not.toHaveBeenCalled();
+    manager.setMuted(false);
+
+    // Captures both tones and noise and skips Web Audio AudioContext creation
+    manager.playSfx((ctx) => {
+      playUnitAttack(ctx, 'warrior');
+      playUnitDeath(ctx);
+    });
+    expect(env.audioCtxInstances).toHaveLength(0);
+    expect(iosBridge.playSfx).toHaveBeenCalledTimes(1);
+
+    const ops = iosBridge.playSfx.mock.calls[0][0] as Array<{ kind: string }>;
+    expect(ops.length).toBeGreaterThanOrEqual(2);
+    expect(ops.some((op) => op.kind === 'tone')).toBe(true);
+    expect(ops.some((op) => op.kind === 'noise')).toBe(true);
+  });
 });

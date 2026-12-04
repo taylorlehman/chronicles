@@ -247,6 +247,12 @@ public enum EldermereBridgeScript {
                 type: 'audioPreloadVoice',
                 lineId: lineId == null ? '' : String(lineId)
               });
+            },
+            playSfx: function(ops) {
+              postToNative({
+                type: 'audioPlaySfx',
+                ops: Array.isArray(ops) ? ops : []
+              });
             }
           };
         })();

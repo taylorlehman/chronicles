@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		03E81A49EBF8351DD82EDDC3 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAE132570F23DFC539E06999 /* AppDelegate.swift */; };
 		2613B05C5B7426A475BC5332 /* SizzleIntroSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DE50E4574D88E5BEEAA60DB /* SizzleIntroSupport.swift */; };
+		2A0977FDE25EFA3DCB1FDCBC /* EldermereSfxSynth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C53F0EEFF1624BB5C32A42F /* EldermereSfxSynth.swift */; };
 		33EA759E1CDADCC66A13BC9E /* StateClearedOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7BC90D5972156EF12D01C46 /* StateClearedOverlayView.swift */; };
 		64DC15C0BC31BC0B328482D8 /* EldermereAudioEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89EECDD964790B185587E52E /* EldermereAudioEngineTests.swift */; };
 		70CED2DFA580F8F79145EDE3 /* WebBridgeSupportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B7117B87FCE92DD64E36C68 /* WebBridgeSupportTests.swift */; };
@@ -52,6 +53,7 @@
 		567BC1D751D070C3DAAB5BA1 /* EldermereAssetSchemeHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EldermereAssetSchemeHandler.swift; sourceTree = "<group>"; };
 		57ECFA6C48E0CC7F648439CD /* Eldermere.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Eldermere.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5853F7890155375D0B1B5A58 /* LoadingOverlayView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LoadingOverlayView.swift; sourceTree = "<group>"; };
+		5C53F0EEFF1624BB5C32A42F /* EldermereSfxSynth.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EldermereSfxSynth.swift; sourceTree = "<group>"; };
 		6DE50E4574D88E5BEEAA60DB /* SizzleIntroSupport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SizzleIntroSupport.swift; sourceTree = "<group>"; };
 		7537B0E9BF0EB5DA8B14679C /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		83A18E2AF1AFEB96FFB1AFD8 /* AssetPathResolver.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AssetPathResolver.swift; sourceTree = "<group>"; };
@@ -192,6 +194,7 @@
 				83A18E2AF1AFEB96FFB1AFD8 /* AssetPathResolver.swift */,
 				A5D45EE2F09DE1CBE1064D7C /* HapticEngine.swift */,
 				AB6D80503504154549016409 /* EldermereAudioEngine.swift */,
+				5C53F0EEFF1624BB5C32A42F /* EldermereSfxSynth.swift */,
 			);
 			path = Support;
 			sourceTree = "<group>";
@@ -334,6 +337,7 @@
 				33EA759E1CDADCC66A13BC9E /* StateClearedOverlayView.swift in Sources */,
 				9332148B1ADCDB283A349F92 /* EldermereAssetSchemeHandler.swift in Sources */,
 				EF3EC318FB357A15689C03B3 /* EldermereAudioEngine.swift in Sources */,
+				2A0977FDE25EFA3DCB1FDCBC /* EldermereSfxSynth.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

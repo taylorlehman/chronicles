@@ -12,6 +12,7 @@ export interface EldermereAndroidBridge {
   setAudioMuted?: (muted: boolean) => void;
   preloadMusic?: (track: string) => void;
   preloadVoice?: (lineId: string) => void;
+  playSfx?: (ops: readonly unknown[]) => void;
 }
 
 export type NativeBridge = EldermereAndroidBridge;

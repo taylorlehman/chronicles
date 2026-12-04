@@ -1,6 +1,7 @@
 import { type EldermereAndroidBridge, isAppActive, onAppActiveChange } from '../ui/androidBridge';
 import { ALDERWICK_VOICE_PATHS, type AlderwickVoiceId } from './alderwickVoices';
 import { MUSIC_TRACK_PATHS, type MusicTrackId } from './musicTracks';
+import { captureSfxOps } from './sfxSynth';
 
 export const AUDIO_MUTE_STORAGE_KEY = 'eldermere_audio_muted';
 
@@ -718,6 +719,19 @@ export class AudioManager {
 
   public playSfx(fn: (ctx: AudioContext) => void): void {
     if (this.isPlaybackBlocked()) return;
+
+    const nativeBridge = this.getNativeAudioBridge();
+    if (nativeBridge && typeof nativeBridge.playSfx === 'function') {
+      const ops = captureSfxOps(fn);
+      if (ops.length > 0) {
+        try {
+          nativeBridge.playSfx(ops);
+        } catch {
+          // Ignore native bridge errors
+        }
+      }
+      return;
+    }
 
     const ctx = this.ensureAudioContext();
     if (!ctx || (ctx.state as string) === 'closed') return;
