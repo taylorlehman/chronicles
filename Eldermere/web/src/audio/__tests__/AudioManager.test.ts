@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAppActive } from '../../ui/androidBridge';
 import { AUDIO_MUTE_STORAGE_KEY, AudioManager } from '../AudioManager';
-import { ALDERWICK_VOICE_PATHS } from '../alderwickVoices';
+import { ALDERWICK_VOICE_PATHS, type AlderwickVoiceId } from '../alderwickVoices';
 import { MUSIC_TRACK_PATHS, getFactionMusicTrack } from '../musicTracks';
 import {
   playAgeUp,
@@ -81,25 +81,129 @@ class MockAudioElement {
   }
 }
 
+interface ParamEvent {
+  type: 'set' | 'linear' | 'exp';
+  value: number;
+  time: number;
+}
+
+class MockAudioParam {
+  private baseValue: number;
+  private events: ParamEvent[] = [];
+  private readonly getTime: () => number;
+
+  public readonly setValueAtTime = vi.fn((value: number, startTime: number) => {
+    this.events.push({ type: 'set', value, time: startTime });
+  });
+
+  public readonly linearRampToValueAtTime = vi.fn((value: number, endTime: number) => {
+    this.events.push({ type: 'linear', value, time: endTime });
+  });
+
+  public readonly exponentialRampToValueAtTime = vi.fn((value: number, endTime: number) => {
+    this.events.push({ type: 'exp', value, time: endTime });
+  });
+
+  public readonly cancelScheduledValues = vi.fn((startTime: number) => {
+    this.events = this.events.filter((e) => e.time < startTime);
+  });
+
+  constructor(initialValue: number, getTime: () => number) {
+    this.baseValue = initialValue;
+    this.getTime = getTime;
+  }
+
+  public get value(): number {
+    const now = this.getTime();
+    let cur = this.baseValue;
+    let curTime = 0;
+    for (const ev of this.events) {
+      if (ev.type === 'set') {
+        if (ev.time <= now) {
+          cur = ev.value;
+          curTime = ev.time;
+        }
+      } else {
+        if (now >= ev.time) {
+          cur = ev.value;
+          curTime = ev.time;
+        } else if (now > curTime && ev.time > curTime) {
+          const t = (now - curTime) / (ev.time - curTime);
+          cur = cur + (ev.value - cur) * t;
+          break;
+        }
+      }
+    }
+    return cur;
+  }
+
+  public set value(v: number) {
+    this.baseValue = v;
+    this.events = [];
+  }
+}
+
+interface MockGainNode {
+  gain: MockAudioParam;
+  connections: unknown[];
+  connect: ReturnType<typeof vi.fn>;
+}
+
+interface MockBufferSourceNode {
+  buffer: MockDecodedBuffer | null;
+  loop: boolean;
+  onended: (() => void) | null;
+  started: boolean;
+  stopped: boolean;
+  connections: unknown[];
+  connect: ReturnType<typeof vi.fn>;
+  start: ReturnType<typeof vi.fn>;
+  stop: ReturnType<typeof vi.fn>;
+}
+
+interface MockDecodedBuffer {
+  duration: number;
+  tag?: string;
+  getChannelData: () => Float32Array;
+}
+
 class MockAudioContext {
   public state: AudioContextState = 'running';
   public currentTime = 0;
   public sampleRate = 44100;
-  public destination = {} as AudioDestinationNode;
+  public destination = { kind: 'destination' } as unknown as AudioDestinationNode;
   public oscillatorsCreated = 0;
   public suspendCalls = 0;
   public resumeCalls = 0;
+  public keepSuspendedOnResume = false;
+  public decodeCalls: ArrayBuffer[] = [];
+  public customDecodeImpl: ((buf: ArrayBuffer) => Promise<MockDecodedBuffer>) | null = null;
+  public defaultDecodedDuration = 100;
+
+  public gainNodes: MockGainNode[] = [];
+  public compressorNodes: Array<{
+    threshold: { value: number };
+    knee: { value: number };
+    ratio: { value: number };
+    attack: { value: number };
+    release: { value: number };
+    connections: unknown[];
+    connect: ReturnType<typeof vi.fn>;
+  }> = [];
+  public bufferSources: MockBufferSourceNode[] = [];
 
   public createGain() {
-    return {
-      gain: {
-        value: 1,
-        setValueAtTime: vi.fn(),
-        linearRampToValueAtTime: vi.fn(),
-        exponentialRampToValueAtTime: vi.fn(),
-      },
-      connect: vi.fn(),
+    const connections: unknown[] = [];
+    const node: MockGainNode = {
+      gain: new MockAudioParam(1, () => this.currentTime),
+      connections,
+      connect: vi.fn((dest: unknown) => {
+        connections.push(dest);
+        return dest;
+      }),
     };
+    this.gainNodes.push(node);
+    return node as unknown as GainNode;
   }
 
   public createOscillator() {
@@ -117,14 +221,21 @@ class MockAudioContext {
   }
 
   public createDynamicsCompressor() {
-    return {
+    const connections: unknown[] = [];
+    const comp = {
       threshold: { value: 0 },
       knee: { value: 0 },
       ratio: { value: 0 },
       attack: { value: 0 },
       release: { value: 0 },
-      connect: vi.fn(),
+      connections,
+      connect: vi.fn((dest: unknown) => {
+        connections.push(dest);
+        return dest;
+      }),
     };
+    this.compressorNodes.push(comp);
+    return comp as unknown as DynamicsCompressorNode;
   }
 
   public createBiquadFilter() {
@@ -136,20 +247,58 @@ class MockAudioContext {
     };
   }
 
-  public createBuffer(_channels: number, length: number, _rate: number) {
+  public createBuffer(_channels: number, length: number, rate = 44100) {
     const channelData = new Float32Array(length);
     return {
+      duration: length / rate,
       getChannelData: () => channelData,
     };
   }
 
   public createBufferSource() {
-    return {
+    const connections: unknown[] = [];
+    const node: MockBufferSourceNode = {
       buffer: null,
-      connect: vi.fn(),
-      start: vi.fn(),
-      stop: vi.fn(),
+      loop: false,
+      onended: null,
+      started: false,
+      stopped: false,
+      connections,
+      connect: vi.fn((dest: unknown) => {
+        connections.push(dest);
+        return dest;
+      }),
+      start: vi.fn(() => {
+        node.started = true;
+      }),
+      stop: vi.fn(() => {
+        node.stopped = true;
+      }),
     };
+    this.bufferSources.push(node);
+    return node as unknown as AudioBufferSourceNode;
+  }
+
+  public decodeAudioData(arrayBuffer: ArrayBuffer): Promise<AudioBuffer> {
+    this.decodeCalls.push(arrayBuffer);
+    if (this.customDecodeImpl) {
+      return this.customDecodeImpl(arrayBuffer) as unknown as Promise<AudioBuffer>;
+    }
+    let tag: string | undefined;
+    try {
+      const view = new Uint8Array(arrayBuffer);
+      tag = new TextDecoder().decode(view);
+    } catch {
+      tag = undefined;
+    }
+    const isVoice = tag?.includes('/alderwick/') ?? false;
+    const duration = isVoice ? 10 : this.defaultDecodedDuration;
+    const decoded: MockDecodedBuffer = {
+      duration,
+      tag,
+      getChannelData: () => new Float32Array(16),
+    };
+    return Promise.resolve(decoded as unknown as AudioBuffer);
   }
 
   public suspend(): Promise<void> {
@@ -160,7 +309,9 @@ class MockAudioContext {
 
   public resume(): Promise<void> {
     this.resumeCalls += 1;
-    this.state = 'running';
+    if (!this.keepSuspendedOnResume) {
+      this.state = 'running';
+    }
     return Promise.resolve();
   }
 
@@ -176,16 +327,36 @@ interface MockBrowserEnv {
   docListeners: Map<string, Set<() => void>>;
   setDocHidden: (hidden: boolean) => void;
   audioCtxInstances: MockAudioContext[];
+  fetchSpy: ReturnType<typeof vi.fn>;
   cleanup: () => void;
 }
 
-function installMockBrowserEnv(initialStorage: Record<string, string> = {}): MockBrowserEnv {
+interface InstallEnvOptions {
+  initialStorage?: Record<string, string>;
+  initialCtxState?: AudioContextState;
+  keepSuspendedUntilGesture?: boolean;
+  includeFetch?: boolean;
+  includeDecodeAudioData?: boolean;
+}
+
+function encodeUrlToBuffer(url: string): ArrayBuffer {
+  return new TextEncoder().encode(url).buffer;
+}
+
+async function flushMicrotasks(rounds = 16): Promise<void> {
+  for (let i = 0; i < rounds; i++) {
+    await Promise.resolve();
+  }
+}
+
+function installMockBrowserEnv(opts: InstallEnvOptions = {}): MockBrowserEnv {
   const prevWindow = (globalThis as Record<string, unknown>).window;
   const prevDocument = (globalThis as Record<string, unknown>).document;
   const prevAudio = (globalThis as Record<string, unknown>).Audio;
   const prevAudioCtx = (globalThis as Record<string, unknown>).AudioContext;
+  const prevFetch = (globalThis as Record<string, unknown>).fetch;
 
-  const store = new Map<string, string>(Object.entries(initialStorage));
+  const store = new Map<string, string>(Object.entries(opts.initialStorage ?? {}));
   const storage: Storage = {
     get length() {
       return store.size;
@@ -214,9 +385,21 @@ function installMockBrowserEnv(initialStorage: Record<string, string> = {}): Moc
 
   const MockAudioCtxWrapper = function (this: unknown) {
     const inst = new MockAudioContext();
+    inst.state = opts.initialCtxState ?? 'running';
+    inst.keepSuspendedOnResume = Boolean(opts.keepSuspendedUntilGesture);
+    if (opts.includeDecodeAudioData === false) {
+      (inst as unknown as { decodeAudioData?: unknown }).decodeAudioData = undefined;
+    }
     audioCtxInstances.push(inst);
     return inst;
   } as unknown as typeof AudioContext;
+
+  const fetchSpy = vi.fn((url: string) =>
+    Promise.resolve({
+      ok: true,
+      arrayBuffer: () => Promise.resolve(encodeUrlToBuffer(url)),
+    }),
+  );
 
   const mockWindow = {
     localStorage: storage,
@@ -250,12 +433,18 @@ function installMockBrowserEnv(initialStorage: Record<string, string> = {}): Moc
   (globalThis as Record<string, unknown>).document = mockDocument;
   (globalThis as Record<string, unknown>).Audio = MockAudioElement;
   (globalThis as Record<string, unknown>).AudioContext = MockAudioCtxWrapper;
+  if (opts.includeFetch === false) {
+    delete (globalThis as Record<string, unknown>).fetch;
+  } else {
+    (globalThis as Record<string, unknown>).fetch = fetchSpy;
+  }
 
   return {
     storage,
     windowListeners,
     docListeners,
     audioCtxInstances,
+    fetchSpy,
     setDocHidden(nextHidden: boolean) {
       hidden = nextHidden;
       for (const fn of Array.from(docListeners.get('visibilitychange') ?? [])) {
@@ -267,6 +456,7 @@ function installMockBrowserEnv(initialStorage: Record<string, string> = {}): Moc
       (globalThis as Record<string, unknown>).document = prevDocument;
       (globalThis as Record<string, unknown>).Audio = prevAudio;
       (globalThis as Record<string, unknown>).AudioContext = prevAudioCtx;
+      (globalThis as Record<string, unknown>).fetch = prevFetch;
     },
   };
 }
@@ -291,21 +481,25 @@ describe('AudioManager & sfxSynth', () => {
     vi.useRealTimers();
   });
 
-  it('safely handles headless environments without Audio, AudioContext, window, document, or localStorage', () => {
+  it('safely handles headless environments without Audio, AudioContext, window, document, fetch, or localStorage', async () => {
     const prevWin = (globalThis as Record<string, unknown>).window;
     const prevDoc = (globalThis as Record<string, unknown>).document;
     const prevAudio = (globalThis as Record<string, unknown>).Audio;
     const prevCtx = (globalThis as Record<string, unknown>).AudioContext;
+    const prevFetch = (globalThis as Record<string, unknown>).fetch;
 
     delete (globalThis as Record<string, unknown>).window;
     delete (globalThis as Record<string, unknown>).document;
     delete (globalThis as Record<string, unknown>).Audio;
     delete (globalThis as Record<string, unknown>).AudioContext;
+    delete (globalThis as Record<string, unknown>).fetch;
 
     try {
       const headless = new AudioManager();
       expect(() => {
         headless.init();
+        void headless.preloadMusic('civ-select');
+        void headless.preloadVoices(['tutorial_intro_1']);
         headless.playMusic('civ-select');
         headless.unlock();
         headless.playAlderwickVoice('tutorial_intro_1');
@@ -317,6 +511,9 @@ describe('AudioManager & sfxSynth', () => {
         headless.stopMusic();
         headless.destroy();
       }).not.toThrow();
+
+      await expect(headless.preloadMusic('civ-select')).resolves.toBeUndefined();
+      await expect(headless.preloadVoices(['tutorial_intro_1'])).resolves.toBeUndefined();
 
       const suspendedCtx = new MockAudioContext();
       suspendedCtx.state = 'suspended';
@@ -359,11 +556,317 @@ describe('AudioManager & sfxSynth', () => {
       (globalThis as Record<string, unknown>).document = prevDoc;
       (globalThis as Record<string, unknown>).Audio = prevAudio;
       (globalThis as Record<string, unknown>).AudioContext = prevCtx;
+      (globalThis as Record<string, unknown>).fetch = prevFetch;
     }
   });
 
-  it('persists mute state in localStorage, emits onMuteChange, and pauses/resumes audio cleanly', () => {
-    env = installMockBrowserEnv({ [AUDIO_MUTE_STORAGE_KEY]: 'true' });
+  it('auto-starts music and voice via Web Audio GainNode mixing pipeline without needing a user tap', async () => {
+    env = installMockBrowserEnv({ initialCtxState: 'suspended', keepSuspendedUntilGesture: false });
+    manager = new AudioManager();
+    manager.init();
+
+    // No gesture unlock() called — WKWebView / Android WebView resumes AudioContext without gesture
+    manager.playMusic('civ-select');
+    await flushMicrotasks();
+
+    expect(env.audioCtxInstances).toHaveLength(1);
+    const ctx = env.audioCtxInstances[0];
+    expect(ctx.state).toBe('running');
+    expect(ctx.resumeCalls).toBe(1);
+    expect(env.windowListeners.get('pointerdown')?.size ?? 0).toBe(0);
+
+    // Verify graph: musicBusGain -> masterCompressor -> destination; voiceBusGain (1.20) -> masterCompressor
+    expect(ctx.compressorNodes).toHaveLength(1);
+    const compressor = ctx.compressorNodes[0];
+    expect(compressor.connections).toContain(ctx.destination);
+
+    // gainNodes[0] = musicBusGain, gainNodes[1] = voiceBusGain, gainNodes[2] = trackGain
+    const musicBusGain = ctx.gainNodes[0];
+    const voiceBusGain = ctx.gainNodes[1];
+    expect(musicBusGain.connections).toContain(compressor);
+    expect(voiceBusGain.connections).toContain(compressor);
+    expect(voiceBusGain.gain.value).toBeCloseTo(1.2, 4);
+
+    // civ-select target gain is 0.20
+    expect(musicBusGain.gain.value).toBeCloseTo(0.2, 4);
+    const civSource = ctx.bufferSources[0];
+    expect(civSource.loop).toBe(true);
+    expect(civSource.started).toBe(true);
+    expect(civSource.buffer?.tag).toBe(MUSIC_TRACK_PATHS['civ-select']);
+
+    // Crossfade to each faction track -> target gain 0.13
+    manager.playMusic(getFactionMusicTrack('humans'));
+    await flushMicrotasks();
+    const humansSource = ctx.bufferSources[1];
+    expect(humansSource.loop).toBe(true);
+    expect(humansSource.started).toBe(true);
+    expect(humansSource.buffer?.tag).toBe(MUSIC_TRACK_PATHS['ingame-humans']);
+
+    ctx.currentTime += 0.5;
+    vi.advanceTimersByTime(550);
+    expect(civSource.stopped).toBe(true);
+    expect(musicBusGain.gain.value).toBeCloseTo(0.13, 4);
+
+    expect(getFactionMusicTrack('orcs')).toBe('ingame-orcs');
+    expect(getFactionMusicTrack('elves')).toBe('ingame-elves');
+    expect(getFactionMusicTrack('dwarves')).toBe('ingame-dwarves');
+  });
+
+  it('ducks musicBusGain to 0.025 over 120ms while Alderwick speaks on 1.20 voiceBusGain and restores over 350ms', async () => {
+    env = installMockBrowserEnv({ initialCtxState: 'running' });
+    manager = new AudioManager();
+    manager.init();
+
+    manager.playMusic('ingame-elves');
+    await flushMicrotasks();
+
+    const ctx = env.audioCtxInstances[0];
+    const musicBusGain = ctx.gainNodes[0];
+    const voiceBusGain = ctx.gainNodes[1];
+    expect(musicBusGain.gain.value).toBeCloseTo(0.13, 4);
+    expect(voiceBusGain.gain.value).toBeCloseTo(1.2, 4);
+
+    // Start first Alderwick voice line -> ramps musicBusGain to 0.025 over 120ms
+    manager.playAlderwickVoice('tutorial_intro_1');
+    await flushMicrotasks();
+
+    const line1 = ctx.bufferSources[1];
+    expect(line1.loop).toBe(false);
+    expect(line1.started).toBe(true);
+    expect(line1.connections).toContain(voiceBusGain);
+    expect(line1.buffer?.tag).toBe(ALDERWICK_VOICE_PATHS.tutorial_intro_1);
+
+    ctx.currentTime += 0.12;
+    expect(musicBusGain.gain.value).toBeCloseTo(0.025, 4);
+
+    // Interrupt immediately with second line -> line1 stopped cleanly without firing stale onended
+    manager.playAlderwickVoice('tutorial_intro_2');
+    await flushMicrotasks();
+    const line2 = ctx.bufferSources[2];
+    expect(line1.stopped).toBe(true);
+    expect(line1.onended).toBeNull();
+    expect(line2.started).toBe(true);
+    expect(line2.buffer?.tag).toBe(ALDERWICK_VOICE_PATHS.tutorial_intro_2);
+    expect(musicBusGain.gain.value).toBeCloseTo(0.025, 4);
+
+    // Natural completion -> ramps musicBusGain back up to 0.13 over 350ms
+    line2.onended?.();
+    ctx.currentTime += 0.35;
+    expect(musicBusGain.gain.value).toBeCloseTo(0.13, 4);
+
+    // Manual stopAlderwickVoice also stops clip and restores musicBusGain over 350ms
+    manager.playAlderwickVoice('tutorial_step_crown');
+    await flushMicrotasks();
+    const line3 = ctx.bufferSources[3];
+    ctx.currentTime += 0.12;
+    expect(musicBusGain.gain.value).toBeCloseTo(0.025, 4);
+
+    manager.stopAlderwickVoice();
+    expect(line3.stopped).toBe(true);
+    ctx.currentTime += 0.35;
+    expect(musicBusGain.gain.value).toBeCloseTo(0.13, 4);
+  });
+
+  it('falls back to one-time gesture listeners when browser keeps AudioContext suspended and starts in <10ms on first tap', async () => {
+    env = installMockBrowserEnv({
+      initialCtxState: 'suspended',
+      keepSuspendedUntilGesture: true,
+    });
+    manager = new AudioManager();
+    manager.init();
+
+    manager.playMusic('civ-select');
+    manager.playAlderwickVoice('tutorial_intro_1');
+    await flushMicrotasks();
+
+    const ctx = env.audioCtxInstances[0];
+    // Buffers are already fetched & decoded into RAM, but nothing started while suspended
+    expect(ctx.decodeCalls).toHaveLength(2);
+    expect(ctx.bufferSources).toHaveLength(0);
+    expect(env.windowListeners.get('pointerdown')?.size ?? 0).toBe(1);
+
+    // User taps -> browser allows resume() -> transitions to running and starts immediately from RAM
+    ctx.keepSuspendedOnResume = false;
+    const pointerHandlers = Array.from(env.windowListeners.get('pointerdown') ?? []);
+    pointerHandlers[0]();
+
+    expect(env.windowListeners.get('pointerdown')?.size ?? 0).toBe(0);
+    expect(ctx.state).toBe('running');
+    // Both voice and music start synchronously without re-fetching or re-decoding!
+    expect(ctx.decodeCalls).toHaveLength(2);
+    expect(env.fetchSpy).toHaveBeenCalledTimes(2);
+    expect(ctx.bufferSources).toHaveLength(2);
+    expect(ctx.bufferSources[0].buffer?.tag).toBe(ALDERWICK_VOICE_PATHS.tutorial_intro_1);
+    expect(ctx.bufferSources[1].buffer?.tag).toBe(MUSIC_TRACK_PATHS['civ-select']);
+    expect(ctx.gainNodes[0].gain.value).toBeCloseTo(0.025, 4);
+  });
+
+  it('deduplicates preloadMusic/preloadVoices, caches decoded buffers with LRU limits, and cancels superseded voice decodes', async () => {
+    env = installMockBrowserEnv({ initialCtxState: 'running' });
+    manager = new AudioManager();
+    manager.init();
+
+    // Preload before AudioContext exists -> deduplicates concurrent fetches
+    const p1 = manager.preloadMusic('civ-select');
+    const p2 = manager.preloadMusic('civ-select');
+    const p3 = manager.preloadVoices([
+      'tutorial_intro_1',
+      'tutorial_intro_2',
+      'tutorial_intro_1',
+    ]);
+    expect(env.fetchSpy).toHaveBeenCalledTimes(3);
+    await Promise.all([p1, p2, p3]);
+
+    // Playing preloaded music creates AudioContext, warms raw buffers, and starts without re-fetching
+    manager.playMusic('civ-select');
+    await flushMicrotasks();
+    const ctx = env.audioCtxInstances[0];
+    expect(env.fetchSpy).toHaveBeenCalledTimes(3);
+    expect(ctx.bufferSources).toHaveLength(1);
+
+    // Preloaded voice plays synchronously from decoded RAM cache without extra fetch/decode
+    const decodesBeforeVoice = ctx.decodeCalls.length;
+    manager.playAlderwickVoice('tutorial_intro_1');
+    expect(ctx.bufferSources).toHaveLength(2);
+    expect(ctx.decodeCalls.length).toBe(decodesBeforeVoice);
+
+    // Cancellation of superseded voice decodes when a slow decode resolves late
+    let resolveSlowLine1!: (buf: MockDecodedBuffer) => void;
+    ctx.customDecodeImpl = (buf) => {
+      const tag = new TextDecoder().decode(new Uint8Array(buf));
+      if (tag.includes('tutorial_step_crown')) {
+        return new Promise<MockDecodedBuffer>((resolve) => {
+          resolveSlowLine1 = resolve;
+        });
+      }
+      return Promise.resolve({
+        duration: tag.includes('/alderwick/') ? 10 : 100,
+        tag,
+        getChannelData: () => new Float32Array(16),
+      });
+    };
+
+    manager.playAlderwickVoice('tutorial_step_crown');
+    await flushMicrotasks();
+    const sourcesBeforeSupersede = ctx.bufferSources.length;
+
+    // Supersede with tutorial_step_stars before tutorial_step_crown finishes decoding
+    manager.playAlderwickVoice('tutorial_step_stars');
+    await flushMicrotasks();
+    expect(ctx.bufferSources).toHaveLength(sourcesBeforeSupersede + 1);
+    expect(ctx.bufferSources[ctx.bufferSources.length - 1].buffer?.tag).toBe(
+      ALDERWICK_VOICE_PATHS.tutorial_step_stars,
+    );
+
+    // Now the stale decode for tutorial_step_crown resolves -> must NOT play!
+    resolveSlowLine1({
+      duration: 10,
+      tag: ALDERWICK_VOICE_PATHS.tutorial_step_crown,
+      getChannelData: () => new Float32Array(16),
+    });
+    await flushMicrotasks();
+    expect(ctx.bufferSources).toHaveLength(sourcesBeforeSupersede + 1);
+
+    // Music LRU eviction (max 2 decoded music buffers)
+    ctx.customDecodeImpl = null;
+    await manager.preloadMusic('ingame-humans');
+    await manager.preloadMusic('ingame-orcs');
+    await manager.preloadMusic('ingame-elves');
+    const decodesBeforeEvictedCheck = ctx.decodeCalls.length;
+    // 'ingame-humans' was evicted from decodedMusicBuffers (only 'ingame-orcs' & 'ingame-elves' remain)
+    await manager.preloadMusic('ingame-humans');
+    expect(ctx.decodeCalls.length).toBe(decodesBeforeEvictedCheck + 1);
+    // 'ingame-humans' raw buffer stayed cached, so fetch was only called once per track (4 tracks total + 4 voices = 8)
+    const musicFetchCalls = env.fetchSpy.mock.calls.filter(([u]) =>
+      String(u).includes('/music/'),
+    ).length;
+    expect(musicFetchCalls).toBe(4);
+
+    // Voice LRU eviction (max 16 decoded voice buffers)
+    const allVoiceIds = Object.keys(ALDERWICK_VOICE_PATHS) as AlderwickVoiceId[];
+    const seventeenVoices = allVoiceIds.slice(0, 17);
+    await manager.preloadVoices(seventeenVoices);
+    const decodesBefore17Check = ctx.decodeCalls.length;
+    // 16th voice is still cached -> 0 decodes
+    await manager.preloadVoices([seventeenVoices[16]]);
+    expect(ctx.decodeCalls.length).toBe(decodesBefore17Check);
+    // 1st voice was evicted -> triggers re-decode
+    await manager.preloadVoices([seventeenVoices[0]]);
+    expect(ctx.decodeCalls.length).toBe(decodesBefore17Check + 1);
+  });
+
+  it('pre-decodes during sizzle block and preserves exact wrapped offsetSec across background, visibilitychange, and mute', async () => {
+    env = installMockBrowserEnv({ initialCtxState: 'running' });
+    manager = new AudioManager();
+    manager.init();
+    manager.setSizzleBlocked(true);
+
+    manager.playMusic('ingame-orcs');
+    manager.playAlderwickVoice('tutorial_intro_1');
+    const sfxWhileBlocked = vi.fn();
+    manager.playSfx(sfxWhileBlocked);
+    await flushMicrotasks();
+
+    const ctx = env.audioCtxInstances[0];
+    ctx.defaultDecodedDuration = 100;
+    // Fetched and decoded during sizzle, but NOT started yet
+    expect(ctx.decodeCalls).toHaveLength(2);
+    expect(ctx.bufferSources).toHaveLength(0);
+    expect(sfxWhileBlocked).not.toHaveBeenCalled();
+
+    // Sizzle finishes -> queued voice & music start synchronously and music is ducked
+    manager.setSizzleBlocked(false);
+    expect(ctx.bufferSources).toHaveLength(2);
+    const voice1 = ctx.bufferSources[0];
+    const music1 = ctx.bufferSources[1];
+    expect(voice1.start).toHaveBeenCalledWith(0, 0);
+    expect(music1.start).toHaveBeenCalledWith(0, 0);
+    expect(ctx.gainNodes[0].gain.value).toBeCloseTo(0.025, 4);
+
+    // Play SFX cleanly
+    manager.playSfx((c) => playUnitSelect(c, 'warrior'));
+    expect(ctx.oscillatorsCreated).toBeGreaterThan(0);
+
+    // Advance playback 4.5s -> background via androidBridge
+    ctx.currentTime += 4.5;
+    setAppActive(false);
+    expect(voice1.stopped).toBe(true);
+    expect(music1.stopped).toBe(true);
+    expect(ctx.state).toBe('suspended');
+
+    // Foreground via androidBridge -> resumes voice at 4.5s and music at 4.5s
+    const sourcesBeforeForeground = ctx.bufferSources.length;
+    setAppActive(true);
+    expect(ctx.state).toBe('running');
+    expect(ctx.bufferSources).toHaveLength(sourcesBeforeForeground + 2);
+    const voice2 = ctx.bufferSources[sourcesBeforeForeground];
+    const music2 = ctx.bufferSources[sourcesBeforeForeground + 1];
+    expect(voice2.start).toHaveBeenCalledWith(0, 4.5);
+    expect(music2.start).toHaveBeenCalledWith(0, 4.5);
+
+    // Finish voice naturally, then advance 125.5s (130s total on 100s loop -> wraps to 30s)
+    voice2.onended?.();
+    ctx.currentTime += 125.5;
+
+    // Tab hidden via visibilitychange -> suspends and saves wrapped offset 30s
+    env.setDocHidden(true);
+    expect(music2.stopped).toBe(true);
+    expect(ctx.state).toBe('suspended');
+
+    // Tab visible -> resumes music at wrapped offset 30s
+    const sourcesBeforeVisible = ctx.bufferSources.length;
+    env.setDocHidden(false);
+    expect(ctx.state).toBe('running');
+    expect(ctx.bufferSources).toHaveLength(sourcesBeforeVisible + 1);
+    const music3 = ctx.bufferSources[sourcesBeforeVisible];
+    expect(music3.start).toHaveBeenCalledWith(0, 30);
+  });
+
+  it('persists mute state in localStorage, emits onMuteChange, and preserves music offset across mute toggle', async () => {
+    env = installMockBrowserEnv({
+      initialStorage: { [AUDIO_MUTE_STORAGE_KEY]: 'true' },
+      initialCtxState: 'running',
+    });
     manager = new AudioManager();
     manager.init();
 
@@ -372,195 +875,53 @@ describe('AudioManager & sfxSynth', () => {
     const listener = vi.fn();
     const unsub = manager.onMuteChange(listener);
 
-    manager.unlock();
     manager.playMusic('civ-select');
-    // Still muted -> no AudioElement created yet
-    expect(MockAudioElement.instances).toHaveLength(0);
+    await flushMicrotasks();
+    // Still muted -> no AudioBufferSourceNode started yet
+    expect(env.audioCtxInstances[0].bufferSources).toHaveLength(0);
 
     // Unmute -> triggers queued music & notifies listener
     expect(manager.toggleMute()).toBe(false);
+    await flushMicrotasks();
     expect(env.storage.getItem(AUDIO_MUTE_STORAGE_KEY)).toBe('false');
     expect(listener).toHaveBeenCalledWith(false);
-    expect(MockAudioElement.instances).toHaveLength(1);
-    const civAudio = MockAudioElement.instances[0];
-    expect(civAudio.src).toBe(MUSIC_TRACK_PATHS['civ-select']);
-    expect(civAudio.paused).toBe(false);
 
-    vi.advanceTimersByTime(600);
-    expect(civAudio.volume).toBeCloseTo(0.34, 2);
+    const ctx = env.audioCtxInstances[0];
+    expect(ctx.bufferSources).toHaveLength(1);
+    const civ1 = ctx.bufferSources[0];
+    expect(civ1.start).toHaveBeenCalledWith(0, 0);
+    expect(ctx.gainNodes[0].gain.value).toBeCloseTo(0.2, 4);
 
-    // Mute again -> pauses music, stops voice, suppresses SFX
+    // Play voice while unmuted, advance 12.25s, then mute
     manager.playAlderwickVoice('tutorial_intro_1');
-    const voiceAudio = MockAudioElement.instances[1];
-    expect(voiceAudio.paused).toBe(false);
+    await flushMicrotasks();
+    const voice1 = ctx.bufferSources[1];
+    expect(voice1.started).toBe(true);
 
+    ctx.currentTime += 12.25;
     manager.setMuted(true);
     expect(env.storage.getItem(AUDIO_MUTE_STORAGE_KEY)).toBe('true');
     expect(listener).toHaveBeenLastCalledWith(true);
-    expect(civAudio.paused).toBe(true);
-    expect(voiceAudio.paused).toBe(true);
+    expect(civ1.stopped).toBe(true);
+    expect(voice1.stopped).toBe(true);
+    expect(ctx.state).toBe('suspended');
 
     const sfxSpy = vi.fn();
     manager.playSfx(sfxSpy);
     expect(sfxSpy).not.toHaveBeenCalled();
 
+    // Unmute again -> music resumes seamlessly at offset 12.25s (voice stays stopped)
     unsub();
     manager.setMuted(false);
     expect(listener).toHaveBeenCalledTimes(2);
+    expect(ctx.state).toBe('running');
+    expect(ctx.bufferSources).toHaveLength(3);
+    const civ2 = ctx.bufferSources[2];
+    expect(civ2.start).toHaveBeenCalledWith(0, 12.25);
   });
 
-  it('queues music until first user-gesture unlock and crossfades between civ-select and faction ingame tracks', () => {
-    env = installMockBrowserEnv();
-    manager = new AudioManager();
-    manager.init();
-
-    // Queue music before user gesture
-    manager.playMusic('civ-select');
-    expect(MockAudioElement.instances).toHaveLength(0);
-
-    // Simulate one-time pointerdown gesture
-    const pointerHandlers = Array.from(env.windowListeners.get('pointerdown') ?? []);
-    expect(pointerHandlers.length).toBeGreaterThan(0);
-    pointerHandlers[0]();
-    // Gesture listeners removed after unlock
-    expect(env.windowListeners.get('pointerdown')?.size ?? 0).toBe(0);
-
-    expect(MockAudioElement.instances).toHaveLength(1);
-    const civTrack = MockAudioElement.instances[0];
-    expect(civTrack.src).toBe(MUSIC_TRACK_PATHS['civ-select']);
-    expect(civTrack.loop).toBe(true);
-    expect(civTrack.paused).toBe(false);
-
-    vi.advanceTimersByTime(600);
-    expect(civTrack.volume).toBeCloseTo(0.34, 2);
-
-    // Crossfade to Humans in-game track
-    manager.playMusic(getFactionMusicTrack('humans'));
-    expect(MockAudioElement.instances).toHaveLength(2);
-    const gameTrack = MockAudioElement.instances[1];
-    expect(gameTrack.src).toBe(MUSIC_TRACK_PATHS['ingame-humans']);
-    expect(gameTrack.paused).toBe(false);
-
-    vi.advanceTimersByTime(600);
-    expect(civTrack.volume).toBe(0);
-    expect(civTrack.paused).toBe(true);
-    expect(gameTrack.volume).toBeCloseTo(0.26, 2);
-
-    // Maps all 4 factions to distinct realm tracks and switches cleanly
-    expect(getFactionMusicTrack('orcs')).toBe('ingame-orcs');
-    expect(getFactionMusicTrack('elves')).toBe('ingame-elves');
-    expect(getFactionMusicTrack('dwarves')).toBe('ingame-dwarves');
-    manager.playMusic(getFactionMusicTrack('elves'));
-    const elvesTrack = MockAudioElement.instances[2];
-    expect(elvesTrack.src).toBe(MUSIC_TRACK_PATHS['ingame-elves']);
-    vi.advanceTimersByTime(600);
-    expect(elvesTrack.volume).toBeCloseTo(0.26, 2);
-  });
-
-  it('interrupts prior Alderwick voice lines, ducks music to ~0.09, and restores volume on end/stop', () => {
-    env = installMockBrowserEnv();
-    manager = new AudioManager();
-    manager.init();
-    manager.unlock();
-
-    manager.playMusic('ingame-humans');
-    const music = MockAudioElement.instances[0];
-    vi.advanceTimersByTime(600);
-    expect(music.volume).toBeCloseTo(0.26, 2);
-
-    // Play first Alderwick line -> ducks music
-    manager.playAlderwickVoice('tutorial_intro_1');
-    const line1 = MockAudioElement.instances[1];
-    expect(line1.src).toBe(ALDERWICK_VOICE_PATHS.tutorial_intro_1);
-    expect(line1.paused).toBe(false);
-
-    vi.advanceTimersByTime(250);
-    expect(music.volume).toBeCloseTo(0.09, 2);
-
-    // Play second line immediately -> interrupts line1, keeps music ducked
-    manager.playAlderwickVoice('tutorial_intro_2');
-    const line2 = MockAudioElement.instances[2];
-    expect(line1.paused).toBe(true);
-    expect(line1.currentTime).toBe(0);
-    expect(line2.src).toBe(ALDERWICK_VOICE_PATHS.tutorial_intro_2);
-    expect(line2.paused).toBe(false);
-
-    vi.advanceTimersByTime(250);
-    expect(music.volume).toBeCloseTo(0.09, 2);
-
-    // Clip finishes naturally -> restores music to ~0.26
-    line2.emit('ended');
-    vi.advanceTimersByTime(350);
-    expect(music.volume).toBeCloseTo(0.26, 2);
-
-    // Playing another line and manually calling stopAlderwickVoice restores music too
-    manager.playAlderwickVoice('tutorial_step_crown');
-    const line3 = MockAudioElement.instances[3];
-    vi.advanceTimersByTime(250);
-    expect(music.volume).toBeCloseTo(0.09, 2);
-
-    manager.stopAlderwickVoice();
-    expect(line3.paused).toBe(true);
-    vi.advanceTimersByTime(350);
-    expect(music.volume).toBeCloseTo(0.26, 2);
-  });
-
-  it('gates playback during native sizzle video and suspends/resumes on app active & visibilitychange', () => {
-    env = installMockBrowserEnv();
-    manager = new AudioManager();
-    manager.init();
-    manager.setSizzleBlocked(true);
-    manager.unlock();
-
-    manager.playMusic('ingame-orcs');
-    manager.playAlderwickVoice('tutorial_intro_1');
-    const sfxWhileBlocked = vi.fn();
-    manager.playSfx(sfxWhileBlocked);
-
-    expect(MockAudioElement.instances).toHaveLength(0);
-    expect(sfxWhileBlocked).not.toHaveBeenCalled();
-
-    // Sizzle finishes -> queued music & queued Alderwick intro start cleanly
-    manager.setSizzleBlocked(false);
-    expect(MockAudioElement.instances).toHaveLength(2);
-    const music = MockAudioElement.instances[0];
-    const voice = MockAudioElement.instances[1];
-    expect(music.src).toBe(MUSIC_TRACK_PATHS['ingame-orcs']);
-    expect(voice.src).toBe(ALDERWICK_VOICE_PATHS.tutorial_intro_1);
-    expect(music.paused).toBe(false);
-    expect(voice.paused).toBe(false);
-
-    // Play SFX so AudioContext is created & running
-    manager.playSfx((ctx) => playUnitSelect(ctx, 'warrior'));
-    expect(env.audioCtxInstances).toHaveLength(1);
-    const audioCtx = env.audioCtxInstances[0];
-    expect(audioCtx.oscillatorsCreated).toBeGreaterThan(0);
-
-    // Background via androidBridge -> pauses audio & suspends AudioContext
-    setAppActive(false);
-    expect(music.paused).toBe(true);
-    expect(voice.paused).toBe(true);
-    expect(audioCtx.state).toBe('suspended');
-
-    // Foreground via androidBridge -> resumes audio & AudioContext
-    setAppActive(true);
-    expect(music.paused).toBe(false);
-    expect(voice.paused).toBe(false);
-    expect(audioCtx.state).toBe('running');
-
-    // Tab hidden via visibilitychange -> suspends again
-    env.setDocHidden(true);
-    expect(music.paused).toBe(true);
-    expect(audioCtx.state).toBe('suspended');
-
-    // Tab visible -> resumes
-    env.setDocHidden(false);
-    expect(music.paused).toBe(false);
-    expect(audioCtx.state).toBe('running');
-  });
-
-  it('handles autoplay NotAllowedError rejection gracefully without throwing and re-arms gesture unlock', async () => {
-    env = installMockBrowserEnv();
+  it('falls back safely to HTMLAudioElement when fetch or decodeAudioData is unavailable and re-arms on NotAllowedError', async () => {
+    env = installMockBrowserEnv({ includeFetch: false, includeDecodeAudioData: false });
     manager = new AudioManager();
     manager.init();
 
@@ -568,17 +929,23 @@ describe('AudioManager & sfxSynth', () => {
       name: 'NotAllowedError',
     });
 
-    manager.unlock();
     manager.playMusic('civ-select');
-    await Promise.resolve();
-    await Promise.resolve();
+    await flushMicrotasks();
 
-    // Re-armed gesture listener should be attached again after NotAllowedError
+    // Gesture listener attached after NotAllowedError
     expect(env.windowListeners.get('pointerdown')?.size ?? 0).toBe(1);
     const pointerHandlers = Array.from(env.windowListeners.get('pointerdown') ?? []);
     pointerHandlers[0]();
 
     const latest = MockAudioElement.instances[MockAudioElement.instances.length - 1];
+    expect(latest.src).toBe(MUSIC_TRACK_PATHS['civ-select']);
     expect(latest.paused).toBe(false);
+
+    vi.advanceTimersByTime(600);
+    expect(latest.volume).toBeCloseTo(0.2, 2);
+
+    manager.playAlderwickVoice('tutorial_intro_1');
+    vi.advanceTimersByTime(200);
+    expect(latest.volume).toBeCloseTo(0.025, 3);
   });
 });

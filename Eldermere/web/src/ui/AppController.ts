@@ -233,6 +233,18 @@ export class AppController {
     };
     installAppLifecycleBridge();
     audioManager.init();
+    void audioManager.preloadMusic('civ-select');
+    if (!isTutorialCompleted()) {
+      void audioManager.preloadMusic('ingame-humans');
+      void audioManager.preloadVoices([
+        'tutorial_intro_1',
+        'tutorial_intro_2',
+        'tutorial_step_crown',
+        'tutorial_step_stars',
+        'tutorial_step_codex',
+        'tutorial_step_upgrade',
+      ]);
+    }
     if (isNativeApp() && shouldAutoStartAndroidTutorial()) {
       audioManager.setSizzleBlocked(true);
     }
@@ -745,6 +757,7 @@ export class AppController {
 
   public startGame(options: StartGameOptions): void {
     triggerAndroidHaptic('select');
+    void audioManager.preloadMusic(getFactionMusicTrack(options.humanFaction));
     if (!isTutorialCompleted()) {
       const { state, scenario } = createTutorialGame({
         humanFaction: options.humanFaction,
@@ -776,6 +789,7 @@ export class AppController {
       return;
     }
     triggerAndroidHaptic('select');
+    void audioManager.preloadMusic(getFactionMusicTrack(saved.state.config.humanFaction));
     const tutorialStage: TutorialStage | null =
       !isTutorialCompleted() &&
       saved.tutorialStage !== null &&
@@ -792,6 +806,7 @@ export class AppController {
     tutorialStage: TutorialStage | null,
     tutorialScenario: TutorialScenarioCoords | null,
   ): void {
+    void audioManager.preloadMusic(getFactionMusicTrack(state.config.humanFaction));
     this.disposeSession();
     this.sessionToken += 1;
 

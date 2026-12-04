@@ -672,11 +672,41 @@ export class TutorialController {
     }
     if (isNewStep) {
       audioManager.playAlderwickVoice(`tutorial_step_${stepId}` as AlderwickVoiceId);
+      this.prefetchUpcomingVoices(stepId);
     }
     this.scheduleOcclusionReport();
   }
 
+  private prefetchUpcomingVoices(stage: TutorialStage): void {
+    if (stage === 'intro') {
+      const order = getTutorialStepOrder(this.context.faction);
+      const firstSteps = order.slice(0, 3).map((s) => `tutorial_step_${s}` as AlderwickVoiceId);
+      void audioManager.preloadVoices(['tutorial_intro_1', 'tutorial_intro_2', ...firstSteps]);
+      return;
+    }
+    if (!isTutorialStepStage(stage)) return;
+
+    const order = getTutorialStepOrder(this.context.faction);
+    const idx = order.indexOf(stage);
+    const upcoming: AlderwickVoiceId[] =
+      idx >= 0
+        ? order.slice(idx + 1, idx + 4).map((s) => `tutorial_step_${s}` as AlderwickVoiceId)
+        : [];
+
+    if (stage === 'codex' || stage === 'upgrade') {
+      upcoming.push('tutorial_city_reward');
+    }
+    if (stage === 'train' || stage === 'end_turn') {
+      const faction: FactionId = this.context.faction ?? 'humans';
+      upcoming.push(`tutorial_complete_${faction}` as AlderwickVoiceId);
+    }
+    if (upcoming.length > 0) {
+      void audioManager.preloadVoices(upcoming);
+    }
+  }
+
   private renderIntroModal(): void {
+    this.prefetchUpcomingVoices('intro');
     const pages: AlderwickDialoguePage[] = [
       {
         pose: 'greet',
