@@ -1,3 +1,4 @@
+import { audioManager, playStarCrownShard, type AlderwickVoiceId } from '../audio';
 import { FACTION_DEFINITIONS } from '../game/data';
 import type { FactionId } from '../game/types';
 import { renderAlderwickScene } from './AlderwickSpeech';
@@ -192,7 +193,10 @@ export class DefeatNoticeModal {
 
       if (canFlip && crownForge) {
         void this.runLiveCeremony(token, defeatedFaction, crownForge);
+      } else {
+        audioManager.playSfx((ctx) => playStarCrownShard(ctx));
       }
+      audioManager.playAlderwickVoice(`rival_defeat_${defeatedFaction}` as AlderwickVoiceId);
     } else {
       this.ceremonyActive = false;
       this.renderStandardNotice(defeatedFaction, victorFaction, isHumanDefeated);
@@ -202,6 +206,7 @@ export class DefeatNoticeModal {
       window.requestAnimationFrame(() => {
         continueBtn?.focus();
       });
+      audioManager.playAlderwickVoice(isHumanDefeated ? 'elim_human_fallen' : 'elim_ai_fallen');
     }
 
     return new Promise<void>((resolve) => {
@@ -248,6 +253,9 @@ export class DefeatNoticeModal {
 
     const resolve = this.pendingResolve;
     this.pendingResolve = null;
+    if (wasOpen) {
+      audioManager.stopAlderwickVoice();
+    }
     if (wasOpen && !silent && forge) {
       forge.onLandedInHud?.();
     }
@@ -665,6 +673,7 @@ export class DefeatNoticeModal {
 
       this.root.style.setProperty('--defeated-pip-color', palette.pip);
       triggerAndroidHaptic(isNowComplete ? 'victory' : 'capture');
+      audioManager.playSfx((ctx) => playStarCrownShard(ctx));
 
       // Retrigger shockwave, sparks, recoil, sheen
       const shockwaves = this.root.querySelectorAll<HTMLElement>('.crown-shockwave-ring');

@@ -1,3 +1,11 @@
+import {
+  audioManager,
+  playDefeatChord,
+  playFactionPreview,
+  playUiTap,
+  playVictoryFanfare,
+  type AlderwickVoiceId,
+} from '../audio';
 import { ALL_FACTIONS, FACTION_DEFINITIONS, UNIT_DEFINITIONS } from '../game/data';
 import { AGE_ROMAN } from '../game/rules';
 import type { Difficulty, FactionId, GameState, MapSize, PlayerAge, PlayerId } from '../game/types';
@@ -28,6 +36,7 @@ export interface TitleScreenCallbacks {
   onStartGame: (options: StartGameOptions) => void;
   onResumeGame?: () => void;
   onSelectFaction?: (faction: FactionId) => void;
+  onToggleMute?: () => void;
 }
 
 export interface ScoreBreakdown {
@@ -169,7 +178,9 @@ function renderConfettiHtml(heraldryColor: string): string {
 export class TitleScreen {
   private readonly root: HTMLElement;
   private readonly railEl: HTMLElement;
+  private readonly muteBtn: HTMLButtonElement;
   private readonly callbacks: TitleScreenCallbacks;
+  private readonly unsubscribeMuteChange: () => void;
   private selectedFaction: FactionId = 'humans';
   private difficulty: Difficulty = 'normal';
   private mapSize: MapSize = 16;
@@ -183,6 +194,26 @@ export class TitleScreen {
     this.root = document.createElement('div');
     this.root.className = 'title-screen hidden';
     this.root.setAttribute('data-faction', this.selectedFaction);
+
+    this.muteBtn = document.createElement('button');
+    this.muteBtn.type = 'button';
+    this.muteBtn.setAttribute('data-action', 'mute');
+    this.muteBtn.addEventListener('click', () => {
+      if (this.callbacks.onToggleMute) {
+        this.callbacks.onToggleMute();
+      } else {
+        audioManager.toggleMute();
+      }
+      if (!audioManager.isMuted()) {
+        audioManager.playSfx((ctx) => playUiTap(ctx));
+      }
+    });
+    this.root.appendChild(this.muteBtn);
+    this.syncMuteButton(audioManager.isMuted());
+    this.unsubscribeMuteChange = audioManager.onMuteChange((muted) => {
+      this.syncMuteButton(muted);
+    });
+
     this.railEl = document.createElement('aside');
     this.railEl.className = 'campaign-rail';
     this.railEl.setAttribute('aria-label', 'Campaign Setup');
@@ -205,7 +236,9 @@ export class TitleScreen {
     this.lastDwarfTapMs = 0;
     this.isResettingState = false;
     this.root.classList.remove('hidden');
+    this.syncMuteButton(audioManager.isMuted());
     this.syncSelectionState();
+    audioManager.playMusic('civ-select');
   }
 
   public hide(): void {
@@ -213,7 +246,17 @@ export class TitleScreen {
   }
 
   public destroy(): void {
+    this.unsubscribeMuteChange();
     this.root.remove();
+  }
+
+  private syncMuteButton(muted: boolean): void {
+    this.muteBtn.className = `top-pill top-pill-mute tt-mute-btn${muted ? ' is-muted' : ''}`;
+    const label = muted ? 'Unmute Audio' : 'Mute Audio';
+    this.muteBtn.title = label;
+    this.muteBtn.setAttribute('aria-label', label);
+    this.muteBtn.setAttribute('aria-pressed', String(muted));
+    this.muteBtn.innerHTML = renderIcon(muted ? 'volumeOff' : 'volumeOn', 'icon');
   }
 
   private render(): void {
@@ -334,6 +377,7 @@ export class TitleScreen {
 
         if (faction !== this.selectedFaction) {
           this.selectedFaction = faction;
+          audioManager.playSfx((ctx) => playFactionPreview(ctx, faction));
           this.callbacks.onSelectFaction?.(faction);
           this.syncSelectionState();
         }
@@ -502,15 +546,25 @@ export class GameOverOverlay {
     this.stage = 'celebration';
     this.render();
     this.root.classList.remove('hidden');
+    const winner = data.state.players.find((p) => p.id === data.state.winnerId) ?? null;
+    const isVictory = winner !== null && winner.id === data.humanPlayerId;
+    audioManager.playSfx((ctx) => (isVictory ? playVictoryFanfare(ctx) : playDefeatChord(ctx)));
   }
 
   public hide(): void {
+    const wasVisible = !this.root.classList.contains('hidden');
     this.root.classList.add('hidden');
     this.root.removeAttribute('data-stage');
     this.root.removeAttribute('data-outcome');
+    if (wasVisible) {
+      audioManager.stopAlderwickVoice();
+    }
   }
 
   public destroy(): void {
+    if (!this.root.classList.contains('hidden')) {
+      audioManager.stopAlderwickVoice();
+    }
     this.root.remove();
   }
 
@@ -647,11 +701,15 @@ export class GameOverOverlay {
       const chronicle = isVictory
         ? VICTORY_CHRONICLE[winnerFactionId]
         : getDefeatChronicle(humanFactionId, winner?.faction ?? null);
+      const voiceId = (
+        isVictory ? `victory_${winnerFactionId}` : `defeat_${humanFactionId}`
+      ) as AlderwickVoiceId;
       mountAlderwickDialogue(
         host,
         [
           {
             pose: isVictory ? 'cheer' : 'console',
+            voiceId,
             bodyHtml: `
               <p class="alderwick-bubble-lead">${esc(chronicle.alderwickQuote)}</p>
               <p class="alderwick-bubble-narration">${esc(chronicle.epilogue)}</p>
@@ -798,15 +856,23 @@ export class ResignationOverlay {
     this.openState = true;
     this.render(data);
     this.root.classList.remove('hidden');
+    audioManager.playSfx((ctx) => playDefeatChord(ctx));
   }
 
   public hide(): void {
+    const wasOpen = this.openState;
     this.openState = false;
     this.root.classList.add('hidden');
     this.root.innerHTML = '';
+    if (wasOpen) {
+      audioManager.stopAlderwickVoice();
+    }
   }
 
   public destroy(): void {
+    if (this.openState) {
+      audioManager.stopAlderwickVoice();
+    }
     this.root.remove();
   }
 
@@ -820,6 +886,7 @@ export class ResignationOverlay {
       [
         {
           pose: 'console',
+          voiceId: `resign_${data.faction}` as AlderwickVoiceId,
           headerHtml: `
             <span class="resignation-bubble-crest" style="background: ${heraldry};" aria-hidden="true">
               ${renderFactionCrest(data.faction, 'icon')}

@@ -1,3 +1,27 @@
+import {
+  audioManager,
+  playAgeUp,
+  playBuildImprovement,
+  playBuildRoad,
+  playCapture,
+  playChopForest,
+  playCityLevelUp,
+  playEndTurn,
+  playExploreRuins,
+  playHarvest,
+  playPlantWoods,
+  playResearchTech,
+  playStarCrownShard,
+  playSuperpower,
+  playUiTap,
+  playUnitAttack,
+  playUnitDeath,
+  playUnitHeal,
+  playUnitMove,
+  playUnitPromote,
+  playUnitSelect,
+  playUnitTrain,
+} from '../audio';
 import { planAITurn } from '../ai';
 import {
   SUPERPOWER_DEFINITIONS,
@@ -207,6 +231,10 @@ export class AppController {
       }
     };
     installAppLifecycleBridge();
+    audioManager.init();
+    if (isNativeApp() && shouldAutoStartAndroidTutorial()) {
+      audioManager.setSizzleBlocked(true);
+    }
     this.unsubscribeAppActive = onAppActiveChange((active) => {
       if (!active) {
         this.persistActiveCampaign();
@@ -220,6 +248,9 @@ export class AppController {
         triggerAndroidHaptic('tap');
         this.applyFactionTheme(faction);
         this.focusTitleOnFaction(faction, false);
+      },
+      onToggleMute: () => {
+        audioManager.toggleMute();
       },
     });
 
@@ -239,6 +270,12 @@ export class AppController {
           return;
         }
         this.openLeaderboardModal();
+      },
+      onToggleMute: () => {
+        audioManager.toggleMute();
+        if (!audioManager.isMuted()) {
+          audioManager.playSfx((ctx) => playUiTap(ctx));
+        }
       },
     });
 
@@ -691,6 +728,7 @@ export class AppController {
   }
 
   private handleAndroidSizzleFinished(): void {
+    audioManager.setSizzleBlocked(false);
     if (
       !this.hasAutoStartedFirstRunTutorial &&
       !this.state &&
@@ -885,6 +923,7 @@ export class AppController {
     this.resignationOverlay.hide();
     this.topBar.show();
     this.actionBar.show();
+    audioManager.playMusic('ingame-ambient');
     if (tutorialStage !== null) {
       this.syncTutorialContext();
       this.tutorial.start(tutorialStage, this.computeTutorialSubProgress(tutorialStage));
@@ -961,6 +1000,7 @@ export class AppController {
   }
 
   public returnToTitle(): void {
+    audioManager.stopAlderwickVoice();
     clearSavedCampaign();
     this.cancelSuperpowerTargeting();
     this.pendingEndTurnAfterTutorial = false;
@@ -996,6 +1036,7 @@ export class AppController {
       delete window.__eldermereOnSizzleFinished;
     }
     this.disposeSession();
+    audioManager.destroy();
     this.hideRewardToast();
     this.rewardToastEl.remove();
     this.superpowerBannerEl.remove();
@@ -1533,6 +1574,11 @@ export class AppController {
     this.badges?.setLethalTargets(lethalCoords);
 
     triggerAndroidHaptic('select');
+    if (resolvedLayer === 'unit' && unitOnTile) {
+      audioManager.playSfx((ctx) => playUnitSelect(ctx, unitOnTile.type));
+    } else {
+      audioManager.playSfx((ctx) => playUiTap(ctx));
+    }
     this.syncTutorialHighlights();
     this.refreshActionBar();
     this.sceneManager?.notifyActivity?.();
@@ -1585,9 +1631,10 @@ export class AppController {
     this.input?.setInputLocked(true);
 
     try {
-      const prevHuman = getPlayer(this.state, this.humanPlayerId);
+      const prevState = this.state;
+      const prevHuman = getPlayer(prevState, this.humanPlayerId);
       const prevAge = prevHuman ? getPlayerAge(prevHuman) : null;
-      const { state: nextState, events } = applyAction(this.state, action);
+      const { state: nextState, events } = applyAction(prevState, action);
       this.state = nextState;
 
       let advancedToAge: 2 | 3 | null = null;
@@ -1600,6 +1647,11 @@ export class AppController {
           }
         }
       }
+
+      this.playSfxForEvents(events, nextState, prevState, {
+        ageAdvanced: advancedToAge !== null,
+        visibleOnly: false,
+      });
 
       let hapticStyle: 'tap' | 'combat' | 'capture' | 'victory' = 'tap';
       for (const ev of events) {
@@ -2122,8 +2174,11 @@ export class AppController {
 
     try {
       if (applyHumanEndTurn) {
-        const endRes = applyAction(this.state, { type: 'END_TURN' });
+        const prevEndState = this.state;
+        const endRes = applyAction(prevEndState, { type: 'END_TURN' });
         this.state = endRes.state;
+        audioManager.playSfx((ctx) => playEndTurn(ctx));
+        this.playSfxForEvents(endRes.events, this.state, prevEndState, { visibleOnly: true });
         if (this.animQueue && endRes.events.length > 0) {
           try {
             await this.animQueue.playEvents(endRes.events, this.state, this.humanPlayerId, 1.2);
@@ -2220,6 +2275,7 @@ export class AppController {
               boardNeedsSync = false;
             }
             this.focusOnVisibleAction(events, nextState);
+            this.playSfxForEvents(events, nextState, prevState, { visibleOnly: true });
 
             if (this.animQueue && events.length > 0) {
               try {
@@ -2322,6 +2378,139 @@ export class AppController {
           this.refreshHUD();
         }
       }
+    }
+  }
+
+  private playSfxForEvents(
+    events: readonly GameEvent[],
+    state: GameState,
+    prevState: GameState,
+    opts: { visibleOnly: boolean; ageAdvanced?: boolean },
+  ): void {
+    const human = getPlayer(state, this.humanPlayerId);
+    const isTileVisible = (coord: Coord): boolean =>
+      !opts.visibleOnly ||
+      !human ||
+      Boolean(human.revealedTiles[tileIndex(coord.x, coord.y, state.mapSize)]);
+
+    let playedAgeUp = false;
+
+    for (const ev of events) {
+      switch (ev.type) {
+        case 'UNIT_MOVED': {
+          if (!isTileVisible(ev.from) && !isTileVisible(ev.to)) break;
+          const unit = state.units[ev.unitId] ?? prevState.units[ev.unitId];
+          const owner = getPlayer(state, ev.ownerId);
+          audioManager.playSfx((ctx) => playUnitMove(ctx, unit?.type, owner?.faction));
+          break;
+        }
+        case 'UNIT_ATTACKED': {
+          if (!isTileVisible(ev.from) && !isTileVisible(ev.to)) break;
+          const attacker = prevState.units[ev.attackerId] ?? state.units[ev.attackerId];
+          audioManager.playSfx((ctx) => {
+            playUnitAttack(ctx, attacker?.type);
+            if (ev.defenderKilled || ev.attackerKilled) {
+              playUnitDeath(ctx);
+            }
+          });
+          break;
+        }
+        case 'UNIT_HEALED':
+          if (isTileVisible(ev.coord)) {
+            audioManager.playSfx((ctx) => playUnitHeal(ctx));
+          }
+          break;
+        case 'UNIT_PROMOTED':
+          if (isTileVisible(ev.coord)) {
+            audioManager.playSfx((ctx) => playUnitPromote(ctx));
+          }
+          break;
+        case 'UNIT_TRAINED':
+          if (isTileVisible(ev.coord)) {
+            audioManager.playSfx((ctx) => playUnitTrain(ctx, ev.unitType));
+          }
+          break;
+        case 'RESOURCE_HARVESTED':
+          if (isTileVisible(ev.coord)) {
+            audioManager.playSfx((ctx) => playHarvest(ctx));
+          }
+          break;
+        case 'IMPROVEMENT_BUILT':
+          if (isTileVisible(ev.coord)) {
+            audioManager.playSfx((ctx) => playBuildImprovement(ctx));
+          }
+          break;
+        case 'ROAD_BUILT':
+          if (isTileVisible(ev.coord)) {
+            audioManager.playSfx((ctx) => playBuildRoad(ctx));
+          }
+          break;
+        case 'FOREST_CHOPPED':
+          if (isTileVisible(ev.coord)) {
+            audioManager.playSfx((ctx) => playChopForest(ctx));
+          }
+          break;
+        case 'WOODS_PLANTED':
+          if (isTileVisible(ev.coord)) {
+            audioManager.playSfx((ctx) => playPlantWoods(ctx));
+          }
+          break;
+        case 'RUINS_CLAIMED':
+          if (isTileVisible(ev.coord)) {
+            audioManager.playSfx((ctx) => playExploreRuins(ctx));
+          }
+          break;
+        case 'CITY_CAPTURED':
+          if (isTileVisible(ev.coord)) {
+            audioManager.playSfx((ctx) => playCapture(ctx, ev.oldOwnerId !== null));
+          }
+          break;
+        case 'CITY_LEVELED':
+          if (isTileVisible(ev.coord)) {
+            audioManager.playSfx((ctx) => playCityLevelUp(ctx));
+          }
+          break;
+        case 'TECH_RESEARCHED':
+          if (ev.playerId === this.humanPlayerId) {
+            if (opts.ageAdvanced) {
+              playedAgeUp = true;
+              audioManager.playSfx((ctx) => playAgeUp(ctx));
+            } else {
+              audioManager.playSfx((ctx) => playResearchTech(ctx));
+            }
+          }
+          break;
+        case 'SUPERPOWER_USED': {
+          const targetVisible =
+            !opts.visibleOnly ||
+            ev.faction === 'elves' ||
+            (ev.target ? isTileVisible(ev.target) : true);
+          if (targetVisible) {
+            audioManager.playSfx((ctx) => {
+              playSuperpower(ctx, ev.faction);
+              if (ev.destroyedUnitIds && ev.destroyedUnitIds.length > 0) {
+                playUnitDeath(ctx);
+              }
+            });
+          }
+          break;
+        }
+        case 'PLAYER_ELIMINATED':
+          if (
+            ev.eliminatedByPlayerId === this.humanPlayerId &&
+            ev.shardsAwarded &&
+            ev.shardsAwarded.length > 0
+          ) {
+            audioManager.playSfx((ctx) => playStarCrownShard(ctx));
+          }
+          break;
+        default:
+          break;
+      }
+    }
+
+    if (opts.ageAdvanced && !playedAgeUp) {
+      audioManager.playSfx((ctx) => playAgeUp(ctx));
     }
   }
 

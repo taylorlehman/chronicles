@@ -1,3 +1,4 @@
+import { audioManager } from '../audio';
 import { FACTION_DEFINITIONS } from '../game/data';
 import type { FactionId, PlayerAge, PlayerState } from '../game/types';
 import { FACTION_HERALDRY } from './Screens';
@@ -27,6 +28,7 @@ export interface TopBarViewModel {
 
 export interface TopBarCallbacks {
   onCrownClick?: () => void;
+  onToggleMute?: () => void;
   /** @deprecated Leaderboard button retired; falls back to onCrownClick if provided. */
   onOpenLeaderboard?: () => void;
   /** @deprecated Moved to ActionBar; kept optional for compatibility. */
@@ -52,6 +54,7 @@ export class TopBar {
   private crownPulseActive = false;
   private crownDetached = false;
   private crownPulseTimer: number | null = null;
+  private readonly unsubscribeMuteChange: () => void;
 
   constructor(container: HTMLElement, callbacks: TopBarCallbacks) {
     this.callbacks = callbacks;
@@ -63,6 +66,10 @@ export class TopBar {
     this.aiBanner = document.createElement('div');
     this.aiBanner.className = 'ai-turn-floating hidden';
     container.appendChild(this.aiBanner);
+
+    this.unsubscribeMuteChange = audioManager.onMuteChange((muted) => {
+      this.syncMuteState(muted);
+    });
   }
 
   public show(): void {
@@ -125,9 +132,22 @@ export class TopBar {
   }
 
   public destroy(): void {
+    this.unsubscribeMuteChange();
     this.clearCrownPulseTimer();
     this.root.remove();
     this.aiBanner.remove();
+  }
+
+  private syncMuteState(muted: boolean): void {
+    this.lastBarKey = null;
+    const muteBtn = this.root.querySelector<HTMLButtonElement>('[data-action="mute"]');
+    if (!muteBtn) return;
+    muteBtn.classList.toggle('is-muted', muted);
+    const label = muted ? 'Unmute Audio' : 'Mute Audio';
+    muteBtn.title = label;
+    muteBtn.setAttribute('aria-label', label);
+    muteBtn.setAttribute('aria-pressed', String(muted));
+    muteBtn.innerHTML = renderIcon(muted ? 'volumeOff' : 'volumeOn', 'icon');
   }
 
   private clearCrownPulseTimer(): void {
@@ -170,11 +190,15 @@ export class TopBar {
     const shardCount = Math.min(totalShards, shards.length);
     const crownLabel = `Star-Crown: ${shardCount} of ${totalShards} pieces — View Crown Progress`;
 
+    const muted = audioManager.isMuted();
+    const muteLabel = muted ? 'Unmute Audio' : 'Mute Audio';
+
     const barKey = [
       vm.player.faction,
       vm.player.gold,
       vm.player.goldPerTurn,
       shards.join(','),
+      muted ? 'muted' : 'unmuted',
     ].join('|');
     if (barKey === this.lastBarKey) {
       return;
@@ -205,6 +229,16 @@ export class TopBar {
           <span class="top-stars-val">${vm.player.gold}</span>
           <span class="top-stars-delta">(+${vm.player.goldPerTurn})</span>
         </div>
+        <button
+          type="button"
+          class="top-pill top-pill-mute${muted ? ' is-muted' : ''}"
+          data-action="mute"
+          title="${muteLabel}"
+          aria-label="${muteLabel}"
+          aria-pressed="${muted}"
+        >
+          ${renderIcon(muted ? 'volumeOff' : 'volumeOn', 'icon')}
+        </button>
       </div>
     `;
 
@@ -212,6 +246,16 @@ export class TopBar {
       .querySelector<HTMLButtonElement>('[data-action="crown"]')
       ?.addEventListener('click', () => {
         (this.callbacks.onCrownClick ?? this.callbacks.onOpenLeaderboard)?.();
+      });
+
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="mute"]')
+      ?.addEventListener('click', () => {
+        if (this.callbacks.onToggleMute) {
+          this.callbacks.onToggleMute();
+        } else {
+          audioManager.toggleMute();
+        }
       });
   }
 }

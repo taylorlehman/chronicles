@@ -1,3 +1,4 @@
+import { audioManager, type AlderwickVoiceId } from '../audio';
 import { TECH_DEFINITIONS } from '../game/data';
 import type { FactionId, TechId } from '../game/types';
 import { ALDERWICK_FULL_TITLE, SUPERPOWER_SHOWCASE, type AlderwickPose } from './alderwick';
@@ -477,6 +478,7 @@ export class TutorialController {
   }
 
   public destroy(): void {
+    const wasOpen = this.stage !== null;
     this.clearNudgeTimer();
     setCodexSpotlight(false);
     setCrownSpotlight(false);
@@ -488,9 +490,16 @@ export class TutorialController {
     this.starsScrimEl.remove();
     this.bannerEl.remove();
     this.modalEl.remove();
+    if (wasOpen) {
+      audioManager.stopAlderwickVoice();
+    }
   }
 
   private hideElements(): void {
+    const hadOpenUi =
+      Boolean(this.bannerEl.dataset.renderedStep) ||
+      !this.bannerEl.classList.contains('hidden') ||
+      !this.modalEl.classList.contains('hidden');
     setCodexSpotlight(false);
     setCrownSpotlight(false);
     setStarsSpotlight(false);
@@ -508,6 +517,9 @@ export class TutorialController {
     this.bannerEl.innerHTML = '';
     this.modalEl.classList.add('hidden');
     this.modalEl.innerHTML = '';
+    if (hadOpenUi) {
+      audioManager.stopAlderwickVoice();
+    }
   }
 
   private clearNudgeTimer(): void {
@@ -658,6 +670,9 @@ export class TutorialController {
           this.callbacks.onAdvanceFromStars?.();
         });
     }
+    if (isNewStep) {
+      audioManager.playAlderwickVoice(`tutorial_step_${stepId}` as AlderwickVoiceId);
+    }
     this.scheduleOcclusionReport();
   }
 
@@ -665,6 +680,7 @@ export class TutorialController {
     const pages: AlderwickDialoguePage[] = [
       {
         pose: 'greet',
+        voiceId: 'tutorial_intro_1',
         bodyHtml: `
           <p class="alderwick-bubble-lead">Well met, Commander!</p>
           <p>I am <strong>${ALDERWICK_FULL_TITLE}</strong>, Grand Chronicler of Eldermere. I’ll be your guide for your very first turn.</p>
@@ -673,6 +689,7 @@ export class TutorialController {
       },
       {
         pose: 'point',
+        voiceId: 'tutorial_intro_2',
         bodyHtml: `
           <p>Long ago, the <strong>Star-Crown</strong> kept Eldermere’s four realms at peace. When it shattered, so did the peace. Now every realm fights to reforge it.</p>
         `,
@@ -692,6 +709,7 @@ export class TutorialController {
     const pages: AlderwickDialoguePage[] = [
       {
         pose: 'idea',
+        voiceId: `tutorial_complete_${playerFaction}` as AlderwickVoiceId,
         bodyHtml: `
           <p class="alderwick-bubble-lead">Oh! By the way, Commander…</p>
           <p>See the golden ring around your <strong>Codex</strong>? Research <strong>3 technologies</strong> for <strong>Age II</strong>, and <strong>7</strong> for <strong>Age III</strong>—when your one-time <strong>${esc(yourPower)}</strong> button will appear right beside it!</p>

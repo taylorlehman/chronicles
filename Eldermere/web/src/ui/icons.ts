@@ -29,6 +29,8 @@ export type IconName =
   | 'settings'
   | 'refresh'
   | 'close'
+  | 'volumeOn'
+  | 'volumeOff'
   | 'banner'
   | 'eye'
   | 'trophy'
@@ -137,6 +139,12 @@ const ICON_PATHS: Record<IconName, string> = {
 
   // Close X
   close: `<path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/>`,
+
+  // Speaker On
+  volumeOn: `<path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" fill-opacity="0.24" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" stroke-linecap="round"/>`,
+
+  // Speaker Muted
+  volumeOff: `<path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" fill-opacity="0.16" stroke-linejoin="round"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke-linecap="round"/>`,
 
   // Heraldic Banner
   banner: `<path d="M6 3.5h12v14.5l-6-3.5-6 3.5V3.5z" stroke-linejoin="round"/><path d="M4.5 3.5h15" stroke-linecap="round"/>`,

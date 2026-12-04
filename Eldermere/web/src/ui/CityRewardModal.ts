@@ -1,3 +1,4 @@
+import { audioManager } from '../audio';
 import { FACTION_DEFINITIONS, UNIT_DEFINITIONS } from '../game/data';
 import type { City, CityRewardChoice, FactionId } from '../game/types';
 import { renderAlderwickScene } from './AlderwickSpeech';
@@ -90,12 +91,19 @@ export class CityRewardModal {
     this.root.classList.toggle('has-alderwick', Boolean(vm.tutorialMode));
     this.render(vm);
     this.root.classList.remove('hidden');
+    if (vm.tutorialMode) {
+      audioManager.playAlderwickVoice('tutorial_city_reward');
+    }
   }
 
   public close(): void {
+    const wasTutorial = this.openState && this.root.classList.contains('has-alderwick');
     this.openState = false;
     this.root.classList.remove('has-alderwick');
     this.root.classList.add('hidden');
+    if (wasTutorial) {
+      audioManager.stopAlderwickVoice();
+    }
   }
 
   public destroy(): void {

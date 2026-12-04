@@ -1,3 +1,4 @@
+import { audioManager, type AlderwickVoiceId } from '../audio';
 import { ALDERWICK_FULL_TITLE, ALDERWICK_NAME, ALDERWICK_POSES, type AlderwickPose } from './alderwick';
 import { renderIcon } from './icons';
 
@@ -71,6 +72,8 @@ export interface AlderwickDialoguePage {
   headerHtml?: string;
   /** Label for the advance button on this page. */
   actionLabel: string;
+  /** Optional Alderwick voice-over line to play when this page renders. */
+  voiceId?: AlderwickVoiceId;
 }
 
 /**
@@ -113,12 +116,16 @@ export function mountAlderwickDialogue(
     const btn = host.querySelector<HTMLButtonElement>('[data-alderwick-advance]');
     btn?.addEventListener('click', () => {
       if (isLast) {
+        audioManager.stopAlderwickVoice();
         onDone();
         return;
       }
       index += 1;
       renderPage();
     });
+    if (page.voiceId) {
+      audioManager.playAlderwickVoice(page.voiceId);
+    }
     // Keep keyboard users on the conversation.
     btn?.focus({ preventScroll: true });
   };
