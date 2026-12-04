@@ -6,6 +6,7 @@ final class EldermereViewController: UIViewController {
     private let sizzleStore = UserDefaultsSizzleStore()
     private var sizzleStateMachine: SizzleIntroStateMachine
     private let hapticEngine = HapticEngine()
+    private let audioEngine = EldermereAudioEngine()
 
     private let webContainerView = UIView()
     private var webView: WKWebView?
@@ -49,6 +50,7 @@ final class EldermereViewController: UIViewController {
 
     deinit {
         cancelAllTimers()
+        audioEngine.stopAll()
         releaseSizzlePlayer(detachOverlay: true)
         tearDownWebView()
     }
@@ -111,6 +113,7 @@ final class EldermereViewController: UIViewController {
     func handleAppWillResignActive() {
         isAppActive = false
         handleSizzleAction(sizzleStateMachine.onAppPaused())
+        audioEngine.setSuspended(true)
         loadingOverlayView?.pauseAnimations()
         hapticEngine.releaseGenerators()
         suspendWebViewMediaPlayback(true)
@@ -120,11 +123,10 @@ final class EldermereViewController: UIViewController {
     func handleAppDidEnterBackground() {
         isAppActive = false
         handleSizzleAction(sizzleStateMachine.onAppPaused())
+        audioEngine.setSuspended(true)
         loadingOverlayView?.pauseAnimations()
         hapticEngine.releaseGenerators()
-        if sizzlePlayer != nil {
-            restoreAmbientAudioSession()
-        }
+        restoreAmbientAudioSession()
         suspendWebViewMediaPlayback(true)
         syncWebViewActivityState()
     }
@@ -134,6 +136,7 @@ final class EldermereViewController: UIViewController {
         suspendWebViewMediaPlayback(false)
         loadingOverlayView?.resumeAnimations()
         handleSizzleAction(sizzleStateMachine.onAppResumed())
+        audioEngine.setSuspended(sizzleStateMachine.isSizzleOverlayActive)
         if isPageLoaded {
             injectSafeAreaInsets(latestSafeAreaInsets)
         }
@@ -187,6 +190,7 @@ final class EldermereViewController: UIViewController {
 
     private func startNewSession() {
         cancelAllTimers()
+        audioEngine.stopAll()
         releaseSizzlePlayer(detachOverlay: true)
         tearDownWebView()
         stateClearedOverlayView?.reset()
@@ -208,6 +212,7 @@ final class EldermereViewController: UIViewController {
         hasNotifiedSizzleFinished = false
 
         sizzleStateMachine = SizzleIntroStateMachine(store: sizzleStore)
+        audioEngine.setSuspended(!isAppActive || sizzleStateMachine.isSizzleOverlayActive)
         setupSizzleOverlayForSession()
 
         let loadingOverlay = LoadingOverlayView()
@@ -438,6 +443,7 @@ final class EldermereViewController: UIViewController {
                 handleSizzleAction(sizzleStateMachine.onPlaybackErrorOrTimeout())
                 return
             }
+            audioEngine.setSuspended(true)
             configureAudioSessionForSizzle()
             applySizzleVolume()
             player.play()
@@ -455,7 +461,8 @@ final class EldermereViewController: UIViewController {
         sizzlePrepareTimeoutWorkItem = nil
         sizzlePlayer?.volume = 0
         sizzlePlayer?.pause()
-        restoreAmbientAudioSession()
+        audioEngine.activateSession()
+        audioEngine.setSuspended(!isAppActive)
 
         notifyWebViewSizzleFinished()
         syncWebViewActivityState()
@@ -601,6 +608,7 @@ final class EldermereViewController: UIViewController {
         guard !isResettingAppState else { return }
         isResettingAppState = true
         cancelAllTimers()
+        audioEngine.stopAll()
         releaseSizzlePlayer(detachOverlay: true)
         restoreAmbientAudioSession()
         if isPageLoaded {
@@ -696,6 +704,30 @@ extension EldermereViewController: WKScriptMessageHandler {
             hapticEngine.trigger(style)
         case "resetAppStateAndExit":
             handleSecretStateReset()
+        case "audioPlayMusic":
+            if let track = body["track"] as? String {
+                let loop = (body["loop"] as? Bool) ?? true
+                audioEngine.playMusic(track: track, loop: loop)
+            }
+        case "audioStopMusic":
+            audioEngine.stopMusic()
+        case "audioPlayVoice":
+            if let lineId = body["lineId"] as? String {
+                audioEngine.playVoice(lineId: lineId)
+            }
+        case "audioStopVoice":
+            audioEngine.stopVoice()
+        case "audioSetMuted":
+            let muted = (body["muted"] as? Bool) ?? false
+            audioEngine.setMuted(muted)
+        case "audioPreloadMusic":
+            if let track = body["track"] as? String {
+                audioEngine.preloadMusic(track: track)
+            }
+        case "audioPreloadVoice":
+            if let lineId = body["lineId"] as? String {
+                audioEngine.preloadVoice(lineId: lineId)
+            }
         default:
             break
         }

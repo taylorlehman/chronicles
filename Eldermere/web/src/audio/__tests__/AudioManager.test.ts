@@ -695,9 +695,10 @@ describe('AudioManager & sfxSynth', () => {
     // Both voice and music start synchronously without re-fetching or re-decoding!
     expect(ctx.decodeCalls).toHaveLength(2);
     expect(env.fetchSpy).toHaveBeenCalledTimes(2);
-    expect(ctx.bufferSources).toHaveLength(2);
-    expect(ctx.bufferSources[0].buffer?.tag).toBe(ALDERWICK_VOICE_PATHS.tutorial_intro_1);
-    expect(ctx.bufferSources[1].buffer?.tag).toBe(MUSIC_TRACK_PATHS['civ-select']);
+    const playbackSources = ctx.bufferSources.filter((s) => Boolean(s.buffer?.tag));
+    expect(playbackSources).toHaveLength(2);
+    expect(playbackSources[0].buffer?.tag).toBe(ALDERWICK_VOICE_PATHS.tutorial_intro_1);
+    expect(playbackSources[1].buffer?.tag).toBe(MUSIC_TRACK_PATHS['civ-select']);
     expect(ctx.gainNodes[0].gain.value).toBeCloseTo(0.025, 4);
   });
 
@@ -947,5 +948,183 @@ describe('AudioManager & sfxSynth', () => {
     manager.playAlderwickVoice('tutorial_intro_1');
     vi.advanceTimersByTime(200);
     expect(latest.volume).toBeCloseTo(0.025, 3);
+  });
+
+  it('does not deadlock gesture unlock() when a pre-gesture ctx.resume() promise hangs forever', async () => {
+    env = installMockBrowserEnv({ initialCtxState: 'suspended' });
+    const origCreate = (globalThis.window as unknown as { AudioContext: new () => MockAudioContext })
+      .AudioContext;
+    let allowGestureResume = false;
+    let resolveGestureResume!: () => void;
+    const CustomAudioContext = function () {
+      const inst = new origCreate();
+      inst.state = 'suspended';
+      inst.resume = vi.fn(() => {
+        inst.resumeCalls += 1;
+        if (!allowGestureResume) {
+          // Pre-gesture resume promise never settles and leaves ctx suspended
+          return new Promise<void>(() => {});
+        }
+        return new Promise<void>((resolve) => {
+          resolveGestureResume = () => {
+            inst.state = 'running';
+            resolve();
+          };
+        });
+      });
+      return inst;
+    } as unknown as typeof AudioContext;
+
+    (globalThis.window as unknown as { AudioContext: typeof AudioContext }).AudioContext =
+      CustomAudioContext;
+    (globalThis as Record<string, unknown>).AudioContext = CustomAudioContext;
+
+    manager = new AudioManager();
+    manager.init();
+
+    manager.playMusic('civ-select');
+    await flushMicrotasks();
+
+    const hungCtx = env.audioCtxInstances[0];
+    const preGestureResumeCalls = hungCtx.resumeCalls;
+    expect(preGestureResumeCalls).toBeGreaterThanOrEqual(1);
+    expect(hungCtx.state).toBe('suspended');
+    expect(hungCtx.bufferSources).toHaveLength(0);
+    expect(env.windowListeners.get('touchend')?.size ?? 0).toBe(1);
+    expect(env.windowListeners.get('click')?.size ?? 0).toBe(1);
+
+    // User gesture fires unlock() -> MUST call ctx.resume() again instead of deadlocking
+    allowGestureResume = true;
+    const touchendHandlers = Array.from(env.windowListeners.get('touchend') ?? []);
+    touchendHandlers[0]();
+    expect(hungCtx.resumeCalls).toBe(preGestureResumeCalls + 1);
+
+    resolveGestureResume();
+    await flushMicrotasks();
+
+    expect(hungCtx.state).toBe('running');
+    expect(env.windowListeners.get('touchend')?.size ?? 0).toBe(0);
+    const musicSources = hungCtx.bufferSources.filter(
+      (s) => s.buffer?.tag === MUSIC_TRACK_PATHS['civ-select'],
+    );
+    expect(musicSources).toHaveLength(1);
+    expect(musicSources[0].started).toBe(true);
+  });
+
+  it('recovers playback and SFX when iOS AudioContext enters interrupted state', async () => {
+    env = installMockBrowserEnv({ initialCtxState: 'running' });
+    manager = new AudioManager();
+    manager.init();
+
+    manager.playMusic('ingame-humans');
+    await flushMicrotasks();
+
+    const ctx = env.audioCtxInstances[0];
+    expect(ctx.bufferSources).toHaveLength(1);
+
+    // Simulate iOS WebKit transitioning AudioContext to 'interrupted' after backgrounding
+    ctx.state = 'interrupted' as AudioContextState;
+    ctx.keepSuspendedOnResume = true;
+
+    const sfxBeforeUnlock = vi.fn((c: AudioContext) => playUiTap(c));
+    manager.playSfx(sfxBeforeUnlock);
+    expect(ctx.resumeCalls).toBe(1);
+    expect(sfxBeforeUnlock).not.toHaveBeenCalled();
+    expect(env.windowListeners.get('pointerdown')?.size ?? 0).toBe(1);
+
+    // Next tap allows resume() -> transitions from 'interrupted' back to 'running' and plays SFX
+    ctx.keepSuspendedOnResume = false;
+    manager.playSfx((c) => playUiTap(c));
+    expect(ctx.resumeCalls).toBe(2);
+    expect(ctx.state).toBe('running');
+    expect(ctx.oscillatorsCreated).toBeGreaterThan(0);
+
+    // Also verify unlock() directly recovers from 'interrupted'
+    ctx.state = 'interrupted' as AudioContextState;
+    manager.unlock();
+    expect(ctx.resumeCalls).toBe(3);
+    expect(ctx.state).toBe('running');
+    expect(env.windowListeners.get('pointerdown')?.size ?? 0).toBe(0);
+  });
+
+  it('delegates music, voice, mute, and preloads to window.EldermereIOS without fetching/decoding while keeping Web Audio SFX working', async () => {
+    env = installMockBrowserEnv({ initialCtxState: 'running' });
+    const iosBridge = {
+      playMusic: vi.fn(),
+      stopMusic: vi.fn(),
+      playVoice: vi.fn(),
+      stopVoice: vi.fn(),
+      setAudioMuted: vi.fn(),
+      preloadMusic: vi.fn(),
+      preloadVoice: vi.fn(),
+    };
+    (globalThis as unknown as { window: { EldermereIOS?: typeof iosBridge } }).window.EldermereIOS =
+      iosBridge;
+
+    manager = new AudioManager();
+    expect(iosBridge.setAudioMuted).toHaveBeenCalledWith(false);
+    manager.init();
+
+    await manager.preloadMusic('civ-select');
+    expect(iosBridge.preloadMusic).toHaveBeenCalledWith('civ-select');
+
+    await manager.preloadVoices([
+      'tutorial_intro_1',
+      'tutorial_intro_2',
+      'tutorial_intro_1',
+      'tutorial_step_crown',
+      'tutorial_step_stars',
+    ]);
+    expect(iosBridge.preloadVoice).toHaveBeenCalledTimes(3);
+    expect(iosBridge.preloadVoice).toHaveBeenNthCalledWith(1, 'tutorial_intro_1');
+    expect(iosBridge.preloadVoice).toHaveBeenNthCalledWith(2, 'tutorial_intro_2');
+    expect(iosBridge.preloadVoice).toHaveBeenNthCalledWith(3, 'tutorial_step_crown');
+
+    manager.playMusic('civ-select');
+    expect(iosBridge.playMusic).toHaveBeenCalledWith('civ-select', true);
+    manager.playMusic('ingame-dwarves', { loop: false });
+    expect(iosBridge.playMusic).toHaveBeenCalledWith('ingame-dwarves', false);
+
+    manager.playAlderwickVoice('tutorial_intro_1');
+    expect(iosBridge.playVoice).toHaveBeenCalledWith('tutorial_intro_1');
+
+    // No Web Audio fetch() or decodeAudioData() should happen for music or voice
+    expect(env.fetchSpy).not.toHaveBeenCalled();
+    expect(env.audioCtxInstances).toHaveLength(0);
+
+    // Procedural SFX still runs through Web Audio
+    manager.playSfx((ctx) => playUiTap(ctx));
+    expect(env.audioCtxInstances).toHaveLength(1);
+    const sfxCtx = env.audioCtxInstances[0];
+    expect(sfxCtx.oscillatorsCreated).toBeGreaterThan(0);
+
+    // App lifecycle changes do NOT fight native bridge music/voice lifecycle
+    setAppActive(false);
+    expect(sfxCtx.state).toBe('suspended');
+    expect(iosBridge.stopMusic).not.toHaveBeenCalled();
+    expect(iosBridge.stopVoice).not.toHaveBeenCalled();
+    const playMusicCountBeforeActive = iosBridge.playMusic.mock.calls.length;
+    setAppActive(true);
+    expect(sfxCtx.state).toBe('running');
+    expect(iosBridge.playMusic).toHaveBeenCalledTimes(playMusicCountBeforeActive);
+
+    // Mute/unmute syncs to native bridge and blocks/resumes Web Audio SFX
+    manager.setMuted(true);
+    expect(env.storage.getItem(AUDIO_MUTE_STORAGE_KEY)).toBe('true');
+    expect(iosBridge.setAudioMuted).toHaveBeenLastCalledWith(true);
+    expect(iosBridge.stopVoice).toHaveBeenCalledTimes(1);
+    const oscBeforeMutedSfx = sfxCtx.oscillatorsCreated;
+    manager.playSfx((ctx) => playUiTap(ctx));
+    expect(sfxCtx.oscillatorsCreated).toBe(oscBeforeMutedSfx);
+
+    manager.setMuted(false);
+    expect(iosBridge.setAudioMuted).toHaveBeenLastCalledWith(false);
+    expect(sfxCtx.state).toBe('running');
+    expect(iosBridge.playMusic).toHaveBeenCalledTimes(playMusicCountBeforeActive);
+
+    manager.stopAlderwickVoice();
+    expect(iosBridge.stopVoice).toHaveBeenCalledTimes(2);
+    manager.stopMusic();
+    expect(iosBridge.stopMusic).toHaveBeenCalledTimes(1);
   });
 });

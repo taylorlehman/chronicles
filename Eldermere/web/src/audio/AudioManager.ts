@@ -1,4 +1,4 @@
-import { isAppActive, onAppActiveChange } from '../ui/androidBridge';
+import { type EldermereAndroidBridge, isAppActive, onAppActiveChange } from '../ui/androidBridge';
 import { ALDERWICK_VOICE_PATHS, type AlderwickVoiceId } from './alderwickVoices';
 import { MUSIC_TRACK_PATHS, type MusicTrackId } from './musicTracks';
 
@@ -23,6 +23,14 @@ const FADE_STEP_MS = 25;
 
 const MAX_DECODED_MUSIC_BUFFERS = 2;
 const MAX_DECODED_VOICE_BUFFERS = 16;
+const MAX_NATIVE_VOICE_PRELOADS = 3;
+const GESTURE_UNLOCK_EVENTS = [
+  'pointerdown',
+  'touchstart',
+  'touchend',
+  'click',
+  'keydown',
+] as const;
 
 interface AudioGraph {
   ctx: AudioContext;
@@ -192,9 +200,10 @@ export class AudioManager {
 
   private ctx: AudioContext | null = null;
   private audioGraph: AudioGraph | null = null;
-  private resumeInFlight = false;
+  private unlocked = false;
 
   private desiredMusicTrack: MusicTrackId | null = null;
+  private desiredMusicLoop = true;
   private currentWebMusic: ActiveWebMusicTrack | null = null;
   private fadingOutWebMusic = new Set<FadingWebMusicTrack>();
   private pausedMusic: PausedMusicState | null = null;
@@ -202,6 +211,7 @@ export class AudioManager {
   private currentWebVoice: ActiveWebVoiceClip | null = null;
   private pausedVoice: PausedVoiceState | null = null;
   private pendingVoiceId: AlderwickVoiceId | null = null;
+  private activeVoiceId: AlderwickVoiceId | null = null;
 
   // HTMLAudioElement fallback state (only used when fetch or decodeAudioData is unavailable)
   private currentHtmlMusic: ActiveHtmlMusicTrack | null = null;
@@ -243,15 +253,43 @@ export class AudioManager {
     this.syncLifecyclePlayback();
   };
 
+  private readonly onContextStateChangeBound = (): void => {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (this.isContextRunning(ctx)) {
+      this.unlocked = true;
+      this.removeGestureListeners();
+      return;
+    }
+    this.unlocked = false;
+    if (this.isContextResumable(ctx) && !this.muted && !this.sizzleBlocked) {
+      this.attachGestureListeners();
+    }
+  };
+
   constructor() {
     this.muted = readInitialMuteState();
     this.appActive = isAppActive();
     this.docHidden = isDocumentHidden();
+    try {
+      this.getNativeAudioBridge()?.setAudioMuted?.(this.muted);
+    } catch {
+      // Ignore native bridge errors
+    }
   }
 
   public init(): void {
     if (!this.muteExplicitlySet) {
-      this.muted = readInitialMuteState();
+      const storedMuted = readInitialMuteState();
+      const muteChanged = storedMuted !== this.muted;
+      this.muted = storedMuted;
+      if (muteChanged) {
+        try {
+          this.getNativeAudioBridge()?.setAudioMuted?.(this.muted);
+        } catch {
+          // Ignore native bridge errors
+        }
+      }
     }
     this.appActive = isAppActive();
     this.docHidden = isDocumentHidden();
@@ -272,19 +310,45 @@ export class AudioManager {
 
   public unlock(): void {
     const ctx = this.ensureAudioContext();
-    if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-      this.tryResumeAudioContext(ctx);
-      if ((ctx.state as string) !== 'suspended') {
-        this.removeGestureListeners();
+    if (!ctx || (ctx.state as string) === 'closed') {
+      this.removeGestureListeners();
+      if (!this.getNativeAudioBridge()) {
+        this.resumePendingPlayback();
       }
       return;
     }
 
-    this.removeGestureListeners();
-    this.resumePendingPlayback();
+    if (!this.unlocked || this.isContextResumable(ctx)) {
+      try {
+        if (
+          typeof ctx.createBuffer === 'function' &&
+          typeof ctx.createBufferSource === 'function'
+        ) {
+          const silentBuffer = ctx.createBuffer(1, 1, 22050);
+          const source = ctx.createBufferSource();
+          source.buffer = silentBuffer;
+          source.connect(ctx.destination);
+          source.start(0);
+        }
+      } catch {
+        // Ignore silent buffer unlock errors on minimal mocks or restricted contexts
+      }
+    }
+
+    this.tryResumeAudioContext(ctx);
   }
 
   public preloadMusic(track: MusicTrackId): Promise<void> {
+    const nativeBridge = this.getNativeAudioBridge();
+    if (nativeBridge) {
+      try {
+        nativeBridge.preloadMusic?.(track);
+      } catch {
+        // Ignore native bridge errors
+      }
+      return Promise.resolve();
+    }
+
     const src = MUSIC_TRACK_PATHS[track];
     if (!src || typeof fetch !== 'function') return Promise.resolve();
 
@@ -303,6 +367,25 @@ export class AudioManager {
   }
 
   public preloadVoices(ids: readonly AlderwickVoiceId[]): Promise<void> {
+    const nativeBridge = this.getNativeAudioBridge();
+    if (nativeBridge) {
+      const uniqueIds: AlderwickVoiceId[] = [];
+      for (const id of ids) {
+        if (ALDERWICK_VOICE_PATHS[id] && !uniqueIds.includes(id)) {
+          uniqueIds.push(id);
+          if (uniqueIds.length >= MAX_NATIVE_VOICE_PRELOADS) break;
+        }
+      }
+      for (const id of uniqueIds) {
+        try {
+          nativeBridge.preloadVoice?.(id);
+        } catch {
+          // Ignore native bridge errors
+        }
+      }
+      return Promise.resolve();
+    }
+
     if (typeof fetch !== 'function' || ids.length === 0) return Promise.resolve();
 
     const uniqueIds: AlderwickVoiceId[] = [];
@@ -334,9 +417,23 @@ export class AudioManager {
     );
   }
 
-  public playMusic(track: MusicTrackId): void {
+  public playMusic(track: MusicTrackId, opts?: { loop?: boolean }): void {
     const previousDesired = this.desiredMusicTrack;
+    const loop = opts?.loop ?? true;
     this.desiredMusicTrack = track;
+    this.desiredMusicLoop = loop;
+
+    const nativeBridge = this.getNativeAudioBridge();
+    if (nativeBridge) {
+      this.musicGeneration += 1;
+      this.pausedMusic = null;
+      try {
+        nativeBridge.playMusic!(track, loop);
+      } catch {
+        // Ignore native bridge errors
+      }
+      return;
+    }
 
     if (this.canUseWebAudioPipeline()) {
       const ctx = this.ensureAudioContext();
@@ -345,7 +442,7 @@ export class AudioManager {
       // Already playing this track
       if (this.currentWebMusic && this.currentWebMusic.track === track) {
         if (!this.isPlaybackBlocked()) {
-          if (ctx.state === 'suspended') {
+          if (this.isContextResumable(ctx)) {
             this.requestContextResume(ctx);
           } else {
             this.updateMusicBusGainForCurrentState(DUCK_DURATION_MS);
@@ -361,7 +458,7 @@ export class AudioManager {
       const cached = getLruEntry(this.decodedMusicBuffers, track);
       if (cached) {
         if (!this.isPlaybackBlocked()) {
-          if (ctx.state === 'suspended') {
+          if (this.isContextResumable(ctx)) {
             this.requestContextResume(ctx);
           } else {
             const offset =
@@ -375,7 +472,7 @@ export class AudioManager {
 
       // If same track decode is already in flight, don't cancel our own decode.
       if (previousDesired === track && this.inFlightMusicDecodes.has(track)) {
-        if (!this.isPlaybackBlocked() && ctx.state === 'suspended') {
+        if (!this.isPlaybackBlocked() && this.isContextResumable(ctx)) {
           this.requestContextResume(ctx);
         }
         return;
@@ -393,7 +490,7 @@ export class AudioManager {
 
       const bufferPromise = this.ensureMusicBuffer(track);
 
-      if (!this.isPlaybackBlocked() && ctx.state === 'suspended') {
+      if (!this.isPlaybackBlocked() && this.isContextResumable(ctx)) {
         this.requestContextResume(ctx);
       }
 
@@ -401,8 +498,8 @@ export class AudioManager {
         if (!buffer || token !== this.musicGeneration || this.desiredMusicTrack !== track) return;
         if (this.isPlaybackBlocked()) return;
         const activeCtx = this.ensureAudioContext();
-        if (!activeCtx || activeCtx.state === 'closed') return;
-        if (activeCtx.state === 'suspended') {
+        if (!activeCtx || (activeCtx.state as string) === 'closed') return;
+        if (this.isContextResumable(activeCtx)) {
           this.requestContextResume(activeCtx);
           return;
         }
@@ -441,7 +538,17 @@ export class AudioManager {
   public stopMusic(): void {
     this.musicGeneration += 1;
     this.desiredMusicTrack = null;
+    this.desiredMusicLoop = true;
     this.pausedMusic = null;
+
+    const nativeBridge = this.getNativeAudioBridge();
+    if (nativeBridge) {
+      try {
+        nativeBridge.stopMusic?.();
+      } catch {
+        // Ignore native bridge errors
+      }
+    }
 
     if (this.currentWebMusic) {
       const old = this.currentWebMusic;
@@ -463,12 +570,27 @@ export class AudioManager {
 
     if (this.muted) {
       this.pendingVoiceId = null;
-      this.restoreMusicAfterVoice();
+      this.activeVoiceId = null;
+      if (!this.getNativeAudioBridge()) {
+        this.restoreMusicAfterVoice();
+      }
       return;
     }
 
     const src = ALDERWICK_VOICE_PATHS[id];
     if (!src) return;
+
+    const nativeBridge = this.getNativeAudioBridge();
+    if (nativeBridge) {
+      this.pendingVoiceId = null;
+      this.activeVoiceId = id;
+      try {
+        nativeBridge.playVoice!(id);
+      } catch {
+        // Ignore native bridge errors
+      }
+      return;
+    }
 
     if (this.canUseWebAudioPipeline()) {
       const ctx = this.ensureAudioContext();
@@ -479,7 +601,7 @@ export class AudioManager {
       const cached = getLruEntry(this.decodedVoiceBuffers, id);
       if (cached) {
         if (!this.isPlaybackBlocked()) {
-          if (ctx.state === 'suspended') {
+          if (this.isContextResumable(ctx)) {
             this.requestContextResume(ctx);
           } else {
             this.pendingVoiceId = null;
@@ -491,7 +613,7 @@ export class AudioManager {
 
       const bufferPromise = this.ensureVoiceBuffer(id);
 
-      if (!this.isPlaybackBlocked() && ctx.state === 'suspended') {
+      if (!this.isPlaybackBlocked() && this.isContextResumable(ctx)) {
         this.requestContextResume(ctx);
       }
 
@@ -505,8 +627,8 @@ export class AudioManager {
         }
         if (this.isPlaybackBlocked()) return;
         const activeCtx = this.ensureAudioContext();
-        if (!activeCtx || activeCtx.state === 'closed') return;
-        if (activeCtx.state === 'suspended') {
+        if (!activeCtx || (activeCtx.state as string) === 'closed') return;
+        if (this.isContextResumable(activeCtx)) {
           this.requestContextResume(activeCtx);
           return;
         }
@@ -557,8 +679,18 @@ export class AudioManager {
   public stopAlderwickVoice(): void {
     this.voiceGeneration += 1;
     this.pendingVoiceId = null;
+    this.activeVoiceId = null;
     this.pausedVoice = null;
     this.stopCurrentVoiceNodes();
+    const nativeBridge = this.getNativeAudioBridge();
+    if (nativeBridge) {
+      try {
+        nativeBridge.stopVoice?.();
+      } catch {
+        // Ignore native bridge errors
+      }
+      return;
+    }
     this.restoreMusicAfterVoice();
   }
 
@@ -566,41 +698,17 @@ export class AudioManager {
     if (this.isPlaybackBlocked()) return;
 
     const ctx = this.ensureAudioContext();
-    if (!ctx || ctx.state === 'closed') return;
+    if (!ctx || (ctx.state as string) === 'closed') return;
 
-    if (ctx.state === 'suspended') {
-      if (typeof ctx.resume !== 'function') return;
+    if (this.isContextResumable(ctx)) {
       this.attachGestureListeners();
-      try {
-        const res = ctx.resume();
-        if ((ctx.state as string) !== 'suspended') {
-          this.removeGestureListeners();
-          this.resumePendingPlayback();
-          try {
-            fn(ctx);
-          } catch {
-            // Ignore SFX callback errors
-          }
-          return;
+      this.tryResumeAudioContext(ctx, () => {
+        try {
+          fn(ctx);
+        } catch {
+          // Ignore SFX callback errors
         }
-        if (res && typeof res.then === 'function') {
-          res
-            .then(() => {
-              if (!this.isPlaybackBlocked() && ctx.state !== 'suspended' && ctx.state !== 'closed') {
-                this.removeGestureListeners();
-                this.resumePendingPlayback();
-                try {
-                  fn(ctx);
-                } catch {
-                  // Ignore SFX callback errors
-                }
-              }
-            })
-            .catch(() => {});
-        }
-      } catch {
-        // Ignore resume errors
-      }
+      });
       return;
     }
 
@@ -621,6 +729,12 @@ export class AudioManager {
     const changed = next !== this.muted;
     this.muted = next;
     writeMuteState(next);
+
+    try {
+      this.getNativeAudioBridge()?.setAudioMuted?.(next);
+    } catch {
+      // Ignore native bridge errors
+    }
 
     if (next) {
       this.stopAlderwickVoice();
@@ -680,10 +794,12 @@ export class AudioManager {
     }
 
     this.pendingVoiceId = null;
+    this.activeVoiceId = null;
     this.pausedVoice = null;
     this.stopCurrentVoiceNodes();
 
     this.desiredMusicTrack = null;
+    this.desiredMusicLoop = true;
     this.pausedMusic = null;
     if (this.currentWebMusic) {
       this.teardownWebMusic(this.currentWebMusic);
@@ -718,16 +834,21 @@ export class AudioManager {
     this.pendingPreloadMusic = [];
     this.pendingPreloadVoices = [];
     this.audioGraph = null;
-    this.resumeInFlight = false;
+    this.unlocked = false;
 
-    if (this.ctx && typeof this.ctx.close === 'function' && this.ctx.state !== 'closed') {
-      try {
-        const res = this.ctx.close();
-        if (res && typeof res.catch === 'function') {
-          res.catch(() => {});
+    if (this.ctx) {
+      if (typeof this.ctx.removeEventListener === 'function') {
+        this.ctx.removeEventListener('statechange', this.onContextStateChangeBound);
+      }
+      if (typeof this.ctx.close === 'function' && this.ctx.state !== 'closed') {
+        try {
+          const res = this.ctx.close();
+          if (res && typeof res.catch === 'function') {
+            res.catch(() => {});
+          }
+        } catch {
+          // Ignore close errors
         }
-      } catch {
-        // Ignore close errors
       }
     }
     this.ctx = null;
@@ -735,12 +856,40 @@ export class AudioManager {
     this.initialized = false;
   }
 
+  private getNativeAudioBridge(): EldermereAndroidBridge | null {
+    if (typeof window === 'undefined') return null;
+    const bridge = window.EldermereIOS ?? window.EldermereAndroid;
+    if (
+      bridge &&
+      typeof bridge.playMusic === 'function' &&
+      typeof bridge.playVoice === 'function'
+    ) {
+      return bridge;
+    }
+    return null;
+  }
+
+  private isContextRunning(ctx: AudioContext | null | undefined): boolean {
+    return Boolean(ctx && ctx.state === 'running');
+  }
+
+  private isContextResumable(ctx: AudioContext | null | undefined): boolean {
+    if (!ctx) return false;
+    const state = ctx.state as string;
+    return state !== 'running' && state !== 'closed';
+  }
+
   private isPlaybackBlocked(): boolean {
     return this.muted || this.sizzleBlocked || !this.appActive || this.docHidden;
   }
 
   private isVoiceSpeaking(): boolean {
-    return this.currentWebVoice !== null || this.currentHtmlVoice !== null || this.pausedVoice !== null;
+    return (
+      this.currentWebVoice !== null ||
+      this.currentHtmlVoice !== null ||
+      this.pausedVoice !== null ||
+      this.activeVoiceId !== null
+    );
   }
 
   private getTargetMusicVolume(track: MusicTrackId): number {
@@ -760,7 +909,7 @@ export class AudioManager {
   }
 
   private ensureAudioContext(): AudioContext | null {
-    if (this.ctx && this.ctx.state !== 'closed') {
+    if (this.ctx && (this.ctx.state as string) !== 'closed') {
       return this.ctx;
     }
     const Ctor = getAudioContextCtor();
@@ -769,6 +918,10 @@ export class AudioManager {
       const ctx = new Ctor();
       this.ctx = ctx;
       this.audioGraph = null;
+      this.unlocked = this.isContextRunning(ctx);
+      if (typeof ctx.addEventListener === 'function') {
+        ctx.addEventListener('statechange', this.onContextStateChangeBound);
+      }
       this.warmPreloadedCaches(ctx);
       return ctx;
     } catch {
@@ -1027,7 +1180,7 @@ export class AudioManager {
 
   private startWebMusicTrack(track: MusicTrackId, buffer: AudioBuffer, offsetSec: number): void {
     const ctx = this.ctx;
-    if (!ctx || ctx.state === 'closed' || ctx.state === 'suspended') return;
+    if (!ctx || !this.isContextRunning(ctx)) return;
     const graph = this.ensureAudioGraph(ctx);
 
     const hadPrevious = this.currentWebMusic !== null;
@@ -1040,7 +1193,7 @@ export class AudioManager {
     const startOffset = normalizeLoopOffset(offsetSec, buffer.duration);
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.loop = true;
+    source.loop = this.desiredMusicLoop;
 
     const trackGain = ctx.createGain();
     const now = ctx.currentTime;
@@ -1081,7 +1234,7 @@ export class AudioManager {
 
   private startWebVoiceClip(id: AlderwickVoiceId, buffer: AudioBuffer, offsetSec: number): void {
     const ctx = this.ctx;
-    if (!ctx || ctx.state === 'closed' || ctx.state === 'suspended') return;
+    if (!ctx || !this.isContextRunning(ctx)) return;
     const graph = this.ensureAudioGraph(ctx);
 
     const source = ctx.createBufferSource();
@@ -1116,7 +1269,7 @@ export class AudioManager {
 
   private fadeOutAndRetireWebMusic(entry: ActiveWebMusicTrack, durationMs: number): void {
     const ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running' || durationMs <= 0) {
+    if (!ctx || !this.isContextRunning(ctx) || durationMs <= 0) {
       this.teardownWebMusic(entry);
       return;
     }
@@ -1165,7 +1318,7 @@ export class AudioManager {
   }
 
   private suspendAudioContext(): void {
-    if (!this.ctx || this.ctx.state !== 'running' || typeof this.ctx.suspend !== 'function') return;
+    if (!this.ctx || !this.isContextRunning(this.ctx) || typeof this.ctx.suspend !== 'function') return;
     try {
       const res = this.ctx.suspend();
       if (res && typeof res.catch === 'function') {
@@ -1177,43 +1330,59 @@ export class AudioManager {
   }
 
   private requestContextResume(ctx: AudioContext): void {
-    if (ctx.state !== 'suspended' || typeof ctx.resume !== 'function') return;
+    if (!this.isContextResumable(ctx) || typeof ctx.resume !== 'function') return;
     this.attachGestureListeners();
     this.tryResumeAudioContext(ctx);
   }
 
-  private tryResumeAudioContext(ctx: AudioContext): void {
-    if (ctx.state !== 'suspended' || typeof ctx.resume !== 'function') return;
-    if (this.resumeInFlight) return;
+  private tryResumeAudioContext(ctx: AudioContext, onRunning?: () => void): void {
+    if ((ctx.state as string) === 'closed') return;
 
-    this.resumeInFlight = true;
+    if (this.isContextRunning(ctx)) {
+      this.unlocked = true;
+      this.removeGestureListeners();
+      if (!this.isPlaybackBlocked()) {
+        if (!this.getNativeAudioBridge()) {
+          this.resumePendingPlayback();
+        }
+        onRunning?.();
+      }
+      return;
+    }
+
+    if (typeof ctx.resume !== 'function') return;
+
     try {
       const res = ctx.resume();
-      if ((ctx.state as string) !== 'suspended') {
-        this.resumeInFlight = false;
+      if (this.isContextRunning(ctx)) {
+        this.unlocked = true;
         this.removeGestureListeners();
-        this.resumePendingPlayback();
+        if (!this.isPlaybackBlocked()) {
+          if (!this.getNativeAudioBridge()) {
+            this.resumePendingPlayback();
+          }
+          onRunning?.();
+        }
         return;
       }
       if (res && typeof res.then === 'function') {
         res
           .then(() => {
-            this.resumeInFlight = false;
-            if (this.ctx === ctx && ctx.state !== 'suspended' && ctx.state !== 'closed') {
+            if (this.ctx === ctx && this.isContextRunning(ctx)) {
+              this.unlocked = true;
               this.removeGestureListeners();
               if (!this.isPlaybackBlocked()) {
-                this.resumePendingPlayback();
+                if (!this.getNativeAudioBridge()) {
+                  this.resumePendingPlayback();
+                }
+                onRunning?.();
               }
             }
           })
-          .catch(() => {
-            this.resumeInFlight = false;
-          });
-      } else {
-        this.resumeInFlight = false;
+          .catch(() => {});
       }
     } catch {
-      this.resumeInFlight = false;
+      // Ignore resume errors
     }
   }
 
@@ -1223,9 +1392,9 @@ export class AudioManager {
     if (!target || typeof target.addEventListener !== 'function') return;
 
     this.gestureListenersAttached = true;
-    target.addEventListener('pointerdown', this.onGestureBound, { capture: true, passive: true });
-    target.addEventListener('touchstart', this.onGestureBound, { capture: true, passive: true });
-    target.addEventListener('keydown', this.onGestureBound, { capture: true, passive: true });
+    for (const eventName of GESTURE_UNLOCK_EVENTS) {
+      target.addEventListener(eventName, this.onGestureBound, { capture: true, passive: true });
+    }
   }
 
   private removeGestureListeners(): void {
@@ -1234,9 +1403,9 @@ export class AudioManager {
     this.gestureListenersAttached = false;
     if (!target || typeof target.removeEventListener !== 'function') return;
 
-    target.removeEventListener('pointerdown', this.onGestureBound, { capture: true });
-    target.removeEventListener('touchstart', this.onGestureBound, { capture: true });
-    target.removeEventListener('keydown', this.onGestureBound, { capture: true });
+    for (const eventName of GESTURE_UNLOCK_EVENTS) {
+      target.removeEventListener(eventName, this.onGestureBound, { capture: true });
+    }
   }
 
   private getEventTarget(): EventTarget | null {
@@ -1257,9 +1426,16 @@ export class AudioManager {
       return;
     }
 
+    if (this.getNativeAudioBridge()) {
+      if (this.ctx && this.isContextResumable(this.ctx)) {
+        this.requestContextResume(this.ctx);
+      }
+      return;
+    }
+
     if (this.canUseWebAudioPipeline()) {
       const ctx = this.ensureAudioContext();
-      if (ctx && ctx.state === 'suspended') {
+      if (ctx && this.isContextResumable(ctx)) {
         this.requestContextResume(ctx);
         return;
       }
@@ -1269,11 +1445,11 @@ export class AudioManager {
   }
 
   private resumePendingPlayback(): void {
-    if (this.isPlaybackBlocked()) return;
+    if (this.isPlaybackBlocked() || this.getNativeAudioBridge()) return;
 
     if (this.canUseWebAudioPipeline()) {
       const ctx = this.ensureAudioContext();
-      if (!ctx || ctx.state === 'closed' || ctx.state === 'suspended') return;
+      if (!ctx || !this.isContextRunning(ctx)) return;
 
       if (this.pausedVoice) {
         const paused = this.pausedVoice;
@@ -1288,7 +1464,7 @@ export class AudioManager {
       }
 
       if (this.desiredMusicTrack) {
-        this.playMusic(this.desiredMusicTrack);
+        this.playMusic(this.desiredMusicTrack, { loop: this.desiredMusicLoop });
       }
       return;
     }
@@ -1417,7 +1593,7 @@ export class AudioManager {
 
     const src = MUSIC_TRACK_PATHS[track];
     if (!src) return;
-    const el = createAudioElement(src, true);
+    const el = createAudioElement(src, this.desiredMusicLoop);
     if (!el) return;
 
     const targetVol = this.getTargetMusicVolume(track);

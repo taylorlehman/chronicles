@@ -210,6 +210,43 @@ public enum EldermereBridgeScript {
             },
             shouldAutoStartTutorial: function() {
               return \(autoStartLiteral);
+            },
+            playMusic: function(track, loop) {
+              postToNative({
+                type: 'audioPlayMusic',
+                track: track == null ? '' : String(track),
+                loop: loop === undefined ? true : Boolean(loop)
+              });
+            },
+            stopMusic: function() {
+              postToNative({ type: 'audioStopMusic' });
+            },
+            playVoice: function(lineId) {
+              postToNative({
+                type: 'audioPlayVoice',
+                lineId: lineId == null ? '' : String(lineId)
+              });
+            },
+            stopVoice: function() {
+              postToNative({ type: 'audioStopVoice' });
+            },
+            setAudioMuted: function(muted) {
+              postToNative({
+                type: 'audioSetMuted',
+                muted: Boolean(muted)
+              });
+            },
+            preloadMusic: function(track) {
+              postToNative({
+                type: 'audioPreloadMusic',
+                track: track == null ? '' : String(track)
+              });
+            },
+            preloadVoice: function(lineId) {
+              postToNative({
+                type: 'audioPreloadVoice',
+                lineId: lineId == null ? '' : String(lineId)
+              });
             }
           };
         })();

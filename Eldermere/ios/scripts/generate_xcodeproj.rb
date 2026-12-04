@@ -74,6 +74,7 @@ app_source_files = [
   [support_group, 'SizzleIntroSupport.swift'],
   [support_group, 'AssetPathResolver.swift'],
   [support_group, 'HapticEngine.swift'],
+  [support_group, 'EldermereAudioEngine.swift'],
   [ui_group, 'EldermereColors.swift'],
   [ui_group, 'LoadingOverlayView.swift'],
   [ui_group, 'SizzleOverlayView.swift'],
@@ -112,6 +113,7 @@ test_source_files = %w[
   WebBridgeSupportTests.swift
   SizzleIntroSupportTests.swift
   AssetPathResolverTests.swift
+  EldermereAudioEngineTests.swift
 ]
 
 test_source_files.each do |filename|

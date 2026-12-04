@@ -10,13 +10,14 @@
 		03E81A49EBF8351DD82EDDC3 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAE132570F23DFC539E06999 /* AppDelegate.swift */; };
 		2613B05C5B7426A475BC5332 /* SizzleIntroSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DE50E4574D88E5BEEAA60DB /* SizzleIntroSupport.swift */; };
 		33EA759E1CDADCC66A13BC9E /* StateClearedOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7BC90D5972156EF12D01C46 /* StateClearedOverlayView.swift */; };
+		64DC15C0BC31BC0B328482D8 /* EldermereAudioEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89EECDD964790B185587E52E /* EldermereAudioEngineTests.swift */; };
 		70CED2DFA580F8F79145EDE3 /* WebBridgeSupportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B7117B87FCE92DD64E36C68 /* WebBridgeSupportTests.swift */; };
 		71C5C4202525504FA4F810FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = FA91FD5D718574C308DA45DE /* LaunchScreen.storyboard */; };
 		891BF12D761C626AD7CEA430 /* AssetPathResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2054EA97301E449440711A2C /* AssetPathResolverTests.swift */; };
-		A1B2C3D4E5F6001122334455 /* BatteryLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6001122334456 /* BatteryLifecycleTests.swift */; };
 		9332148B1ADCDB283A349F92 /* EldermereAssetSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 567BC1D751D070C3DAAB5BA1 /* EldermereAssetSchemeHandler.swift */; };
 		9F118F6AC2667AF078F787C7 /* eldermere_sizzle.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 10C4769999A592D40EEB0C7E /* eldermere_sizzle.mp4 */; };
 		9FE8E16C2F97F577316AF82F /* SizzleOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B2300A5AFB0B7E8DD8961DC /* SizzleOverlayView.swift */; };
+		A1B2C3D4E5F6001122334455 /* BatteryLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6001122334456 /* BatteryLifecycleTests.swift */; };
 		B0D8CCDE2F36356230E3AC35 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D7E446CBC624C7B45999CD9B /* Assets.xcassets */; };
 		B3F67228F7B760FBCF732A5D /* WebBridgeSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBF13792452585CEDE490151 /* WebBridgeSupport.swift */; };
 		B583E82D64B20C8250CC5D6D /* eldermere_sizzle_land.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 4DAAD2DCAE3B6F1EDA4DC223 /* eldermere_sizzle_land.mp4 */; };
@@ -25,6 +26,7 @@
 		DBE7CFF1AE02A581286C9740 /* SizzleIntroSupportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C63AEEC0828F7B36C9B80BEE /* SizzleIntroSupportTests.swift */; };
 		DC1F8C77FCB348AB2B14BF7F /* LoadingOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5853F7890155375D0B1B5A58 /* LoadingOverlayView.swift */; };
 		E081316E001EAD8719276F02 /* HapticEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D45EE2F09DE1CBE1064D7C /* HapticEngine.swift */; };
+		EF3EC318FB357A15689C03B3 /* EldermereAudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB6D80503504154549016409 /* EldermereAudioEngine.swift */; };
 		F1783143EFA1B8AE7FE8B6F9 /* www in Resources */ = {isa = PBXBuildFile; fileRef = 956EBADB85677D760B8B8E87 /* www */; };
 		FC5CBDD6497FED714DBB9659 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B45EC7AB2D6A4CA5D20B8A11 /* Foundation.framework */; };
 		FF3AA0C3D6EA52632E98602B /* EldermereViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A8D24E235C05FFCAEB27E28 /* EldermereViewController.swift */; };
@@ -53,12 +55,14 @@
 		6DE50E4574D88E5BEEAA60DB /* SizzleIntroSupport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SizzleIntroSupport.swift; sourceTree = "<group>"; };
 		7537B0E9BF0EB5DA8B14679C /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		83A18E2AF1AFEB96FFB1AFD8 /* AssetPathResolver.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AssetPathResolver.swift; sourceTree = "<group>"; };
+		89EECDD964790B185587E52E /* EldermereAudioEngineTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EldermereAudioEngineTests.swift; sourceTree = "<group>"; };
 		8A8D24E235C05FFCAEB27E28 /* EldermereViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EldermereViewController.swift; sourceTree = "<group>"; };
 		8B2300A5AFB0B7E8DD8961DC /* SizzleOverlayView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SizzleOverlayView.swift; sourceTree = "<group>"; };
 		956EBADB85677D760B8B8E87 /* www */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = www; sourceTree = "<group>"; };
 		9B7117B87FCE92DD64E36C68 /* WebBridgeSupportTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebBridgeSupportTests.swift; sourceTree = "<group>"; };
-		A5D45EE2F09DE1CBE1064D7C /* HapticEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HapticEngine.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6001122334456 /* BatteryLifecycleTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BatteryLifecycleTests.swift; sourceTree = "<group>"; };
+		A5D45EE2F09DE1CBE1064D7C /* HapticEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HapticEngine.swift; sourceTree = "<group>"; };
+		AB6D80503504154549016409 /* EldermereAudioEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EldermereAudioEngine.swift; sourceTree = "<group>"; };
 		B45EC7AB2D6A4CA5D20B8A11 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		B7BC90D5972156EF12D01C46 /* StateClearedOverlayView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StateClearedOverlayView.swift; sourceTree = "<group>"; };
 		C254ADAC00F57D1F176AA72D /* EldermereTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EldermereTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -151,6 +155,7 @@
 				C63AEEC0828F7B36C9B80BEE /* SizzleIntroSupportTests.swift */,
 				2054EA97301E449440711A2C /* AssetPathResolverTests.swift */,
 				A1B2C3D4E5F6001122334456 /* BatteryLifecycleTests.swift */,
+				89EECDD964790B185587E52E /* EldermereAudioEngineTests.swift */,
 			);
 			path = EldermereTests;
 			sourceTree = "<group>";
@@ -186,6 +191,7 @@
 				6DE50E4574D88E5BEEAA60DB /* SizzleIntroSupport.swift */,
 				83A18E2AF1AFEB96FFB1AFD8 /* AssetPathResolver.swift */,
 				A5D45EE2F09DE1CBE1064D7C /* HapticEngine.swift */,
+				AB6D80503504154549016409 /* EldermereAudioEngine.swift */,
 			);
 			path = Support;
 			sourceTree = "<group>";
@@ -307,6 +313,7 @@
 				DBE7CFF1AE02A581286C9740 /* SizzleIntroSupportTests.swift in Sources */,
 				891BF12D761C626AD7CEA430 /* AssetPathResolverTests.swift in Sources */,
 				A1B2C3D4E5F6001122334455 /* BatteryLifecycleTests.swift in Sources */,
+				64DC15C0BC31BC0B328482D8 /* EldermereAudioEngineTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -326,6 +333,7 @@
 				9FE8E16C2F97F577316AF82F /* SizzleOverlayView.swift in Sources */,
 				33EA759E1CDADCC66A13BC9E /* StateClearedOverlayView.swift in Sources */,
 				9332148B1ADCDB283A349F92 /* EldermereAssetSchemeHandler.swift in Sources */,
+				EF3EC318FB357A15689C03B3 /* EldermereAudioEngine.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

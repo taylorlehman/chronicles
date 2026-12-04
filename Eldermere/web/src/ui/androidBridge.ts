@@ -5,6 +5,13 @@ export interface EldermereAndroidBridge {
   haptic?: (style: AndroidHapticStyle) => void;
   resetAppStateAndExit?: () => void;
   shouldAutoStartTutorial?: () => boolean;
+  playMusic?: (track: string, loop?: boolean) => void;
+  stopMusic?: () => void;
+  playVoice?: (lineId: string) => void;
+  stopVoice?: () => void;
+  setAudioMuted?: (muted: boolean) => void;
+  preloadMusic?: (track: string) => void;
+  preloadVoice?: (lineId: string) => void;
 }
 
 export type NativeBridge = EldermereAndroidBridge;
