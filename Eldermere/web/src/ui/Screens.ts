@@ -7,7 +7,6 @@ import {
   type AlderwickVoiceId,
 } from '../audio';
 import { ALL_FACTIONS, FACTION_DEFINITIONS, UNIT_DEFINITIONS } from '../game/data';
-import { AGE_ROMAN } from '../game/rules';
 import type { Difficulty, FactionId, GameState, MapSize, PlayerAge, PlayerId } from '../game/types';
 import { mountAlderwickDialogue } from './AlderwickSpeech';
 import { renderStarCrownVictory } from './StarCrown';
@@ -877,7 +876,6 @@ export class ResignationOverlay {
   }
 
   private render(data: ResignationData): void {
-    const fDef = FACTION_DEFINITIONS[data.faction];
     const heraldry = FACTION_HERALDRY[data.faction];
     const resignChronicle = RESIGN_CHRONICLE[data.faction];
 
@@ -892,25 +890,9 @@ export class ResignationOverlay {
               ${renderFactionCrest(data.faction, 'icon')}
             </span>
             <strong class="resignation-bubble-title">A Chapter Set Aside</strong>
-            <span class="resignation-bubble-realm">${esc(fDef.name)} &middot; ${esc(fDef.realm)}</span>
           `,
           bodyHtml: `
             <p class="alderwick-bubble-lead">${esc(resignChronicle.alderwickQuote)}</p>
-            <p class="alderwick-bubble-narration">${esc(resignChronicle.epilogue)}</p>
-            <div class="resignation-stats-grid" role="list" aria-label="Campaign Summary">
-              <div class="resignation-stat-card" role="listitem">
-                <span class="resignation-stat-label">Age Reached</span>
-                <strong class="resignation-stat-val">Age ${AGE_ROMAN[data.age ?? 1]}</strong>
-              </div>
-              <div class="resignation-stat-card" role="listitem">
-                <span class="resignation-stat-label">Cities</span>
-                <strong class="resignation-stat-val">${data.citiesCount}</strong>
-              </div>
-              <div class="resignation-stat-card" role="listitem">
-                <span class="resignation-stat-label">Crown Pieces</span>
-                <strong class="resignation-stat-val">${Math.max(0, Math.min(4, data.crownShardsCount ?? 1))} / 4</strong>
-              </div>
-            </div>
           `,
           actionLabel: 'Next Chronicle',
         },

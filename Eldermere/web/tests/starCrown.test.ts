@@ -850,7 +850,7 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
       expect(titleHtml).not.toContain('Glory');
       titleScreen.destroy();
 
-      // 4. ResignationOverlay: shows Crown Pieces instead of Glory Score
+      // 4. ResignationOverlay: simplified chapter-aside bubble without realm tag, epilogue, or stats grid
       const resignContainer = new MockElement();
       const resign = new ResignationOverlay(resignContainer as unknown as HTMLElement, {
         onReturnToTitle: vi.fn(),
@@ -864,9 +864,13 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
         score: 9999,
       });
       const resignHtml = resignContainer.children[0].innerHTML;
-      expect(resignHtml).toContain('Crown Pieces');
-      expect(resignHtml).toContain('2 / 4');
+      expect(resignHtml).toContain('A Chapter Set Aside');
       expect(resignHtml).toContain('Next Chronicle');
+      expect(resignHtml).not.toContain('resignation-bubble-realm');
+      expect(resignHtml).not.toContain('alderwick-bubble-narration');
+      expect(resignHtml).not.toContain('resignation-stats-grid');
+      expect(resignHtml).not.toContain('Age Reached');
+      expect(resignHtml).not.toContain('Crown Pieces');
       expect(resignHtml).not.toContain('Return to Title');
       expect(resignHtml).not.toContain('Glory Score');
       expect(resignHtml).not.toContain('9,999');
