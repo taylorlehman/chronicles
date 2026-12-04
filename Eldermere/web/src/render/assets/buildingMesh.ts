@@ -37,7 +37,8 @@ export interface BuildingArtMetric {
   hingeFracFromTop?: number;
   hingeWorldY?: number;
   bottomWorldY?: number;
-  forwardOffset: number;
+  offsetX: number;
+  offsetZ: number;
   baseYOffset: number;
   renderOrder: number;
   centerUpFrac: number;
@@ -55,15 +56,16 @@ export interface BuildingArtMetric {
 export const BUILDING_ART_METRICS: Record<BuildingArtId, BuildingArtMetric> = {
   farm: {
     aspect: 640 / 515,
-    maxW: 2.08,
+    maxW: 1.98,
     maxH: 0.78,
     bentCard: true,
     hingeFracFromTop: 0.55,
     hingeWorldY: 0.14,
     bottomWorldY: 0.015,
-    forwardOffset: 0.0,
+    offsetX: -0.06,
+    offsetZ: -0.06,
     baseYOffset: 0.015,
-    renderOrder: 14,
+    renderOrder: 16,
     centerUpFrac: 0.465,
     skipCastShadow: true,
     skipContactShadow: true,
@@ -73,9 +75,10 @@ export const BUILDING_ART_METRICS: Record<BuildingArtId, BuildingArtMetric> = {
     maxW: 0.96,
     maxH: 1.04,
     bentCard: false,
-    forwardOffset: 0.04,
+    offsetX: -0.4,
+    offsetZ: -0.02,
     baseYOffset: 0.015,
-    renderOrder: 24,
+    renderOrder: 22,
     centerUpFrac: 0.465,
     contactScaleW: 0.72,
     contactScaleH: 0.48,
@@ -85,7 +88,8 @@ export const BUILDING_ART_METRICS: Record<BuildingArtId, BuildingArtMetric> = {
     maxW: 1.1,
     maxH: 0.68,
     bentCard: false,
-    forwardOffset: 0.04,
+    offsetX: -0.4,
+    offsetZ: -0.02,
     baseYOffset: 0.015,
     renderOrder: 18,
     centerUpFrac: 0.465,
@@ -97,9 +101,10 @@ export const BUILDING_ART_METRICS: Record<BuildingArtId, BuildingArtMetric> = {
     maxW: 1.06,
     maxH: 0.96,
     bentCard: false,
-    forwardOffset: 0.04,
+    offsetX: -0.4,
+    offsetZ: -0.02,
     baseYOffset: 0.015,
-    renderOrder: 24,
+    renderOrder: 22,
     centerUpFrac: 0.465,
     contactScaleW: 0.72,
     contactScaleH: 0.48,
@@ -109,21 +114,23 @@ export const BUILDING_ART_METRICS: Record<BuildingArtId, BuildingArtMetric> = {
     maxW: 0.96,
     maxH: 1.02,
     bentCard: false,
-    forwardOffset: 0.04,
+    offsetX: -0.4,
+    offsetZ: -0.02,
     baseYOffset: 0.015,
-    renderOrder: 24,
+    renderOrder: 22,
     centerUpFrac: 0.465,
     contactScaleW: 0.72,
     contactScaleH: 0.48,
   },
   mine: {
     aspect: 470 / 512,
-    maxW: 1.04,
-    maxH: 0.88,
+    maxW: 0.96,
+    maxH: 0.84,
     bentCard: false,
-    forwardOffset: 0.48,
-    baseYOffset: 0.28,
-    renderOrder: 30,
+    offsetX: -0.44,
+    offsetZ: 0.34,
+    baseYOffset: 0.14,
+    renderOrder: 24,
     centerUpFrac: 0.465,
     skipCastShadow: true,
     contactScaleW: 0.62,
@@ -134,9 +141,10 @@ export const BUILDING_ART_METRICS: Record<BuildingArtId, BuildingArtMetric> = {
     maxW: 1.1,
     maxH: 0.94,
     bentCard: false,
-    forwardOffset: 0.04,
+    offsetX: -0.4,
+    offsetZ: -0.02,
     baseYOffset: 0.015,
-    renderOrder: 24,
+    renderOrder: 22,
     centerUpFrac: 0.465,
     contactScaleW: 0.72,
     contactScaleH: 0.48,
@@ -149,7 +157,8 @@ export const BUILDING_ART_METRICS: Record<BuildingArtId, BuildingArtMetric> = {
     hingeFracFromTop: 0.58,
     hingeWorldY: 0.12,
     bottomWorldY: 0.015,
-    forwardOffset: 0.02,
+    offsetX: -0.06,
+    offsetZ: -0.06,
     baseYOffset: 0.015,
     renderOrder: 16,
     centerUpFrac: 0.465,
@@ -235,9 +244,13 @@ export function preloadBuildingTextures(): void {
   }
 }
 
-function getBuildingMaterial(id: BuildingArtId): THREE.MeshBasicMaterial {
+function getBuildingMaterial(
+  id: BuildingArtId,
+  depthWrite = true,
+): THREE.MeshBasicMaterial {
   const url = getBuildingArtUrl(id);
-  let mat = buildingMaterialCache.get(url);
+  const key = `${url}|${depthWrite ? 'dw1' : 'dw0'}`;
+  let mat = buildingMaterialCache.get(key);
   if (mat) return mat;
 
   mat = new THREE.MeshBasicMaterial({
@@ -245,10 +258,10 @@ function getBuildingMaterial(id: BuildingArtId): THREE.MeshBasicMaterial {
     transparent: true,
     alphaTest: 0.08,
     depthTest: true,
-    depthWrite: true,
+    depthWrite,
     side: THREE.DoubleSide,
   });
-  buildingMaterialCache.set(url, mat);
+  buildingMaterialCache.set(key, mat);
   return mat;
 }
 
@@ -395,7 +408,7 @@ export function createBuildingCard(
   root.name = `building_root_${id}`;
 
   const groundGroup = new THREE.Group();
-  groundGroup.position.set(m.forwardOffset, GROUND_TILE_TOP_Y + 0.013, m.forwardOffset);
+  groundGroup.position.set(m.offsetX, GROUND_TILE_TOP_Y + 0.013, m.offsetZ);
   const groundPivot = new THREE.Group();
   groundPivot.rotation.y = AZIMUTH_RAD;
 
@@ -424,24 +437,46 @@ export function createBuildingCard(
   root.add(groundGroup);
 
   const cardGroup = new THREE.Group();
-  cardGroup.position.set(m.forwardOffset, GROUND_TILE_TOP_Y + m.baseYOffset, m.forwardOffset);
+  cardGroup.position.set(m.offsetX, GROUND_TILE_TOP_Y + m.baseYOffset, m.offsetZ);
 
   const pivot = new THREE.Group();
   pivot.rotation.y = AZIMUTH_RAD;
 
-  const quad = new THREE.Mesh(getBuildingGeometry(id), getBuildingMaterial(id));
-  quad.name = 'building_sprite_card';
-  if (!m.bentCard) {
+  if (m.bentCard) {
+    const baseGeo = getBuildingGeometry(id);
+
+    const upperGeo = baseGeo.clone();
+    upperGeo.setDrawRange(0, 6);
+    const upperMesh = new THREE.Mesh(upperGeo, getBuildingMaterial(id, true));
+    upperMesh.name = 'building_sprite_card';
+    upperMesh.renderOrder = m.renderOrder;
+    upperMesh.castShadow = false;
+    upperMesh.receiveShadow = false;
+    upperMesh.frustumCulled = false;
+
+    const lowerGeo = baseGeo.clone();
+    lowerGeo.setDrawRange(6, 6);
+    const lowerMesh = new THREE.Mesh(lowerGeo, getBuildingMaterial(id, false));
+    lowerMesh.name = 'building_sprite_lower';
+    lowerMesh.renderOrder = 1;
+    lowerMesh.castShadow = false;
+    lowerMesh.receiveShadow = false;
+    lowerMesh.frustumCulled = false;
+
+    pivot.add(lowerMesh, upperMesh);
+  } else {
+    const quad = new THREE.Mesh(getBuildingGeometry(id), getBuildingMaterial(id, true));
+    quad.name = 'building_sprite_card';
     quad.rotation.x = -ELEV_RAD;
     const centerUp = screenH * m.centerUpFrac;
     quad.position.set(0, centerUp * COS_EL, -centerUp * SIN_EL);
+    quad.renderOrder = m.renderOrder;
+    quad.castShadow = false;
+    quad.receiveShadow = false;
+    quad.frustumCulled = false;
+    pivot.add(quad);
   }
-  quad.renderOrder = m.renderOrder;
-  quad.castShadow = false;
-  quad.receiveShadow = false;
-  quad.frustumCulled = false;
 
-  pivot.add(quad);
   cardGroup.add(pivot);
   root.add(cardGroup);
 
@@ -451,9 +486,9 @@ export function createBuildingCard(
     if (id === 'sanctuary') {
       for (let i = 0; i < 2; i++) {
         const mote = new THREE.Mesh(moteGeo, fireflyMat);
-        const bx = (i === 0 ? -0.18 : 0.2) + m.forwardOffset;
+        const bx = (i === 0 ? -0.18 : 0.2) + m.offsetX;
         const by = GROUND_TILE_TOP_Y + 0.48 + i * 0.14;
-        const bz = (i === 0 ? 0.14 : -0.1) + m.forwardOffset;
+        const bz = (i === 0 ? 0.14 : -0.1) + m.offsetZ;
         mote.position.set(bx, by, bz);
         mote.userData = {
           moteKind: 'firefly',
@@ -467,9 +502,9 @@ export function createBuildingCard(
       }
     } else if (id === 'foundry' || id === 'great_forge' || id === 'slag_pit') {
       const ember = new THREE.Mesh(moteGeo, emberMat);
-      const bx = m.forwardOffset;
+      const bx = m.offsetX;
       const by = GROUND_TILE_TOP_Y + 0.42;
-      const bz = m.forwardOffset;
+      const bz = m.offsetZ;
       ember.position.set(bx, by, bz);
       ember.scale.setScalar(0.5);
       ember.userData = {

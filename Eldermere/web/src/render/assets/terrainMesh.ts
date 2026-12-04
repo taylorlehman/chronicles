@@ -30,6 +30,16 @@ export const FOREST_UNIT_OFFSET_X = 0.12;
 export const FOREST_UNIT_OFFSET_Z = 0.12;
 export const FOREST_UNIT_Y_OFFSET = 0.04;
 
+// Building & ruins apron constants (units stand front-right of back-left structures, or elevated on ground cards)
+export const IMPROVEMENT_UNIT_OFFSET_X = 0.26;
+export const IMPROVEMENT_UNIT_OFFSET_Z = 0.26;
+export const FARM_UNIT_OFFSET_X = 0.14;
+export const FARM_UNIT_OFFSET_Z = 0.14;
+export const FARM_UNIT_Y_OFFSET = 0.05;
+export const RUINS_UNIT_OFFSET_X = 0.08;
+export const RUINS_UNIT_OFFSET_Z = 0.08;
+export const RUINS_UNIT_Y_OFFSET = 0.11;
+
 export function tileToWorld(
   x: number,
   y: number,
@@ -45,6 +55,9 @@ export function tileToWorld(
  * - Cities: elevated front-right garrison dais (+0.28, +0.28, y + 0.24)
  * - Neutral Villages: open front-right courtyard (+0.28, +0.28)
  * - Mountains: elevated lookout terrace (+0.22, +0.22, y + 0.54)
+ * - Farms: front-right apron (+0.14, +0.14, y + 0.05)
+ * - Upright improvements: open front-right apron (+0.26, +0.26)
+ * - Ruins: elevated front-right altar apron (+0.08, +0.08, y + 0.11)
  * - Forests / Ancient Woods: open center-front clearing (+0.12, +0.12, y + 0.04)
  */
 export function getUnitWorldPosition(
@@ -65,6 +78,17 @@ export function getUnitWorldPosition(
     pos.x += MOUNTAIN_LEDGE_OFFSET_X;
     pos.y += MOUNTAIN_LEDGE_Y;
     pos.z += MOUNTAIN_LEDGE_OFFSET_Z;
+  } else if (tile?.improvement === 'farm') {
+    pos.x += FARM_UNIT_OFFSET_X;
+    pos.y += FARM_UNIT_Y_OFFSET;
+    pos.z += FARM_UNIT_OFFSET_Z;
+  } else if (tile?.improvement) {
+    pos.x += IMPROVEMENT_UNIT_OFFSET_X;
+    pos.z += IMPROVEMENT_UNIT_OFFSET_Z;
+  } else if (tile?.resource === 'ruins') {
+    pos.x += RUINS_UNIT_OFFSET_X;
+    pos.y += RUINS_UNIT_Y_OFFSET;
+    pos.z += RUINS_UNIT_OFFSET_Z;
   } else if (tile?.terrain === 'forest' || tile?.terrain === 'ancient_woods') {
     pos.x += FOREST_UNIT_OFFSET_X;
     pos.y += FOREST_UNIT_Y_OFFSET;
@@ -715,9 +739,9 @@ function addMountainPeaks(group: THREE.Group, tile: Tile, hasMine = false): void
       });
   const rot = hash(tile.x, tile.y, 300) * Math.PI;
 
-  // 1. Crisp 6-sided main peak at (-0.30, -0.30), h = 1.05 (tucked slightly behind when a Mine sits in front)
-  const peakOffset = hasMine ? -0.38 : -0.30;
-  const peakScale = hasMine ? 0.84 : 1.0;
+  // 1. Crisp 6-sided main peak at (-0.30, -0.30), h = 1.05 (tucked to -0.34, scale 0.86 when a Mine sits on left crag flank)
+  const peakOffset = hasMine ? -0.34 : -0.30;
+  const peakScale = hasMine ? 0.86 : 1.0;
   const mainPeak = new THREE.Mesh(mountainPeakGeo, rockMat);
   mainPeak.position.set(peakOffset, TILE_TOP_Y + 0.525 * peakScale, peakOffset);
   mainPeak.scale.setScalar(peakScale);
@@ -734,16 +758,13 @@ function addMountainPeaks(group: THREE.Group, tile: Tile, hasMine = false): void
   cap.castShadow = true;
   group.add(cap);
 
-  // 3. Elevated flat lookout dais at (+0.22, +0.22), top flush at TILE_TOP_Y + 0.54 (tucked back slightly when mined)
-  const ledgeX = hasMine ? 0.12 : MOUNTAIN_LEDGE_OFFSET_X;
-  const ledgeZ = hasMine ? 0.12 : MOUNTAIN_LEDGE_OFFSET_Z;
+  // 3. Elevated flat lookout dais at (+0.22, +0.22), top flush at TILE_TOP_Y + 0.54 (full 1.0 scale so mountain units stand squarely on dais)
   const ledgeBase = new THREE.Mesh(mountainLedgeGeo, ledgeSideMat);
   ledgeBase.position.set(
-    ledgeX,
+    MOUNTAIN_LEDGE_OFFSET_X,
     TILE_TOP_Y + MOUNTAIN_LEDGE_Y * 0.5,
-    ledgeZ,
+    MOUNTAIN_LEDGE_OFFSET_Z,
   );
-  if (hasMine) ledgeBase.scale.set(0.86, 1, 0.86);
   ledgeBase.rotation.y = 0.4;
   ledgeBase.castShadow = true;
   ledgeBase.receiveShadow = true;
@@ -751,11 +772,10 @@ function addMountainPeaks(group: THREE.Group, tile: Tile, hasMine = false): void
 
   const ledgeTop = new THREE.Mesh(mountainLedgeCapGeo, ledgeTopMat);
   ledgeTop.position.set(
-    ledgeX,
+    MOUNTAIN_LEDGE_OFFSET_X,
     TILE_TOP_Y + MOUNTAIN_LEDGE_Y - 0.014,
-    ledgeZ,
+    MOUNTAIN_LEDGE_OFFSET_Z,
   );
-  if (hasMine) ledgeTop.scale.set(0.86, 1, 0.86);
   ledgeTop.rotation.y = 0.4;
   ledgeTop.receiveShadow = true;
   group.add(ledgeTop);
