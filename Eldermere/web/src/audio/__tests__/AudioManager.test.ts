@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAppActive } from '../../ui/androidBridge';
 import { AUDIO_MUTE_STORAGE_KEY, AudioManager } from '../AudioManager';
 import { ALDERWICK_VOICE_PATHS } from '../alderwickVoices';
-import { MUSIC_TRACK_PATHS } from '../musicTracks';
+import { MUSIC_TRACK_PATHS, getFactionMusicTrack } from '../musicTracks';
 import {
   playAgeUp,
   playBuildImprovement,
@@ -409,7 +409,7 @@ describe('AudioManager & sfxSynth', () => {
     expect(listener).toHaveBeenCalledTimes(2);
   });
 
-  it('queues music until first user-gesture unlock and crossfades between civ-select and ingame-ambient', () => {
+  it('queues music until first user-gesture unlock and crossfades between civ-select and faction ingame tracks', () => {
     env = installMockBrowserEnv();
     manager = new AudioManager();
     manager.init();
@@ -434,17 +434,27 @@ describe('AudioManager & sfxSynth', () => {
     vi.advanceTimersByTime(600);
     expect(civTrack.volume).toBeCloseTo(0.34, 2);
 
-    // Crossfade to ingame-ambient
-    manager.playMusic('ingame-ambient');
+    // Crossfade to Humans in-game track
+    manager.playMusic(getFactionMusicTrack('humans'));
     expect(MockAudioElement.instances).toHaveLength(2);
     const gameTrack = MockAudioElement.instances[1];
-    expect(gameTrack.src).toBe(MUSIC_TRACK_PATHS['ingame-ambient']);
+    expect(gameTrack.src).toBe(MUSIC_TRACK_PATHS['ingame-humans']);
     expect(gameTrack.paused).toBe(false);
 
     vi.advanceTimersByTime(600);
     expect(civTrack.volume).toBe(0);
     expect(civTrack.paused).toBe(true);
     expect(gameTrack.volume).toBeCloseTo(0.26, 2);
+
+    // Maps all 4 factions to distinct realm tracks and switches cleanly
+    expect(getFactionMusicTrack('orcs')).toBe('ingame-orcs');
+    expect(getFactionMusicTrack('elves')).toBe('ingame-elves');
+    expect(getFactionMusicTrack('dwarves')).toBe('ingame-dwarves');
+    manager.playMusic(getFactionMusicTrack('elves'));
+    const elvesTrack = MockAudioElement.instances[2];
+    expect(elvesTrack.src).toBe(MUSIC_TRACK_PATHS['ingame-elves']);
+    vi.advanceTimersByTime(600);
+    expect(elvesTrack.volume).toBeCloseTo(0.26, 2);
   });
 
   it('interrupts prior Alderwick voice lines, ducks music to ~0.09, and restores volume on end/stop', () => {
@@ -453,7 +463,7 @@ describe('AudioManager & sfxSynth', () => {
     manager.init();
     manager.unlock();
 
-    manager.playMusic('ingame-ambient');
+    manager.playMusic('ingame-humans');
     const music = MockAudioElement.instances[0];
     vi.advanceTimersByTime(600);
     expect(music.volume).toBeCloseTo(0.26, 2);
@@ -502,7 +512,7 @@ describe('AudioManager & sfxSynth', () => {
     manager.setSizzleBlocked(true);
     manager.unlock();
 
-    manager.playMusic('ingame-ambient');
+    manager.playMusic('ingame-orcs');
     manager.playAlderwickVoice('tutorial_intro_1');
     const sfxWhileBlocked = vi.fn();
     manager.playSfx(sfxWhileBlocked);
@@ -515,7 +525,7 @@ describe('AudioManager & sfxSynth', () => {
     expect(MockAudioElement.instances).toHaveLength(2);
     const music = MockAudioElement.instances[0];
     const voice = MockAudioElement.instances[1];
-    expect(music.src).toBe(MUSIC_TRACK_PATHS['ingame-ambient']);
+    expect(music.src).toBe(MUSIC_TRACK_PATHS['ingame-orcs']);
     expect(voice.src).toBe(ALDERWICK_VOICE_PATHS.tutorial_intro_1);
     expect(music.paused).toBe(false);
     expect(voice.paused).toBe(false);

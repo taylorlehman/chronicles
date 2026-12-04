@@ -1,5 +1,6 @@
 import {
   audioManager,
+  getFactionMusicTrack,
   playAgeUp,
   playBuildImprovement,
   playBuildRoad,
@@ -923,7 +924,7 @@ export class AppController {
     this.resignationOverlay.hide();
     this.topBar.show();
     this.actionBar.show();
-    audioManager.playMusic('ingame-ambient');
+    audioManager.playMusic(getFactionMusicTrack(state.config.humanFaction));
     if (tutorialStage !== null) {
       this.syncTutorialContext();
       this.tutorial.start(tutorialStage, this.computeTutorialSubProgress(tutorialStage));

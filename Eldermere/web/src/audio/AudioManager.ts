@@ -6,7 +6,10 @@ export const AUDIO_MUTE_STORAGE_KEY = 'eldermere_audio_muted';
 
 const MUSIC_TARGET_VOLUMES: Record<MusicTrackId, number> = {
   'civ-select': 0.34,
-  'ingame-ambient': 0.26,
+  'ingame-humans': 0.26,
+  'ingame-orcs': 0.26,
+  'ingame-elves': 0.26,
+  'ingame-dwarves': 0.26,
 };
 
 const DUCKED_MUSIC_VOLUME = 0.09;

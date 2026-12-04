@@ -2,7 +2,7 @@ export { AUDIO_MUTE_STORAGE_KEY, AudioManager, audioManager } from './AudioManag
 export type { AlderwickVoiceId } from './alderwickVoices';
 export { ALDERWICK_VOICE_PATHS } from './alderwickVoices';
 export type { MusicTrackId } from './musicTracks';
-export { MUSIC_TRACK_PATHS } from './musicTracks';
+export { MUSIC_TRACK_PATHS, getFactionMusicTrack } from './musicTracks';
 export {
   playAgeUp,
   playBuildImprovement,
