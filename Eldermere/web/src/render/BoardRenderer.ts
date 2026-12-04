@@ -1588,8 +1588,8 @@ export class BoardRenderer {
       const phase = meta?.phase ?? 0;
 
       if (!this.animatingUnitIds.has(id)) {
-        const isTower = Boolean(built.isTower || built.flameMesh);
-        const isDragon = Boolean(built.isDragon || (built.wingLeft && built.wingRight));
+        const isTower = Boolean(built.flameMesh);
+        const isDragon = Boolean(built.wingLeft && built.wingRight);
 
         if (meta?.isHumanOwner) {
           if (meta.exhausted) {

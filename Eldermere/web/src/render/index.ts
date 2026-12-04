@@ -17,33 +17,12 @@ export {
   FOREST_UNIT_OFFSET_X,
   FOREST_UNIT_OFFSET_Z,
   FOREST_UNIT_Y_OFFSET,
-  IMPROVEMENT_UNIT_OFFSET_X,
-  IMPROVEMENT_UNIT_OFFSET_Z,
-  FARM_UNIT_OFFSET_X,
-  FARM_UNIT_OFFSET_Z,
-  FARM_UNIT_Y_OFFSET,
-  RUINS_UNIT_OFFSET_X,
-  RUINS_UNIT_OFFSET_Z,
-  RUINS_UNIT_Y_OFFSET,
   tileToWorld,
   getUnitWorldPosition,
   getFlatMaterial,
   createTileMesh,
   createDioramaSkirt,
 } from './assets/terrainMesh';
-export {
-  ALL_BUILDING_ART_IDS,
-  BUILDING_ART_METRICS,
-  createBuildingCard,
-  getBuildingArtUrl,
-  getBuildingWorldDimensions,
-  preloadBuildingTextures,
-  setOnBuildingTextureLoad,
-  type BuildingArtId,
-  type BuildingArtMetric,
-  type BuildingCardOptions,
-  type BuildingWorldDimensions,
-} from './assets/buildingMesh';
 export {
   createCityMesh,
   createNeutralVillageCard,
@@ -66,7 +45,6 @@ export {
   getUnitHeight,
   getUnitSpriteDimensions,
   getUnitSpriteTexture,
-  setOnUnitTextureLoad,
   setUnitExhausted,
   setUnitVisualState,
   type BuiltUnitSprite,
@@ -74,7 +52,7 @@ export {
   type UnitSpriteOptions,
   type UnitVisualStateOptions,
 } from './assets/unitSprite';
-export { getUnitSpriteUrl, SPECIALTY_UNIT_SPRITE_URLS } from './assets/spriteManifest';
+export { getUnitSpriteUrl } from './assets/spriteManifest';
 export { createCloudCluster, type CloudCluster } from './assets/cloudMesh';
 export {
   getSurfaceTextures,

@@ -50,14 +50,6 @@ export const VETERAN_UNIT_SPRITE_URLS: Record<string, string> = Object.fromEntri
   Object.keys(UNIT_SPRITE_URLS).map((key) => [key, spriteUrl(`${key}_veteran.webp`)]),
 );
 
-/**
- * Unified illustrated sprites for superpower units ('watchtower' and Dwarves 'dragon').
- */
-export const SPECIALTY_UNIT_SPRITE_URLS: Record<'watchtower' | 'dwarves_dragon', string> = {
-  watchtower: spriteUrl('watchtower.webp'),
-  dwarves_dragon: spriteUrl('dwarves_dragon.webp'),
-};
-
 const UNIQUE_UNIT_FALLBACK_KEYS: Partial<Record<UnitType, string>> = {
   rohirrim_knight: 'humans_rohirrim_knight',
   uruk_berserker: 'orcs_uruk_berserker',
@@ -80,12 +72,6 @@ function resolveSpriteKey(unitType: UnitType, faction: FactionId): string {
  * sprite if no veteran art exists for that key).
  */
 export function getUnitSpriteUrl(unitType: UnitType, faction: FactionId, isVeteran = false): string {
-  if ((unitType as string) === 'watchtower') {
-    return SPECIALTY_UNIT_SPRITE_URLS.watchtower;
-  }
-  if ((unitType as string) === 'dragon') {
-    return SPECIALTY_UNIT_SPRITE_URLS.dwarves_dragon;
-  }
   const key = resolveSpriteKey(unitType, faction);
   if (isVeteran) {
     const vet = VETERAN_UNIT_SPRITE_URLS[key];

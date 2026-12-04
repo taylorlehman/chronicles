@@ -80,11 +80,8 @@ import {
   InputController,
   SceneManager,
   WorldBadges,
-  preloadBuildingTextures,
   preloadCityTextures,
-  setOnBuildingTextureLoad,
   setOnCityTextureLoad,
-  setOnUnitTextureLoad,
   tileToWorld,
   type AttackTargetOverlay,
 } from '../render';
@@ -679,16 +676,12 @@ export class AppController {
     const sceneManager = new SceneManager(this.canvasContainer);
     sceneManager.setBoardBounds(showcaseState.mapSize);
     sceneManager.setIdleOrbit(false);
-    const onSpriteTexLoad = () => {
+    setOnCityTextureLoad(() => {
       if (this.sceneManager === sceneManager) {
         sceneManager.notifyActivity();
       }
-    };
-    setOnCityTextureLoad(onSpriteTexLoad);
-    setOnBuildingTextureLoad(onSpriteTexLoad);
-    setOnUnitTextureLoad(onSpriteTexLoad);
+    });
     preloadCityTextures();
-    preloadBuildingTextures();
 
     const board = new BoardRenderer(sceneManager.scene);
     board.syncState(showcaseState, viewer.id);
@@ -848,16 +841,12 @@ export class AppController {
     sceneManager.setBoardBounds(state.mapSize);
     sceneManager.setIdleOrbit(false);
     sceneManager.setEclipseMode((state.eclipseTurnsRemaining ?? 0) > 0);
-    const onSpriteTexLoad = () => {
+    setOnCityTextureLoad(() => {
       if (this.sceneManager === sceneManager) {
         sceneManager.notifyActivity();
       }
-    };
-    setOnCityTextureLoad(onSpriteTexLoad);
-    setOnBuildingTextureLoad(onSpriteTexLoad);
-    setOnUnitTextureLoad(onSpriteTexLoad);
+    });
     preloadCityTextures();
-    preloadBuildingTextures();
 
     const board = new BoardRenderer(sceneManager.scene);
     const badges = new WorldBadges(this.badgesContainer);
