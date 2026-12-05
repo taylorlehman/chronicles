@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FACTION_DEFINITIONS } from '../game/data/factions';
-import { hasUnitRemainingActions } from '../game/rules';
+import { hasUnitRemainingActions, isCityBesieged } from '../game/rules';
 import {
   getTile,
   tileIndex,
@@ -404,6 +404,8 @@ export class BoardRenderer {
   private cityCrystals: THREE.Object3D[] = [];
   private cityFlames: THREE.Object3D[] = [];
   private cityBeaconEmbers: THREE.Object3D[] = [];
+  private citySiegeRings: THREE.Object3D[] = [];
+  private citySiegeEmbers: THREE.Object3D[] = [];
   private floatingMotes: THREE.Object3D[] = [];
   private tileResourceGroups = new Map<string, { group: THREE.Group; baseY: number; phase: number }>();
 
@@ -743,6 +745,8 @@ export class BoardRenderer {
     this.cityCrystals = [];
     this.cityFlames = [];
     this.cityBeaconEmbers = [];
+    this.citySiegeRings = [];
+    this.citySiegeEmbers = [];
 
     for (const prev of this.unitEntries.values()) {
       disposeUnitSprite(prev.built);
@@ -923,7 +927,8 @@ export class BoardRenderer {
       const ownerFaction = playerFactionMap.get(city.ownerId) ?? city.styleFaction;
       const isHumanOwner = ownerFaction === 'humans';
       const beaconLit = isCityBeaconLit(city, ownerFaction);
-      const fp = `${city.x}|${city.y}|${city.styleFaction}|${city.ownerId}|${ownerFaction}|${city.level}|${city.isCapital ? 1 : 0}|${city.hasWalls ? 1 : 0}|${city.parks}|${isHumanOwner ? 1 : 0}|${beaconLit ? 1 : 0}`;
+      const besieged = isCityBesieged(state, city);
+      const fp = `${city.x}|${city.y}|${city.styleFaction}|${city.ownerId}|${ownerFaction}|${city.level}|${city.isCapital ? 1 : 0}|${city.hasWalls ? 1 : 0}|${city.parks}|${isHumanOwner ? 1 : 0}|${beaconLit ? 1 : 0}|${besieged ? 1 : 0}`;
       const existing = this.cityEntries.get(city.id);
       if (existing && existing.fingerprint === fp) {
         continue;
@@ -933,7 +938,7 @@ export class BoardRenderer {
         this.citiesGroup.remove(existing.mesh);
       }
 
-      const mesh = createCityBoardObject(city, { ownerFaction });
+      const mesh = createCityBoardObject(city, { ownerFaction, besieged });
       const pos = tileToWorld(city.x, city.y, state.mapSize, TILE_TOP_Y);
       mesh.position.set(pos.x, TILE_TOP_Y, pos.z);
       mesh.userData.baseY = TILE_TOP_Y;
@@ -959,6 +964,8 @@ export class BoardRenderer {
       this.cityCrystals = [];
       this.cityFlames = [];
       this.cityBeaconEmbers = [];
+      this.citySiegeRings = [];
+      this.citySiegeEmbers = [];
       for (const entry of this.cityEntries.values()) {
         const cityBanners = entry.mesh.userData.banners as THREE.Object3D[] | undefined;
         if (cityBanners && cityBanners.length > 0) {
@@ -979,6 +986,14 @@ export class BoardRenderer {
         const beaconEmbers = entry.mesh.userData.beaconEmbers as THREE.Object3D[] | undefined;
         if (beaconEmbers && beaconEmbers.length > 0) {
           this.cityBeaconEmbers.push(...beaconEmbers);
+        }
+        const siegeRings = entry.mesh.userData.siegeRings as THREE.Object3D[] | undefined;
+        if (siegeRings && siegeRings.length > 0) {
+          this.citySiegeRings.push(...siegeRings);
+        }
+        const siegeEmbers = entry.mesh.userData.siegeEmbers as THREE.Object3D[] | undefined;
+        if (siegeEmbers && siegeEmbers.length > 0) {
+          this.citySiegeEmbers.push(...siegeEmbers);
         }
       }
       this.markShadowDirty();
@@ -1795,19 +1810,34 @@ export class BoardRenderer {
       flame.scale.set(1 + pulse * 0.06, 1 + pulse * 0.14, 1 + pulse * 0.06);
       flame.rotation.y += dt * spin;
     }
-    for (const ember of this.cityBeaconEmbers) {
-      const bx = (ember.userData.emberBaseX as number) ?? 0;
-      const by = (ember.userData.emberBaseY as number) ?? 0;
-      const bz = (ember.userData.emberBaseZ as number) ?? 0;
-      const phase = (ember.userData.emberPhase as number) ?? 0;
-      const t = (elapsed * 0.52 + phase) % 1;
-      ember.position.set(
-        bx + Math.sin(t * Math.PI * 2 + phase * 5) * 0.045,
-        by + t * 0.56,
-        bz + Math.cos(t * Math.PI * 2 + phase * 5) * 0.045,
-      );
-      const s = 0.35 + Math.sin(t * Math.PI) * 0.75;
-      ember.scale.setScalar(s);
+    const updateEmbers = (embers: THREE.Object3D[]) => {
+      for (const ember of embers) {
+        const bx = (ember.userData.emberBaseX as number) ?? 0;
+        const by = (ember.userData.emberBaseY as number) ?? 0;
+        const bz = (ember.userData.emberBaseZ as number) ?? 0;
+        const phase = (ember.userData.emberPhase as number) ?? 0;
+        const t = (elapsed * 0.52 + phase) % 1;
+        ember.position.set(
+          bx + Math.sin(t * Math.PI * 2 + phase * 5) * 0.045,
+          by + t * 0.56,
+          bz + Math.cos(t * Math.PI * 2 + phase * 5) * 0.045,
+        );
+        const s = 0.35 + Math.sin(t * Math.PI) * 0.75;
+        ember.scale.setScalar(s);
+      }
+    };
+    updateEmbers(this.cityBeaconEmbers);
+    updateEmbers(this.citySiegeEmbers);
+
+    for (const ring of this.citySiegeRings) {
+      const phase = (ring.userData.siegePhase as number) ?? 0;
+      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3.6 + phase);
+      const s = 0.985 + pulse * 0.045;
+      ring.scale.set(s, 1, s);
+      const mat = (ring as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (mat && typeof mat.opacity === 'number') {
+        mat.opacity = 0.52 + pulse * 0.38;
+      }
     }
 
     if (this.animatingUnitIds.size > 0 || this.cityPulses.size > 0) {

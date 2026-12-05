@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { preloadCityNightTextures, setCitySpritesEclipseBlend } from './assets/cityMesh';
 import {
   installAppLifecycleBridge,
   isAppActive,
@@ -517,6 +518,9 @@ export class SceneManager {
   }
 
   public setEclipseMode(active: boolean): void {
+    if (active) {
+      preloadCityNightTextures();
+    }
     this.eclipseTarget = active ? 1 : 0;
     if (this.rafId === null) {
       this.eclipseBlend = this.eclipseTarget;
@@ -560,6 +564,7 @@ export class SceneManager {
 
     paintSkyCanvas(this.skyCanvas, t);
     this.skyTexture.needsUpdate = true;
+    setCitySpritesEclipseBlend(t);
   }
 
   public setBoardBounds(mapSize: number, tileSize = 2.0): void {

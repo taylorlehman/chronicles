@@ -58,16 +58,18 @@ describe('2.5D City Sprites, Modular Overlays & Input Camera Lock', () => {
     expect(seen.size).toBe(17);
   });
 
-  it('maps city levels and capital boost across all 4 art tiers', () => {
+  it('maps city levels consistently across all 4 art tiers for both capitals and normal cities', () => {
     expect(getCityArtTier({ level: 1, isCapital: false })).toBe(1);
     expect(getCityArtTier({ level: 2, isCapital: false })).toBe(2);
     expect(getCityArtTier({ level: 3, isCapital: false })).toBe(2);
     expect(getCityArtTier({ level: 4, isCapital: false })).toBe(3);
     expect(getCityArtTier({ level: 5, isCapital: false })).toBe(3);
     expect(getCityArtTier({ level: 6, isCapital: false })).toBe(4);
-    expect(getCityArtTier({ level: 1, isCapital: true })).toBe(2);
-    expect(getCityArtTier({ level: 2, isCapital: true })).toBe(3);
-    expect(getCityArtTier({ level: 4, isCapital: true })).toBe(4);
+    expect(getCityArtTier({ level: 1, isCapital: true })).toBe(1);
+    expect(getCityArtTier({ level: 2, isCapital: true })).toBe(2);
+    expect(getCityArtTier({ level: 3, isCapital: true })).toBe(2);
+    expect(getCityArtTier({ level: 4, isCapital: true })).toBe(3);
+    expect(getCityArtTier({ level: 5, isCapital: true })).toBe(3);
     expect(getCityArtTier({ level: 6, isCapital: true })).toBe(4);
   });
 

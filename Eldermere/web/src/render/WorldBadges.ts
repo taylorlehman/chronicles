@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FACTION_DEFINITIONS } from '../game/data/factions';
-import { hasUnitRemainingActions } from '../game/rules';
+import { hasUnitRemainingActions, isCityBesieged } from '../game/rules';
 import {
   getTile,
   tileIndex,
@@ -45,6 +45,7 @@ interface CityBadgeEntry {
   pipHtml: string;
   color: string;
   hasReward: boolean;
+  isBesieged: boolean;
   isSelected: boolean;
   renderFingerprint: string;
   lastDisplay: string;
@@ -311,6 +312,54 @@ function ensureWorldBadgeStyles(): void {
       0%, 100% { opacity: 0.45; transform: scale(1); }
       50% { opacity: 1; transform: scale(1.06); }
     }
+    @keyframes wb-siege-pulse {
+      0%, 100% {
+        box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.85), 0 0 10px rgba(220, 38, 38, 0.55), 0 2px 8px rgba(10, 14, 24, 0.6);
+      }
+      50% {
+        box-shadow: 0 0 0 2.5px rgba(248, 113, 113, 0.98), 0 0 16px rgba(239, 68, 68, 0.85), 0 2px 10px rgba(10, 14, 24, 0.72);
+      }
+    }
+    .city-pip-wrap.under-siege,
+    .city-pip-badge.under-siege,
+    .city-badge.under-siege {
+      border-color: #ef4444 !important;
+      animation: wb-siege-pulse 1.35s ease-in-out infinite;
+    }
+    .city-siege-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 5px;
+      margin-left: 2px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+      color: #fee2e2;
+      border: 1px solid rgba(254, 202, 202, 0.85);
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      line-height: 1.15;
+      white-space: nowrap;
+    }
+    .city-income.besieged {
+      color: #fca5a5;
+      text-decoration: none;
+    }
+    .city-siege-banner {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1px 7px;
+      border-radius: 4px;
+      background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+      color: #fef2f2;
+      border: 1px solid rgba(254, 202, 202, 0.8);
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      line-height: 1.25;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+    }
     .city-pip-crown {
       display: inline-grid;
       place-items: center;
@@ -455,21 +504,23 @@ export class WorldBadges {
   }
 
   private applyCityBadgeMode(entry: CityBadgeEntry, selected: boolean): void {
-    const nextFingerprint = `${selected ? 1 : 0}|${entry.hasReward ? 1 : 0}|${entry.color}|${selected ? entry.fullHtml : entry.pipHtml}`;
+    const nextFingerprint = `${selected ? 1 : 0}|${entry.hasReward ? 1 : 0}|${entry.isBesieged ? 1 : 0}|${entry.color}|${selected ? entry.fullHtml : entry.pipHtml}`;
     entry.isSelected = selected;
     if (entry.renderFingerprint === nextFingerprint) return;
     entry.renderFingerprint = nextFingerprint;
 
     const rewardClasses = entry.hasReward ? ' reward-ready ready-upgrade' : '';
+    const siegeClasses = entry.isBesieged ? ' under-siege' : '';
+    const borderColor = entry.isBesieged ? '#ef4444' : entry.hasReward ? '#facc15' : entry.color;
     if (selected) {
-      entry.el.className = `city-badge${rewardClasses}`;
+      entry.el.className = `city-badge${rewardClasses}${siegeClasses}`;
       entry.el.style.background = '';
-      entry.el.style.borderColor = entry.hasReward ? '#facc15' : entry.color;
+      entry.el.style.borderColor = borderColor;
       entry.el.innerHTML = entry.fullHtml;
     } else {
-      entry.el.className = `city-pip-wrap city-pip-badge${rewardClasses}`;
+      entry.el.className = `city-pip-wrap city-pip-badge${rewardClasses}${siegeClasses}`;
       entry.el.style.background = '';
-      entry.el.style.borderColor = entry.hasReward ? '#facc15' : entry.color;
+      entry.el.style.borderColor = borderColor;
       entry.el.innerHTML = entry.pipHtml;
     }
     // Reset cached display/transform when switching between selected & compact modes
@@ -757,6 +808,7 @@ export class WorldBadges {
       const popToNextLevel = Math.max(1, city.level + 1);
       const filled = Math.max(0, Math.min(city.population, popToNextLevel));
       const hasReward = city.pendingLevelRewards.length > 0;
+      const isBesieged = isCityBesieged(state, city);
 
       const pipsHtml = Array.from({ length: popToNextLevel }, (_, i) =>
         `<span class="pop-pip${i < filled ? ' filled' : ''}"></span>`,
@@ -766,21 +818,23 @@ export class WorldBadges {
         `<span class="city-pip-seg ${i < filled ? 'filled' : 'empty'}"></span>`,
       ).join('');
 
-      const income =
-        city.level +
-        (city.isCapital ? 1 : 0) +
-        (city.hasWorkshop ? 1 : 0) +
-        (city.connectedToCapital && !city.isCapital && faction === 'humans' ? 1 : 0);
+      const income = isBesieged
+        ? 0
+        : city.level +
+          (city.isCapital ? 1 : 0) +
+          (city.hasWorkshop ? 1 : 0) +
+          (city.connectedToCapital && !city.isCapital && faction === 'humans' ? 1 : 0);
 
       const fullHtml = `
         <div class="city-badge-row">
           <span class="city-lvl" style="background:${color}">${city.level}</span>
           <span class="city-name">${city.isCapital ? '♛ ' : ''}${city.name}</span>
-          <span class="city-income">+${income}★</span>
+          <span class="city-income${isBesieged ? ' besieged' : ''}">${isBesieged ? '0★' : `+${income}★`}</span>
         </div>
+        ${isBesieged ? '<div class="city-siege-banner">⚔ UNDER SIEGE</div>' : ''}
         <div class="city-pips">${pipsHtml}</div>
       `;
-      const pipHtml = `${city.isCapital ? '<span class="city-pip-crown" aria-label="Capital">♛</span>' : ''}<span class="city-pip-lvl" style="background:${color}">${city.level}</span><div class="city-pip-progress city-pip-bar" aria-label="Level ${city.level}: ${filled} of ${popToNextLevel} population">${compactPipsHtml}</div>`;
+      const pipHtml = `${city.isCapital ? '<span class="city-pip-crown" aria-label="Capital">♛</span>' : ''}<span class="city-pip-lvl" style="background:${color}">${city.level}</span><div class="city-pip-progress city-pip-bar" aria-label="Level ${city.level}: ${filled} of ${popToNextLevel} population">${compactPipsHtml}</div>${isBesieged ? '<span class="city-siege-tag">⚔ SIEGE</span>' : ''}`;
 
       const cKey = coordKey(city.x, city.y);
       // Anchor badges just above the illustrated city's silhouette (taller for grander tiers).
@@ -806,6 +860,7 @@ export class WorldBadges {
         entry.pipHtml = pipHtml;
         entry.color = color;
         entry.hasReward = hasReward;
+        entry.isBesieged = isBesieged;
       } else {
         const el = document.createElement('div');
         this.cityLayer.appendChild(el);
@@ -818,6 +873,7 @@ export class WorldBadges {
           pipHtml,
           color,
           hasReward,
+          isBesieged,
           isSelected: false,
           renderFingerprint: '',
           lastDisplay: '',

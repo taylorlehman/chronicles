@@ -25,14 +25,22 @@ export {
 } from './assets/terrainMesh';
 export {
   createCityMesh,
+  createCityBoardObject,
   createNeutralVillageCard,
   getCityArtTier,
   getCityArtUrl,
+  getCityNightArtUrl,
   getNeutralVillageArtUrl,
+  getNeutralVillageNightArtUrl,
   preloadCityTextures,
+  preloadCityNightTextures,
+  setCitySpritesEclipseBlend,
+  getCitySpritesEclipseBlend,
   setOnCityTextureLoad,
   CITY_KEEP_OFFSET_X,
   CITY_KEEP_OFFSET_Z,
+  type CityArtTier,
+  type CityMeshOptions,
 } from './assets/cityMesh';
 export {
   createUnitMesh,

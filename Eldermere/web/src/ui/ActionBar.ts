@@ -43,6 +43,7 @@ export interface SelectedCityInfo {
   income: number;
   popNeeded: number;
   occupiedByUnit: boolean;
+  isBesieged?: boolean;
   trainOptions: ActionOption[];
 }
 
@@ -571,7 +572,9 @@ export class ActionBar {
 
     let headerLeftHtml = '';
     let progressBarHtml = '';
+    let statusBannerHtml = '';
     let actionsHtml = '';
+    let isCityBesiegedSelected = false;
 
     if (showUnit && vm.selectedUnit) {
       const { unit, owner, isOwnedByHuman } = vm.selectedUnit;
@@ -631,17 +634,35 @@ export class ActionBar {
       const { city, owner, isOwnedByHuman, popNeeded, income, unitCount, unitCap } = vm.selectedCity;
       const heraldry = FACTION_HERALDRY[owner.faction];
       const popPct = Math.max(0, Math.min(100, (city.population / Math.max(1, popNeeded)) * 100));
+      isCityBesiegedSelected =
+        vm.selectedCity.isBesieged ??
+        Boolean(
+          vm.selectedCity.occupiedByUnit &&
+            vm.selectedUnit &&
+            vm.selectedUnit.unit.ownerId !== city.ownerId,
+        );
+      const incomeHtml = isCityBesiegedSelected
+        ? `<span class="drawer-stat-besieged">0★</span>`
+        : `+${income}★`;
 
       headerLeftHtml = `
         <span class="faction-dot" style="background: ${heraldry};"></span>
         <span class="drawer-title">${esc(city.name)}</span>
-        <span class="drawer-stats">Lv ${city.level} &middot; Pop ${city.population}/${popNeeded} &middot; +${income}★ &middot; ${unitCount}/${unitCap}</span>
+        <span class="drawer-stats">Lv ${city.level} &middot; Pop ${city.population}/${popNeeded} &middot; ${incomeHtml} &middot; ${unitCount}/${unitCap}</span>
       `;
       progressBarHtml = `
         <div class="drawer-hairline-progress">
           <div class="progress-bar-fill pop" style="width: ${popPct}%;"></div>
         </div>
       `;
+      if (isCityBesiegedSelected) {
+        statusBannerHtml = `
+          <div class="city-siege-notice" role="status">
+            <span class="city-siege-pill">⚔ UNDER SIEGE</span>
+            <span class="city-siege-detail">0★/turn · Training blocked</span>
+          </div>
+        `;
+      }
 
       if (isOwnedByHuman && vm.selectedCity.trainOptions.length > 0) {
         actionsHtml = `
@@ -694,7 +715,7 @@ export class ActionBar {
       : '';
 
     return `
-      <div class="selection-drawer ${actionsHtml ? 'has-actions' : 'header-only'}">
+      <div class="selection-drawer ${actionsHtml ? 'has-actions' : 'header-only'}${isCityBesiegedSelected ? ' is-besieged' : ''}">
         <div class="drawer-header">
           <div class="drawer-header-info">
             ${headerLeftHtml}
@@ -704,6 +725,7 @@ export class ActionBar {
           </div>
         </div>
         ${progressBarHtml}
+        ${statusBannerHtml}
         ${actionsHtml}
       </div>
     `;

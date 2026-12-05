@@ -90,13 +90,12 @@ const NEUTRAL_VILLAGE_METRIC: CitySpriteMetric = {
 const HUMANS_T4_BEACON_CROWN_V_TOP_DOWN = 0.1366;
 
 /**
- * Art tier for a city: Lv1 -> 1, Lv2-3 -> 2, Lv4-5 -> 3, Lv6+ -> 4.
- * Capitals are shown one tier grander (capped at 4) so starting capitals
- * immediately feel proud and faction-iconic on Turn 1.
+ * Art tier for a city: Lv1 -> 1, Lv2-3 -> 2, Lv4-5 -> 3, Lv6+ -> 4
+ * for both capitals and normal cities (capitals retain their 3D Royal Standard
+ * and crown badge).
  */
 export function getCityArtTier(city: Pick<City, 'level' | 'isCapital'>): CityArtTier {
-  const base = city.level >= 6 ? 4 : city.level >= 4 ? 3 : city.level >= 2 ? 2 : 1;
-  return Math.min(4, base + (city.isCapital ? 1 : 0)) as CityArtTier;
+  return (city.level >= 6 ? 4 : city.level >= 4 ? 3 : city.level >= 2 ? 2 : 1) as CityArtTier;
 }
 
 /** Public asset URL for a faction city tier 2.5D WebP sprite. */
@@ -104,9 +103,19 @@ export function getCityArtUrl(faction: FactionId, tier: CityArtTier): string {
   return `${CITY_ART_BASE_URL}assets/cities/${faction}_t${tier}.webp`;
 }
 
+/** Public asset URL for a faction city tier 2.5D Starlit Eclipse night WebP sprite. */
+export function getCityNightArtUrl(faction: FactionId, tier: CityArtTier): string {
+  return `${CITY_ART_BASE_URL}assets/cities/${faction}_t${tier}_night.webp`;
+}
+
 /** Public asset URL for the neutral unclaimed village 2.5D WebP sprite. */
 export function getNeutralVillageArtUrl(): string {
   return `${CITY_ART_BASE_URL}assets/cities/neutral_village.webp`;
+}
+
+/** Public asset URL for the neutral unclaimed village 2.5D Starlit Eclipse night WebP sprite. */
+export function getNeutralVillageNightArtUrl(): string {
+  return `${CITY_ART_BASE_URL}assets/cities/neutral_village_night.webp`;
 }
 
 /**
@@ -131,11 +140,24 @@ export function getCityBadgeAnchorY(
 // 2.5D Sprite Texture Cache, Preloading & Sloped Bent-Card Geometry
 // ============================================================================
 
+interface CitySpriteMaterialEntry {
+  mat: THREE.MeshBasicMaterial;
+  dayUrl: string;
+  nightUrl: string;
+}
+
+const CITY_SPRITE_DAY_TINT = new THREE.Color('#ffffff');
+const CITY_SPRITE_DUSK_TINT = new THREE.Color('#7884c2');
+const CITY_SPRITE_NIGHT_START_TINT = new THREE.Color('#a8b2e2');
+const ECLIPSE_NIGHT_SWAP_THRESHOLD = 0.45;
+
 const cityTextureLoader = new THREE.TextureLoader();
 const cityTextureCache = new Map<string, THREE.Texture>();
-const cityMaterialCache = new Map<string, THREE.MeshBasicMaterial>();
+const loadedCityTextureUrls = new Set<string>();
+const cityMaterialCache = new Map<string, CitySpriteMaterialEntry>();
 const bentCardGeoCache = new Map<string, THREE.BufferGeometry>();
 
+let currentEclipseBlend = 0;
 let onCityTextureLoadCallback: (() => void) | null = null;
 
 /**
@@ -155,10 +177,20 @@ function getCitySpriteTexture(url: string): THREE.Texture {
     tex = new THREE.Texture();
     tex.colorSpace = THREE.SRGBColorSpace;
     cityTextureCache.set(url, tex);
+    loadedCityTextureUrls.add(url);
     return tex;
   }
 
-  tex = cityTextureLoader.load(url, () => {
+  tex = cityTextureLoader.load(url, (loadedTex) => {
+    loadedCityTextureUrls.add(url);
+    if (currentEclipseBlend >= ECLIPSE_NIGHT_SWAP_THRESHOLD) {
+      for (const entry of cityMaterialCache.values()) {
+        if (entry.nightUrl === url && entry.mat.map !== loadedTex) {
+          entry.mat.map = loadedTex;
+          entry.mat.needsUpdate = true;
+        }
+      }
+    }
     onCityTextureLoadCallback?.();
   });
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -170,11 +202,40 @@ function getCitySpriteTexture(url: string): THREE.Texture {
   return tex;
 }
 
-function getCitySpriteMaterial(url: string): THREE.MeshBasicMaterial {
-  let mat = cityMaterialCache.get(url);
-  if (mat) return mat;
-  const tex = getCitySpriteTexture(url);
-  mat = new THREE.MeshBasicMaterial({
+function applyEclipseBlendToMaterial(entry: CitySpriteMaterialEntry, blend: number): void {
+  const t = THREE.MathUtils.clamp(blend, 0, 1);
+  const { mat, dayUrl, nightUrl } = entry;
+
+  if (t < ECLIPSE_NIGHT_SWAP_THRESHOLD) {
+    const dayTex = getCitySpriteTexture(dayUrl);
+    if (mat.map !== dayTex) {
+      mat.map = dayTex;
+      mat.needsUpdate = true;
+    }
+    const alpha = t / ECLIPSE_NIGHT_SWAP_THRESHOLD;
+    mat.color.copy(CITY_SPRITE_DAY_TINT).lerp(CITY_SPRITE_DUSK_TINT, alpha);
+    return;
+  }
+
+  const nightTex = getCitySpriteTexture(nightUrl);
+  if (loadedCityTextureUrls.has(nightUrl) && mat.map !== nightTex) {
+    mat.map = nightTex;
+    mat.needsUpdate = true;
+  }
+  const alpha = (t - ECLIPSE_NIGHT_SWAP_THRESHOLD) / (1 - ECLIPSE_NIGHT_SWAP_THRESHOLD);
+  mat.color.copy(CITY_SPRITE_NIGHT_START_TINT).lerp(CITY_SPRITE_DAY_TINT, alpha);
+}
+
+function getCitySpriteMaterial(dayUrl: string, nightUrl: string): THREE.MeshBasicMaterial {
+  const cacheKey = `${dayUrl}|${nightUrl}`;
+  const existing = cityMaterialCache.get(cacheKey);
+  if (existing) {
+    applyEclipseBlendToMaterial(existing, currentEclipseBlend);
+    return existing.mat;
+  }
+
+  const tex = getCitySpriteTexture(dayUrl);
+  const mat = new THREE.MeshBasicMaterial({
     map: tex,
     transparent: true,
     alphaTest: 0.35,
@@ -182,8 +243,26 @@ function getCitySpriteMaterial(url: string): THREE.MeshBasicMaterial {
     depthWrite: true,
     side: THREE.DoubleSide,
   });
-  cityMaterialCache.set(url, mat);
+  const entry: CitySpriteMaterialEntry = { mat, dayUrl, nightUrl };
+  cityMaterialCache.set(cacheKey, entry);
+  applyEclipseBlendToMaterial(entry, currentEclipseBlend);
   return mat;
+}
+
+/**
+ * Synchronizes all 2.5D city and neutral village sprite materials with the
+ * Starlit Eclipse twilight blend `[0..1]`.
+ */
+export function setCitySpritesEclipseBlend(blend: number): void {
+  currentEclipseBlend = THREE.MathUtils.clamp(blend, 0, 1);
+  for (const entry of cityMaterialCache.values()) {
+    applyEclipseBlendToMaterial(entry, currentEclipseBlend);
+  }
+}
+
+/** Returns the current Starlit Eclipse blend `[0..1]` applied to city sprites. */
+export function getCitySpritesEclipseBlend(): number {
+  return currentEclipseBlend;
 }
 
 /**
@@ -198,6 +277,21 @@ export function preloadCityTextures(): void {
     }
   }
   getCitySpriteTexture(getNeutralVillageArtUrl());
+}
+
+/**
+ * Preloads all 17 calibrated 2.5D Starlit Eclipse night city & village WebP textures
+ * into the shared cache so eclipse transitions swap seamlessly with zero pop-in.
+ */
+export function preloadCityNightTextures(): void {
+  const factions: FactionId[] = ['humans', 'elves', 'dwarves', 'orcs'];
+  const tiers: CityArtTier[] = [1, 2, 3, 4];
+  for (const faction of factions) {
+    for (const tier of tiers) {
+      getCitySpriteTexture(getCityNightArtUrl(faction, tier));
+    }
+  }
+  getCitySpriteTexture(getNeutralVillageNightArtUrl());
 }
 
 /**
@@ -269,7 +363,8 @@ function getBentCardGeometry(
 
 function buildBentCardPivot(
   cacheKey: string,
-  url: string,
+  dayUrl: string,
+  nightUrl: string,
   metric: CitySpriteMetric,
   hingeWorldY: number,
   bottomWorldY: number,
@@ -280,7 +375,7 @@ function buildBentCardPivot(
   pivot.rotation.y = Math.PI / 4;
 
   const baseGeo = getBentCardGeometry(cacheKey, metric, hingeWorldY, bottomWorldY);
-  const mat = getCitySpriteMaterial(url);
+  const mat = getCitySpriteMaterial(dayUrl, nightUrl);
 
   const upperGeo = baseGeo.clone();
   upperGeo.setDrawRange(0, 6);
@@ -415,6 +510,18 @@ function getTorusGeo(r: number, tube: number, rSeg = 5, tSeg = 14): THREE.TorusG
   return g;
 }
 
+function getSiegeRingGeo(innerR: number, outerR: number): THREE.RingGeometry {
+  const key = `sr:${q(innerR)}:${q(outerR)}`;
+  let g = geoCache.get(key) as THREE.RingGeometry | undefined;
+  if (!g) {
+    g = new THREE.RingGeometry(innerR, outerR, 4);
+    g.rotateX(-Math.PI / 2);
+    g.rotateY(Math.PI / 4);
+    geoCache.set(key, g);
+  }
+  return g;
+}
+
 // ============================================================================
 // Public Contracts & Build Helpers
 // ============================================================================
@@ -425,6 +532,10 @@ export interface CityMeshOptions {
    * retain their architectural `city.styleFaction`).
    */
   ownerFaction?: FactionId;
+  /**
+   * True when an enemy unit is standing on the city center, halting income and training.
+   */
+  besieged?: boolean;
 }
 
 /**
@@ -444,6 +555,8 @@ interface CityBuildCtx {
   crystals: THREE.Object3D[];
   flames: THREE.Object3D[];
   beaconEmbers: THREE.Object3D[];
+  siegeRings: THREE.Object3D[];
+  siegeEmbers: THREE.Object3D[];
   seed: number;
 }
 
@@ -1134,13 +1247,109 @@ function addBeaconNetworkTower(
 }
 
 // ============================================================================
+// City Under Siege 3D Visual Overlay (Crimson Perimeter Ring, Smoke & Embers)
+// ============================================================================
+
+function addCitySiegeOverlay(root: THREE.Group, ctx: CityBuildCtx, scale: number): void {
+  const siegeGroup = new THREE.Group();
+  siegeGroup.name = 'city_siege_overlay';
+  root.add(siegeGroup);
+
+  // 1. Crisp flat-lying crimson glowing diamond perimeter ring encircling the plinth
+  const halfInner = Math.min(0.80, CITY_PLAZA_HALF * scale * 0.90);
+  const halfOuter = Math.min(0.91, CITY_PLAZA_HALF * scale * 1.02);
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: '#ef4444',
+    emissive: '#dc2626',
+    emissiveIntensity: 1.15,
+    roughness: 0.35,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.82,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const siegeRing = new THREE.Mesh(
+    getSiegeRingGeo(halfInner * Math.SQRT2, halfOuter * Math.SQRT2),
+    ringMat,
+  );
+  siegeRing.name = 'siege_ring';
+  siegeRing.position.set(0, 0.04, 0);
+  siegeRing.renderOrder = 32;
+  siegeRing.castShadow = false;
+  siegeRing.receiveShadow = false;
+  siegeRing.userData.isSiegeRing = true;
+  siegeRing.userData.siegePhase = ctx.seed;
+  siegeGroup.add(siegeRing);
+  ctx.siegeRings.push(siegeRing);
+
+  // 2. 3 dark charcoal low-poly icosahedron smoke puffs rising behind the battlements
+  const smokeMat = getCitadelMat('#1f2937', {
+    roughness: 0.92,
+    opacity: 0.76,
+    depthWrite: false,
+  });
+  const smokeSpots: ReadonlyArray<readonly [number, number, number]> = [
+    [-0.36 * scale, CITY_PLAZA_Y + 0.36, -0.46 * scale],
+    [0.08 * scale, CITY_PLAZA_Y + 0.42, -0.52 * scale],
+    [-0.52 * scale, CITY_PLAZA_Y + 0.32, 0.02 * scale],
+  ];
+  for (let i = 0; i < smokeSpots.length; i++) {
+    const [sx, sy, sz] = smokeSpots[i];
+    const puff = new THREE.Mesh(getIcoGeo(0.088 + (i % 2) * 0.018), smokeMat);
+    puff.name = 'siege_smoke_puff';
+    puff.position.set(sx, sy, sz);
+    puff.renderOrder = 37;
+    puff.castShadow = false;
+    puff.receiveShadow = false;
+    puff.userData.smokeBaseX = sx;
+    puff.userData.smokeBaseY = sy;
+    puff.userData.smokeBaseZ = sz;
+    puff.userData.smokePhase = (i / smokeSpots.length + ctx.seed * 0.31) % 1;
+    siegeGroup.add(puff);
+    ctx.smokePuffs.push(puff);
+  }
+
+  // 3. 4 fiery orange-red octahedron ember sparks drifting upward
+  const emberMat = getCitadelMat('#f97316', {
+    emissive: '#ea580c',
+    emissiveIntensity: 1.32,
+    roughness: 0.25,
+    opacity: 0.9,
+    depthWrite: false,
+  });
+  const emberSpots: ReadonlyArray<readonly [number, number, number]> = [
+    [-0.44 * scale, CITY_PLAZA_Y + 0.24, -0.26 * scale],
+    [0.24 * scale, CITY_PLAZA_Y + 0.28, -0.46 * scale],
+    [-0.20 * scale, CITY_PLAZA_Y + 0.22, 0.38 * scale],
+    [0.44 * scale, CITY_PLAZA_Y + 0.26, -0.10 * scale],
+  ];
+  for (let i = 0; i < emberSpots.length; i++) {
+    const [ex, ey, ez] = emberSpots[i];
+    const spark = new THREE.Mesh(getOctGeo(0.03), emberMat);
+    spark.name = 'siege_ember';
+    spark.position.set(ex, ey, ez);
+    spark.renderOrder = 37;
+    spark.castShadow = false;
+    spark.receiveShadow = false;
+    spark.userData.emberBaseX = ex;
+    spark.userData.emberBaseY = ey;
+    spark.userData.emberBaseZ = ez;
+    spark.userData.emberPhase = (i / emberSpots.length + ctx.seed * 0.29) % 1;
+    siegeGroup.add(spark);
+    ctx.siegeEmbers.push(spark);
+  }
+}
+
+// ============================================================================
 // Unified Public City & Neutral Village Builders
 // ============================================================================
 
 /**
  * Builds a redesigned 2.5D tabletop miniature city sprite (sloped bent-card)
  * layered seamlessly with modular 3D overlays (Walls, Capital Royal Standard,
- * City Parks, and Humans' live Beacon Network Signal Tower).
+ * City Parks, Humans' live Beacon Network Signal Tower, and Siege effects).
  */
 export function createCityMesh(city: City, options?: CityMeshOptions): THREE.Group {
   const root = new THREE.Group();
@@ -1148,6 +1357,7 @@ export function createCityMesh(city: City, options?: CityMeshOptions): THREE.Gro
 
   const ownerFaction = options?.ownerFaction ?? city.styleFaction;
   const beaconLit = isCityBeaconLit(city, ownerFaction);
+  const besieged = Boolean(options?.besieged);
 
   const ctx: CityBuildCtx = {
     banners: [],
@@ -1155,6 +1365,8 @@ export function createCityMesh(city: City, options?: CityMeshOptions): THREE.Gro
     crystals: [],
     flames: [],
     beaconEmbers: [],
+    siegeRings: [],
+    siegeEmbers: [],
     seed: city.x * 0.73 + city.y * 1.19,
   };
   root.userData.banners = ctx.banners;
@@ -1162,6 +1374,9 @@ export function createCityMesh(city: City, options?: CityMeshOptions): THREE.Gro
   root.userData.crystals = ctx.crystals;
   root.userData.flames = ctx.flames;
   root.userData.beaconEmbers = ctx.beaconEmbers;
+  root.userData.siegeRings = ctx.siegeRings;
+  root.userData.siegeEmbers = ctx.siegeEmbers;
+  root.userData.besieged = besieged;
   root.userData.beaconLit = beaconLit;
   root.userData.ownerFaction = ownerFaction;
   root.userData.beaconTower = null;
@@ -1179,6 +1394,7 @@ export function createCityMesh(city: City, options?: CityMeshOptions): THREE.Gro
   const cardPivot = buildBentCardPivot(
     `${faction}_t${tier}`,
     getCityArtUrl(faction, tier),
+    getCityNightArtUrl(faction, tier),
     metric,
     CITY_HINGE_Y,
     0.008,
@@ -1236,6 +1452,11 @@ export function createCityMesh(city: City, options?: CityMeshOptions): THREE.Gro
     root.userData.beaconFlame = beacon.flameGroup;
   }
 
+  // 7. City Under Siege overlay (pulsing crimson perimeter ring, dark smoke & rising embers)
+  if (besieged) {
+    addCitySiegeOverlay(root, ctx, scale);
+  }
+
   return root;
 }
 
@@ -1256,6 +1477,7 @@ export function createNeutralVillageCard(): THREE.Group {
   const cardPivot = buildBentCardPivot(
     'neutral_village',
     getNeutralVillageArtUrl(),
+    getNeutralVillageNightArtUrl(),
     NEUTRAL_VILLAGE_METRIC,
     VILLAGE_HINGE_Y,
     0.006,
