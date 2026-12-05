@@ -556,6 +556,7 @@ interface CityBuildCtx {
   flames: THREE.Object3D[];
   beaconEmbers: THREE.Object3D[];
   siegeRings: THREE.Object3D[];
+  siegeFlames: THREE.Object3D[];
   siegeEmbers: THREE.Object3D[];
   seed: number;
 }
@@ -1247,7 +1248,7 @@ function addBeaconNetworkTower(
 }
 
 // ============================================================================
-// City Under Siege 3D Visual Overlay (Crimson Perimeter Ring, Smoke & Embers)
+// City Under Siege 3D Visual Overlay (Crimson Ring, Flames, Smoke & Embers)
 // ============================================================================
 
 function addCitySiegeOverlay(root: THREE.Group, ctx: CityBuildCtx, scale: number): void {
@@ -1255,17 +1256,17 @@ function addCitySiegeOverlay(root: THREE.Group, ctx: CityBuildCtx, scale: number
   siegeGroup.name = 'city_siege_overlay';
   root.add(siegeGroup);
 
-  // 1. Crisp flat-lying crimson glowing diamond perimeter ring encircling the plinth
-  const halfInner = Math.min(0.80, CITY_PLAZA_HALF * scale * 0.90);
-  const halfOuter = Math.min(0.91, CITY_PLAZA_HALF * scale * 1.02);
+  // 1. Bold flat-lying deep-crimson glowing diamond perimeter ring encircling the plinth
+  const halfInner = Math.min(0.72, CITY_PLAZA_HALF * scale * 0.8);
+  const halfOuter = Math.min(0.92, CITY_PLAZA_HALF * scale * 1.03);
   const ringMat = new THREE.MeshStandardMaterial({
     color: '#ef4444',
     emissive: '#dc2626',
-    emissiveIntensity: 1.15,
-    roughness: 0.35,
+    emissiveIntensity: 0.72,
+    roughness: 0.45,
     metalness: 0.05,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.88,
     depthTest: false,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -1284,59 +1285,189 @@ function addCitySiegeOverlay(root: THREE.Group, ctx: CityBuildCtx, scale: number
   siegeGroup.add(siegeRing);
   ctx.siegeRings.push(siegeRing);
 
-  // 2. 3 dark charcoal low-poly icosahedron smoke puffs rising behind the battlements
-  const smokeMat = getCitadelMat('#1f2937', {
-    roughness: 0.92,
+  // 1b. Warm pulsing firelight halo just inside the crimson perimeter
+  const glowInner = Math.max(0.5, halfInner - 0.14);
+  const glowOuter = halfInner + 0.02;
+  const fireGlowMat = new THREE.MeshStandardMaterial({
+    color: '#ea580c',
+    emissive: '#c2410c',
+    emissiveIntensity: 0.85,
+    roughness: 0.45,
+    metalness: 0.0,
+    transparent: true,
+    opacity: 0.34,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const fireGlow = new THREE.Mesh(
+    getSiegeRingGeo(glowInner * Math.SQRT2, glowOuter * Math.SQRT2),
+    fireGlowMat,
+  );
+  fireGlow.name = 'siege_fire_glow';
+  fireGlow.position.set(0, 0.045, 0);
+  fireGlow.renderOrder = 33;
+  fireGlow.castShadow = false;
+  fireGlow.receiveShadow = false;
+  fireGlow.userData.isSiegeRing = true;
+  fireGlow.userData.isSiegeFireGlow = true;
+  fireGlow.userData.siegePhase = ctx.seed + 0.85;
+  siegeGroup.add(fireGlow);
+  ctx.siegeRings.push(fireGlow);
+
+  // 2. 4 multi-layered flickering 3D siege flame clusters in front of the upright card
+  //    (x + z > 0 so they are never occluded by the city sprite, while staying clear of the garrison)
+  //    Matches the warm low-poly beacon fire palette: fiery orange outer + golden-amber licks + bright yellow core.
+  const flameOuterMat = getCitadelMat('#ea580c', {
+    emissive: '#dc2626',
+    emissiveIntensity: 1.05,
+    roughness: 0.28,
+  });
+  const flameMidMat = getCitadelMat('#f97316', {
+    emissive: '#f59e0b',
+    emissiveIntensity: 1.25,
+    roughness: 0.24,
+  });
+  const flameCoreMat = getCitadelMat('#fef08a', {
+    emissive: '#facc15',
+    emissiveIntensity: 1.4,
+    roughness: 0.2,
+  });
+  const emberBedMat = getCitadelMat('#991b1b', {
+    emissive: '#ea580c',
+    emissiveIntensity: 1.0,
+    roughness: 0.5,
+  });
+
+  const flameSpots: ReadonlyArray<readonly [number, number, number, number]> = [
+    [-0.4 * scale, CITY_PLAZA_Y + 0.06, 0.52 * scale, 1.08], // Front-left bastion
+    [0.52 * scale, CITY_PLAZA_Y + 0.14, -0.24 * scale, 1.02], // Right battlement
+    [-0.16 * scale, CITY_PLAZA_Y + 0.44, 0.24 * scale, 1.22], // Upper keep roofline
+    [0.58 * scale, CITY_PLAZA_Y + 0.06, 0.08 * scale, 0.85], // Front-right rampart
+  ];
+
+  for (let i = 0; i < flameSpots.length; i++) {
+    const [fx, fy, fz, fs] = flameSpots[i];
+    const flameCluster = new THREE.Group();
+    flameCluster.name = 'siege_flame';
+    flameCluster.position.set(fx, fy, fz);
+    flameCluster.userData.isSiegeFlame = true;
+    flameCluster.userData.phase = ctx.seed + i * 1.17;
+    flameCluster.userData.spinSpeed = (i % 2 === 0 ? 1 : -1) * 1.9;
+
+    // Glowing coal bed at the flame base
+    addMesh(flameCluster, getOctGeo(0.105 * fs), emberBedMat, 0, 0.02 * fs, 0, {
+      scaleY: 0.38,
+      cast: false,
+      receive: false,
+    });
+    // Sculpted jagged primary fiery orange tongue
+    addMesh(flameCluster, getConeGeo(0.11 * fs, 0.38 * fs, 5), flameOuterMat, 0, 0.19 * fs, 0, {
+      cast: false,
+      receive: false,
+    });
+    // Three splayed bright amber-orange side licks breaking the silhouette
+    for (let j = 0; j < 3; j++) {
+      const a = (j * Math.PI * 2) / 3 + i * 0.7;
+      addMesh(
+        flameCluster,
+        getConeGeo(0.072 * fs, 0.28 * fs, 4),
+        flameMidMat,
+        Math.cos(a) * 0.075 * fs,
+        0.13 * fs,
+        Math.sin(a) * 0.075 * fs,
+        {
+          rotZ: -Math.cos(a) * 0.34,
+          rotX: Math.sin(a) * 0.34,
+          cast: false,
+          receive: false,
+        },
+      );
+    }
+    // Bright yellow-gold incandescent core + dancing tip spark
+    addMesh(flameCluster, getOctGeo(0.082 * fs), flameCoreMat, 0, 0.14 * fs, 0, {
+      scaleY: 1.65,
+      cast: false,
+      receive: false,
+    });
+    addMesh(flameCluster, getOctGeo(0.05 * fs), flameMidMat, 0, 0.35 * fs, 0, {
+      scaleY: 1.85,
+      cast: false,
+      receive: false,
+    });
+
+    flameCluster.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) obj.renderOrder = 38;
+    });
+    siegeGroup.add(flameCluster);
+    ctx.flames.push(flameCluster);
+    ctx.siegeFlames.push(flameCluster);
+  }
+
+  // 3. 6 bold billowing sooty charcoal-gray smoke plumes rising directly above the flames
+  const smokeMat = getCitadelMat('#374151', {
+    emissive: '#111827',
+    emissiveIntensity: 0.18,
+    roughness: 0.95,
     opacity: 0.76,
     depthWrite: false,
   });
-  const smokeSpots: ReadonlyArray<readonly [number, number, number]> = [
-    [-0.36 * scale, CITY_PLAZA_Y + 0.36, -0.46 * scale],
-    [0.08 * scale, CITY_PLAZA_Y + 0.42, -0.52 * scale],
-    [-0.52 * scale, CITY_PLAZA_Y + 0.32, 0.02 * scale],
+  const smokeSpots: ReadonlyArray<readonly [number, number, number, number]> = [
+    [-0.4 * scale, CITY_PLAZA_Y + 0.44, 0.52 * scale, 0.145],
+    [-0.36 * scale, CITY_PLAZA_Y + 0.62, 0.48 * scale, 0.165],
+    [0.52 * scale, CITY_PLAZA_Y + 0.48, -0.24 * scale, 0.14],
+    [-0.16 * scale, CITY_PLAZA_Y + 0.82, 0.24 * scale, 0.175],
+    [-0.2 * scale, CITY_PLAZA_Y + 0.98, 0.22 * scale, 0.155],
+    [0.56 * scale, CITY_PLAZA_Y + 0.38, 0.08 * scale, 0.13],
   ];
   for (let i = 0; i < smokeSpots.length; i++) {
-    const [sx, sy, sz] = smokeSpots[i];
-    const puff = new THREE.Mesh(getIcoGeo(0.088 + (i % 2) * 0.018), smokeMat);
+    const [sx, sy, sz, radius] = smokeSpots[i];
+    const puff = new THREE.Mesh(getIcoGeo(radius), smokeMat);
     puff.name = 'siege_smoke_puff';
     puff.position.set(sx, sy, sz);
-    puff.renderOrder = 37;
+    puff.renderOrder = 39;
     puff.castShadow = false;
     puff.receiveShadow = false;
     puff.userData.smokeBaseX = sx;
     puff.userData.smokeBaseY = sy;
     puff.userData.smokeBaseZ = sz;
     puff.userData.smokePhase = (i / smokeSpots.length + ctx.seed * 0.31) % 1;
+    puff.userData.smokeRiseHeight = 0.78;
+    puff.userData.smokeScaleBase = 0.65;
+    puff.userData.smokeScalePeak = 1.15;
     siegeGroup.add(puff);
     ctx.smokePuffs.push(puff);
   }
 
-  // 3. 4 fiery orange-red octahedron ember sparks drifting upward
-  const emberMat = getCitadelMat('#f97316', {
-    emissive: '#ea580c',
-    emissiveIntensity: 1.32,
-    roughness: 0.25,
-    opacity: 0.9,
+  // 4. 6 bright fiery orange-gold octahedron ember sparks soaring upward from the flames
+  const emberMat = getCitadelMat('#fb923c', {
+    emissive: '#f97316',
+    emissiveIntensity: 1.65,
+    roughness: 0.2,
+    opacity: 0.95,
     depthWrite: false,
   });
   const emberSpots: ReadonlyArray<readonly [number, number, number]> = [
-    [-0.44 * scale, CITY_PLAZA_Y + 0.24, -0.26 * scale],
-    [0.24 * scale, CITY_PLAZA_Y + 0.28, -0.46 * scale],
-    [-0.20 * scale, CITY_PLAZA_Y + 0.22, 0.38 * scale],
-    [0.44 * scale, CITY_PLAZA_Y + 0.26, -0.10 * scale],
+    [-0.36 * scale, CITY_PLAZA_Y + 0.32, 0.52 * scale],
+    [0.52 * scale, CITY_PLAZA_Y + 0.36, -0.2 * scale],
+    [-0.12 * scale, CITY_PLAZA_Y + 0.68, 0.26 * scale],
+    [0.58 * scale, CITY_PLAZA_Y + 0.28, 0.1 * scale],
+    [-0.24 * scale, CITY_PLAZA_Y + 0.54, 0.42 * scale],
+    [0.28 * scale, CITY_PLAZA_Y + 0.46, -0.04 * scale],
   ];
   for (let i = 0; i < emberSpots.length; i++) {
     const [ex, ey, ez] = emberSpots[i];
-    const spark = new THREE.Mesh(getOctGeo(0.03), emberMat);
+    const spark = new THREE.Mesh(getOctGeo(0.046), emberMat);
     spark.name = 'siege_ember';
     spark.position.set(ex, ey, ez);
-    spark.renderOrder = 37;
+    spark.renderOrder = 40;
     spark.castShadow = false;
     spark.receiveShadow = false;
     spark.userData.emberBaseX = ex;
     spark.userData.emberBaseY = ey;
     spark.userData.emberBaseZ = ez;
     spark.userData.emberPhase = (i / emberSpots.length + ctx.seed * 0.29) % 1;
+    spark.userData.emberRiseHeight = 0.88;
     siegeGroup.add(spark);
     ctx.siegeEmbers.push(spark);
   }
@@ -1366,6 +1497,7 @@ export function createCityMesh(city: City, options?: CityMeshOptions): THREE.Gro
     flames: [],
     beaconEmbers: [],
     siegeRings: [],
+    siegeFlames: [],
     siegeEmbers: [],
     seed: city.x * 0.73 + city.y * 1.19,
   };
@@ -1375,6 +1507,7 @@ export function createCityMesh(city: City, options?: CityMeshOptions): THREE.Gro
   root.userData.flames = ctx.flames;
   root.userData.beaconEmbers = ctx.beaconEmbers;
   root.userData.siegeRings = ctx.siegeRings;
+  root.userData.siegeFlames = ctx.siegeFlames;
   root.userData.siegeEmbers = ctx.siegeEmbers;
   root.userData.besieged = besieged;
   root.userData.beaconLit = beaconLit;

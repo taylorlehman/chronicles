@@ -823,6 +823,7 @@ export class WorldBadges {
         : city.level +
           (city.isCapital ? 1 : 0) +
           (city.hasWorkshop ? 1 : 0) +
+          city.parks +
           (city.connectedToCapital && !city.isCapital && faction === 'humans' ? 1 : 0);
 
       const fullHtml = `

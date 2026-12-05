@@ -174,7 +174,7 @@ export interface City {
   hasWalls: boolean;
   /** 1 = 3x3 borders, 2 = 5x5 borders. */
   borderRadius: 1 | 2;
-  /** Number of Parks built at Lv 5+. */
+  /** Number of Grand Parks built at Lv 5+ (+1 Unit Capacity & +1★/turn each). */
   parks: number;
   /** Queue of city levels awaiting a player/AI reward pick. */
   pendingLevelRewards: number[];

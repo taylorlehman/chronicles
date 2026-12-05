@@ -169,7 +169,7 @@ export function getUnitTrainMaxHp(
 
 export function getCityUnitCap(state: GameState, city: City): number {
   const owner = getPlayer(state, city.ownerId);
-  let cap = Math.min(4, city.level + 1);
+  let cap = Math.min(4, city.level + 1) + city.parks;
   if (owner && hasTech(owner, 'humans_granaries') && city.level >= 3) {
     cap += 1;
   }

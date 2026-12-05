@@ -63,7 +63,7 @@ function getRewardOptions(levelReached: number, faction: FactionId): [RewardOpti
       name: `${uniqueUnit.name}`,
       highlight: `Free Veteran (${uniqueUnit.maxHp + 5} HP)`,
     },
-    { choice: 'park', icon: 'tree', name: 'Grand Park', highlight: '+250 Glory & +1★/Turn' },
+    { choice: 'park', icon: 'tree', name: 'Grand Park', highlight: '+1 Unit Cap & +1★/Turn' },
   ];
 }
 

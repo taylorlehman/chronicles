@@ -1775,27 +1775,30 @@ export class BoardRenderer {
       banner.rotation.y = baseRotY + Math.sin(elapsed * 3.1 + phase) * 0.16;
     }
 
-    // 8. Rising chimney smoke puffs
+    // 8. Rising chimney & siege smoke puffs
     const updateSmoke = (puffs: THREE.Object3D[]) => {
       for (const puff of puffs) {
         const bx = (puff.userData.smokeBaseX as number) ?? 0;
         const by = (puff.userData.smokeBaseY as number) ?? 0;
         const bz = (puff.userData.smokeBaseZ as number) ?? 0;
         const phase = (puff.userData.smokePhase as number) ?? 0;
+        const riseHeight = (puff.userData.smokeRiseHeight as number) ?? 0.44;
+        const scaleBase = (puff.userData.smokeScaleBase as number) ?? 0.18;
+        const scalePeak = (puff.userData.smokeScalePeak as number) ?? 1.0;
         const t = (elapsed * 0.34 + phase) % 1;
         puff.position.set(
-          bx + Math.sin(t * Math.PI * 2 + phase) * 0.045,
-          by + t * 0.44,
-          bz + Math.cos(t * Math.PI * 2 + phase) * 0.035,
+          bx + Math.sin(t * Math.PI * 2 + phase) * 0.055,
+          by + t * riseHeight,
+          bz + Math.cos(t * Math.PI * 2 + phase) * 0.045,
         );
-        const s = Math.sin(t * Math.PI) * 1.0 + 0.18;
+        const s = Math.sin(t * Math.PI) * scalePeak + scaleBase;
         puff.scale.setScalar(s);
       }
     };
     updateSmoke(this.tileSmokePuffs);
     updateSmoke(this.citySmokePuffs);
 
-    // 8b. Hovering Starlight crystals, Ironspire Fire-Eye & flickering city beacon flames
+    // 8b. Hovering Starlight crystals, Ironspire Fire-Eye & flickering city beacon/siege flames
     for (const crystal of this.cityCrystals) {
       const by = (crystal.userData.baseY as number) ?? crystal.position.y;
       const phase = (crystal.userData.phase as number) ?? 0;
@@ -1806,8 +1809,13 @@ export class BoardRenderer {
     for (const flame of this.cityFlames) {
       const phase = (flame.userData.phase as number) ?? 0;
       const spin = (flame.userData.spinSpeed as number) ?? 1.4;
+      const isSiegeFlame = Boolean(flame.userData.isSiegeFlame);
       const pulse = Math.sin(elapsed * 7.2 + phase) * 0.5 + Math.sin(elapsed * 11.4 + phase * 1.7) * 0.5;
-      flame.scale.set(1 + pulse * 0.06, 1 + pulse * 0.14, 1 + pulse * 0.06);
+      if (isSiegeFlame) {
+        flame.scale.set(1 + pulse * 0.14, 1 + pulse * 0.28, 1 + pulse * 0.14);
+      } else {
+        flame.scale.set(1 + pulse * 0.06, 1 + pulse * 0.14, 1 + pulse * 0.06);
+      }
       flame.rotation.y += dt * spin;
     }
     const updateEmbers = (embers: THREE.Object3D[]) => {
@@ -1816,13 +1824,14 @@ export class BoardRenderer {
         const by = (ember.userData.emberBaseY as number) ?? 0;
         const bz = (ember.userData.emberBaseZ as number) ?? 0;
         const phase = (ember.userData.emberPhase as number) ?? 0;
+        const riseHeight = (ember.userData.emberRiseHeight as number) ?? 0.56;
         const t = (elapsed * 0.52 + phase) % 1;
         ember.position.set(
-          bx + Math.sin(t * Math.PI * 2 + phase * 5) * 0.045,
-          by + t * 0.56,
-          bz + Math.cos(t * Math.PI * 2 + phase * 5) * 0.045,
+          bx + Math.sin(t * Math.PI * 2 + phase * 5) * 0.055,
+          by + t * riseHeight,
+          bz + Math.cos(t * Math.PI * 2 + phase * 5) * 0.055,
         );
-        const s = 0.35 + Math.sin(t * Math.PI) * 0.75;
+        const s = 0.4 + Math.sin(t * Math.PI) * 0.85;
         ember.scale.setScalar(s);
       }
     };
@@ -1831,12 +1840,13 @@ export class BoardRenderer {
 
     for (const ring of this.citySiegeRings) {
       const phase = (ring.userData.siegePhase as number) ?? 0;
-      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3.6 + phase);
-      const s = 0.985 + pulse * 0.045;
+      const isFireGlow = Boolean(ring.userData.isSiegeFireGlow);
+      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3.8 + phase);
+      const s = 0.985 + pulse * 0.05;
       ring.scale.set(s, 1, s);
       const mat = (ring as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (mat && typeof mat.opacity === 'number') {
-        mat.opacity = 0.52 + pulse * 0.38;
+        mat.opacity = isFireGlow ? 0.24 + pulse * 0.24 : 0.65 + pulse * 0.33;
       }
     }
 

@@ -2,8 +2,12 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ALL_FACTIONS,
+  applyAction,
+  calculatePlayerIncome,
   createGame,
   createTutorialGame,
+  getCityUnitCap,
+  getPlayerCities,
   getTile,
   isCityBesieged,
   tileIndex,
@@ -27,6 +31,7 @@ import {
   type CityArtTier,
 } from '../src/render';
 import { ActionBar, type ActionBarViewModel } from '../src/ui/ActionBar';
+import { CityRewardModal } from '../src/ui/CityRewardModal';
 
 class MockStyle {
   public display = '';
@@ -273,10 +278,103 @@ describe('Eldermere Do Next: EL-03, EL-13, EL-14', () => {
         expect(root.getObjectByName(`city_card_pivot_${faction}_t1`)).toBeDefined();
       }
     });
+
+    it('starts tutorial capitals at Level 1 (Tier 1 art) across all 4 factions and upgrades cleanly to Level 2 (Tier 2 art)', () => {
+      for (const faction of ALL_FACTIONS) {
+        const { state: initState, scenario } = createTutorialGame({
+          humanFaction: faction,
+          difficulty: 'easy',
+          mapSize: 16,
+        });
+        const human = initState.players[0];
+        const capital = getPlayerCities(initState, human.id).find((c) => c.isCapital)!;
+        expect(capital.level).toBe(1);
+        expect(getCityArtTier(capital)).toBe(1);
+
+        const initialMesh = createCityMesh(capital, { ownerFaction: faction });
+        expect(initialMesh.userData.cityArtTier).toBe(1);
+        expect(initialMesh.getObjectByName(`city_card_pivot_${faction}_t1`)).toBeDefined();
+
+        // Humans research Gathering before harvesting tutorial berries
+        let state = initState;
+        if (faction === 'humans') {
+          state = applyAction(state, { type: 'RESEARCH_TECH', techId: 'humans_gathering' }).state;
+        }
+        state = applyAction(state, { type: 'HARVEST_TILE', coord: scenario.resourceCoords[0] }).state;
+        state = applyAction(state, { type: 'HARVEST_TILE', coord: scenario.resourceCoords[1] }).state;
+
+        const leveledCap = state.cities[capital.id];
+        expect(leveledCap.level).toBe(2);
+        expect(getCityArtTier(leveledCap)).toBe(2);
+        const leveledMesh = createCityMesh(leveledCap, { ownerFaction: faction });
+        expect(leveledMesh.userData.cityArtTier).toBe(2);
+        expect(leveledMesh.getObjectByName(`city_card_pivot_${faction}_t2`)).toBeDefined();
+      }
+    });
+  });
+
+  describe('EL-02: Level 5+ Grand Park replaces Glory with +1 Unit Capacity', () => {
+    it('renders +1 Unit Cap & +1★/Turn with zero Glory text in CityRewardModal at Level 5+', () => {
+      const dom = installDomEnv();
+      try {
+        const container = new MockElement() as unknown as HTMLElement;
+        const modal = new CityRewardModal(container, { onChoose: () => {} });
+        const city = makeTestCity({ level: 5, isCapital: true });
+
+        for (const faction of ALL_FACTIONS) {
+          modal.open({ city, levelReached: 5, faction });
+          const html = (container as unknown as MockElement).children[0].innerHTML;
+          expect(html).toContain('Grand Park');
+          expect(html).toContain('+1 Unit Cap &amp; +1★/Turn');
+          expect(html.toLowerCase()).not.toContain('glory');
+        }
+      } finally {
+        dom.restore();
+      }
+    });
+
+    it('increases getCityUnitCap and city income by +1 per Grand Park chosen at Level 5+', () => {
+      const state = createGame({
+        humanFaction: 'humans',
+        difficulty: 'easy',
+        mapSize: 16,
+        maxTurns: 0,
+        seed: 42,
+      });
+      const human = state.players.find((p) => p.isHuman)!;
+      const cap = getPlayerCities(state, human.id)[0];
+      cap.level = 5;
+      cap.pendingLevelRewards = [5];
+
+      const capBefore = getCityUnitCap(state, cap);
+      const incomeBefore = calculatePlayerIncome(state, human.id);
+      expect(capBefore).toBe(4); // Lv 5 base cap ceiling before parks/techs
+
+      const res = applyAction(state, {
+        type: 'CHOOSE_CITY_REWARD',
+        cityId: cap.id,
+        reward: 'park',
+      });
+      const updatedCap = res.state.cities[cap.id];
+      expect(updatedCap.parks).toBe(1);
+      expect(getCityUnitCap(res.state, updatedCap)).toBe(capBefore + 1);
+      expect(calculatePlayerIncome(res.state, human.id)).toBe(incomeBefore + 1);
+
+      // Stacking a second Grand Park at Level 6 adds another +1 Unit Cap
+      updatedCap.level = 6;
+      updatedCap.pendingLevelRewards = [6];
+      const res2 = applyAction(res.state, {
+        type: 'CHOOSE_CITY_REWARD',
+        cityId: cap.id,
+        reward: 'park',
+      });
+      expect(res2.state.cities[cap.id].parks).toBe(2);
+      expect(getCityUnitCap(res2.state, res2.state.cities[cap.id])).toBe(capBefore + 2);
+    });
   });
 
   describe('EL-13: City Under Siege 3D overlay, BoardRenderer sync, WorldBadges & ActionBar HUD', () => {
-    it('builds crisp crimson siege_ring, 3 siege_smoke_puff meshes, and 4 siege_ember sparks when besieged', () => {
+    it('builds bold crimson siege_ring, siege_fire_glow, 4 siege_flame clusters, 6 siege_smoke_puff plumes, and 6 siege_ember sparks in front of the city card', () => {
       const city = makeTestCity({ level: 3, hasWalls: true, isCapital: true });
       const root = createCityMesh(city, { ownerFaction: 'humans', besieged: true });
 
@@ -295,6 +393,9 @@ describe('Eldermere Do Next: EL-03, EL-13, EL-14', () => {
       expect(ringMat.color.getHexString()).toBe('ef4444');
       expect(ringMat.emissive.getHexString()).toBe('dc2626');
 
+      const fireGlow = root.getObjectByName('siege_fire_glow') as THREE.Mesh;
+      expect(fireGlow).toBeDefined();
+
       // Ring stays strictly inside tile bounds (never clips neighbor tiles)
       ring.geometry.computeBoundingBox();
       const bbox = ring.geometry.boundingBox!;
@@ -304,21 +405,31 @@ describe('Eldermere Do Next: EL-03, EL-13, EL-14', () => {
       expect(bbox.min.z).toBeGreaterThan(-0.95);
 
       const siegeRings = root.userData.siegeRings as THREE.Object3D[];
-      expect(siegeRings).toHaveLength(1);
+      expect(siegeRings).toHaveLength(2);
+
+      const siegeFlames = root.userData.siegeFlames as THREE.Object3D[];
+      expect(siegeFlames).toHaveLength(4);
+      for (const flame of siegeFlames) {
+        expect(flame.name).toBe('siege_flame');
+        expect(flame.userData.isSiegeFlame).toBe(true);
+        // Placed strictly in front of the upright bent-card (x + z > 0) so flames are never occluded
+        expect(flame.position.x + flame.position.z).toBeGreaterThan(0);
+      }
 
       const smokePuffs = (root.userData.smokePuffs as THREE.Object3D[]).filter(
         (obj) => obj.name === 'siege_smoke_puff',
       );
-      expect(smokePuffs).toHaveLength(3);
+      expect(smokePuffs).toHaveLength(6);
       for (const puff of smokePuffs) {
         expect(typeof puff.userData.smokeBaseX).toBe('number');
         expect(typeof puff.userData.smokeBaseY).toBe('number');
         expect(typeof puff.userData.smokeBaseZ).toBe('number');
         expect(typeof puff.userData.smokePhase).toBe('number');
+        expect((puff.userData.smokeBaseX as number) + (puff.userData.smokeBaseZ as number)).toBeGreaterThan(0);
       }
 
       const siegeEmbers = root.userData.siegeEmbers as THREE.Object3D[];
-      expect(siegeEmbers).toHaveLength(4);
+      expect(siegeEmbers).toHaveLength(6);
       for (const ember of siegeEmbers) {
         expect(ember.name).toBe('siege_ember');
         expect(typeof ember.userData.emberBaseX).toBe('number');
@@ -334,6 +445,7 @@ describe('Eldermere Do Next: EL-03, EL-13, EL-14', () => {
       expect(root.userData.besieged).toBe(false);
       expect(root.getObjectByName('city_siege_overlay')).toBeUndefined();
       expect(root.userData.siegeRings).toHaveLength(0);
+      expect(root.userData.siegeFlames).toHaveLength(0);
       expect(root.userData.siegeEmbers).toHaveLength(0);
     });
 
@@ -377,16 +489,21 @@ describe('Eldermere Do Next: EL-03, EL-13, EL-14', () => {
 
         const ring = siegeMesh.getObjectByName('siege_ring') as THREE.Mesh;
         const ringMat = ring.material as THREE.MeshStandardMaterial;
+        const flame = (siegeMesh.userData.siegeFlames as THREE.Object3D[])[0];
         const ember = (siegeMesh.userData.siegeEmbers as THREE.Object3D[])[0];
         const smoke = (siegeMesh.userData.smokePuffs as THREE.Object3D[])[0];
 
         board.update(0.08, 0.4);
         const opacityA = ringMat.opacity;
+        const flameScaleYA = flame.scale.y;
+        const flameRotYA = flame.rotation.y;
         const emberYA = ember.position.y;
         const smokeYA = smoke.position.y;
 
         board.update(0.08, 0.9);
         expect(ringMat.opacity).not.toBe(opacityA);
+        expect(flame.scale.y).not.toBe(flameScaleYA);
+        expect(flame.rotation.y).not.toBe(flameRotYA);
         expect(ember.position.y).not.toBe(emberYA);
         expect(smoke.position.y).not.toBe(smokeYA);
         expect(siegeMesh.position.y).toBe(TILE_TOP_Y);
