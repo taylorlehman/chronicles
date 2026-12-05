@@ -643,13 +643,6 @@ export class GameOverOverlay {
           ${renderConfettiHtml(winnerHeraldry)}
 
           <div class="victory-stage">
-            <div class="victory-faction-pill">
-              <span class="victory-pill-crest" style="background: ${winnerHeraldry};">
-                ${renderFactionCrest(winnerFactionId, 'icon')}
-              </span>
-              <span>${esc(winnerFaction.name)} &middot; ${esc(winnerFaction.realm)}</span>
-            </div>
-
             <h2 class="victory-headline">VICTORY!</h2>
             <p class="victory-subtitle">${esc(subtitle)}</p>
 
@@ -709,10 +702,12 @@ export class GameOverOverlay {
           {
             pose: isVictory ? 'cheer' : 'console',
             voiceId,
-            bodyHtml: `
-              <p class="alderwick-bubble-lead">${esc(chronicle.alderwickQuote)}</p>
-              <p class="alderwick-bubble-narration">${esc(chronicle.epilogue)}</p>
-            `,
+            bodyHtml: isVictory
+              ? `<p class="alderwick-bubble-lead">${esc(chronicle.alderwickQuote)}</p>`
+              : `
+                <p class="alderwick-bubble-lead">${esc(chronicle.alderwickQuote)}</p>
+                <p class="alderwick-bubble-narration">${esc(chronicle.epilogue)}</p>
+              `,
             actionLabel: 'View Chronicle Summary',
           },
         ],

@@ -664,12 +664,18 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
           afterShards: ['humans', 'elves', 'dwarves', 'orcs'],
         },
       });
+      const domHostHtml = root.children[0]?.innerHTML ?? '';
       expect(root.innerHTML).toContain('data-crown-victory="true"');
       expect(root.innerHTML).toContain('data-victory-mode="domination"');
       expect(root.innerHTML).toContain('data-crown-after="4"');
-      expect(root.innerHTML).toContain('Star-Crown Reforged');
+      expect(root.innerHTML).toContain('VICTORY!');
+      expect(domHostHtml).toContain('alderwick-bubble-lead');
+      expect(domHostHtml).not.toContain('alderwick-bubble-narration');
       expect(root.innerHTML).toContain('is-newly-added');
       expect(root.innerHTML).toContain('data-keystone-state="ignited"');
+      expect(root.innerHTML).not.toContain('victory-faction-pill');
+      expect(root.innerHTML).not.toContain('sc-victory-plaque');
+      expect(root.innerHTML).not.toContain('Star-Crown Reforged');
 
       // Glory Victory renders gleaming whole 4/4 crown
       const gloryState: GameState = { ...state, winReason: 'glory' };
@@ -677,11 +683,17 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
         state: gloryState,
         humanPlayerId: human.id,
       });
+      const gloryHostHtml = root.children[0]?.innerHTML ?? '';
       expect(root.innerHTML).toContain('data-crown-victory="true"');
       expect(root.innerHTML).toContain('data-victory-mode="glory"');
-      expect(root.innerHTML).toContain('Star-Crown Reunited');
+      expect(root.innerHTML).toContain('VICTORY!');
+      expect(gloryHostHtml).toContain('alderwick-bubble-lead');
+      expect(gloryHostHtml).not.toContain('alderwick-bubble-narration');
       expect(root.innerHTML).toContain('data-keystone-state="ignited"');
       expect(root.innerHTML).not.toContain('is-newly-added');
+      expect(root.innerHTML).not.toContain('victory-faction-pill');
+      expect(root.innerHTML).not.toContain('sc-victory-plaque');
+      expect(root.innerHTML).not.toContain('Star-Crown Reunited');
 
       overlay.destroy();
     });

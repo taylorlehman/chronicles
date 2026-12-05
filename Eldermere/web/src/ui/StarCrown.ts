@@ -602,10 +602,6 @@ export function renderStarCrownVictory(opts: StarCrownVictoryOptions): string {
     .filter(Boolean)
     .join(' ');
 
-  const plaqueLabel = opts.isDomination
-    ? 'Star-Crown Reforged · 4 / 4'
-    : 'Star-Crown Reunited · 4 / 4';
-
   return `
     <div
       class="${classes}"
@@ -623,10 +619,6 @@ export function renderStarCrownVictory(opts: StarCrownVictoryOptions): string {
         <div class="sc-victory-crown-frame">
           ${stageHtml}
         </div>
-      </div>
-      <div class="sc-victory-plaque">
-        ${renderShardPips(collectedSlots, addedSlots)}
-        <span class="sc-victory-label">${esc(plaqueLabel)}</span>
       </div>
     </div>
   `;
