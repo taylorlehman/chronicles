@@ -76,11 +76,11 @@ export function getUnitSpriteDimensions(
   switch (type as string) {
     case 'dragon': {
       // Hovering Fire Drake — grand wingspan & heroic stature
-      return { width: 2.0, height: 1.95, shadowScale: 1.24 };
+      return { width: 2.08, height: 2.02, shadowScale: 1.28 };
     }
     case 'watchtower': {
-      // Tall fortified stone-and-gold Beacon Tower
-      return { width: 1.45, height: 2.05, shadowScale: 1.12 };
+      // Grand fortified Beacon Watchtower — rises taller than the tallest T4 City spire
+      return { width: 1.65, height: 2.95, shadowScale: 1.22 };
     }
     case 'uruk_berserker': {
       // Towering 1.24x Orc berserker (~1.93 world units tall)
@@ -200,40 +200,47 @@ const EXHAUSTED_STONE_GREY = new THREE.Color('#7c8696');
 // ============================================================================
 
 // Fire Drake ('dragon') geometries
-const dragonTorsoGeo = new THREE.CylinderGeometry(0.18, 0.24, 0.68, 6);
+const dragonTorsoGeo = new THREE.CylinderGeometry(0.17, 0.25, 0.72, 7);
 dragonTorsoGeo.rotateX(Math.PI / 2);
-const dragonBellyGeo = new THREE.BoxGeometry(0.24, 0.12, 0.56);
-const dragonNeckGeo = new THREE.CylinderGeometry(0.11, 0.16, 0.42, 6);
-const dragonHeadGeo = new THREE.BoxGeometry(0.24, 0.20, 0.36);
-const dragonJawGeo = new THREE.BoxGeometry(0.19, 0.08, 0.28);
-const dragonHornGeo = new THREE.ConeGeometry(0.048, 0.28, 4);
-const dragonEyeGeo = new THREE.OctahedronGeometry(0.042, 0);
-const dragonSpineGeo = new THREE.ConeGeometry(0.06, 0.18, 4);
-const dragonTail1Geo = new THREE.ConeGeometry(0.15, 0.56, 5);
+const dragonBellyGeo = new THREE.BoxGeometry(0.22, 0.12, 0.58);
+const dragonCollarGeo = new THREE.CylinderGeometry(0.17, 0.21, 0.12, 7);
+const dragonNeckGeo = new THREE.CylinderGeometry(0.10, 0.155, 0.44, 7);
+const dragonHeadGeo = new THREE.BoxGeometry(0.23, 0.19, 0.26);
+const dragonSnoutGeo = new THREE.ConeGeometry(0.115, 0.26, 6);
+dragonSnoutGeo.rotateX(Math.PI / 2);
+const dragonJawGeo = new THREE.BoxGeometry(0.18, 0.075, 0.30);
+const dragonHornGeo = new THREE.ConeGeometry(0.052, 0.32, 5);
+const dragonEyeGeo = new THREE.OctahedronGeometry(0.044, 0);
+const dragonSpineGeo = new THREE.ConeGeometry(0.062, 0.20, 4);
+const dragonTail1Geo = new THREE.ConeGeometry(0.15, 0.58, 6);
 dragonTail1Geo.rotateX(-Math.PI / 2);
-const dragonTailTipGeo = new THREE.OctahedronGeometry(0.11, 0);
-const dragonWingSparGeo = new THREE.BoxGeometry(0.78, 0.06, 0.08);
-const dragonWingInnerGeo = new THREE.BoxGeometry(0.56, 0.032, 0.48);
-const dragonWingOuterGeo = new THREE.BoxGeometry(0.52, 0.028, 0.36);
+const dragonTailTipGeo = new THREE.OctahedronGeometry(0.12, 0);
+const dragonWingSparGeo = new THREE.BoxGeometry(0.84, 0.058, 0.075);
+const dragonWingInnerGeo = new THREE.BoxGeometry(0.58, 0.032, 0.50);
+const dragonWingOuterGeo = new THREE.BoxGeometry(0.56, 0.028, 0.36);
 const dragonClawGeo = new THREE.ConeGeometry(0.055, 0.20, 4);
 
-// Citadel Watchtower ('watchtower') geometries
-const towerPlinthGeo = new THREE.BoxGeometry(0.76, 0.20, 0.76);
-const towerButtressGeo = new THREE.BoxGeometry(0.16, 0.72, 0.16);
-const towerShaftGeo = new THREE.BoxGeometry(0.54, 1.18, 0.54);
-const towerSlitGeo = new THREE.BoxGeometry(0.08, 0.24, 0.04);
-const towerCollarGeo = new THREE.BoxGeometry(0.60, 0.12, 0.60);
-const towerGoldBandGeo = new THREE.BoxGeometry(0.62, 0.055, 0.62);
-const towerDeckGeo = new THREE.BoxGeometry(0.74, 0.15, 0.74);
-const towerMerlonGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
-const towerFinialGeo = new THREE.ConeGeometry(0.055, 0.14, 4);
-const towerBannerGeo = new THREE.BoxGeometry(0.24, 0.48, 0.03);
-const towerBannerTrimGeo = new THREE.BoxGeometry(0.06, 0.42, 0.036);
-const towerBrazierGeo = new THREE.CylinderGeometry(0.22, 0.13, 0.16, 6);
-const towerBrazierRimGeo = new THREE.TorusGeometry(0.21, 0.028, 5, 12);
+// Citadel Watchtower ('watchtower') geometries — tall grand monument (> T4 City height)
+const towerPlinthGeo = new THREE.BoxGeometry(0.90, 0.18, 0.90);
+const towerUpperPlinthGeo = new THREE.BoxGeometry(0.76, 0.14, 0.76);
+const towerDoorGeo = new THREE.BoxGeometry(0.22, 0.28, 0.05);
+const towerButtressGeo = new THREE.BoxGeometry(0.16, 1.08, 0.16);
+const towerShaftGeo = new THREE.BoxGeometry(0.56, 1.88, 0.56);
+const towerBeltGeo = new THREE.BoxGeometry(0.62, 0.075, 0.62);
+const towerSlitGeo = new THREE.BoxGeometry(0.075, 0.24, 0.045);
+const towerCollarGeo = new THREE.BoxGeometry(0.64, 0.14, 0.64);
+const towerGoldBandGeo = new THREE.BoxGeometry(0.68, 0.065, 0.68);
+const towerDeckGeo = new THREE.BoxGeometry(0.84, 0.16, 0.84);
+const towerMerlonGeo = new THREE.BoxGeometry(0.16, 0.18, 0.16);
+const towerFinialGeo = new THREE.ConeGeometry(0.065, 0.18, 4);
+const towerBannerGeo = new THREE.BoxGeometry(0.26, 0.64, 0.03);
+const towerBannerTrimGeo = new THREE.BoxGeometry(0.065, 0.56, 0.036);
+const towerSpirePierGeo = new THREE.CylinderGeometry(0.042, 0.056, 0.44, 5);
+const towerBrazierGeo = new THREE.CylinderGeometry(0.25, 0.15, 0.18, 8);
+const towerBrazierRimGeo = new THREE.TorusGeometry(0.24, 0.032, 5, 14);
 towerBrazierRimGeo.rotateX(Math.PI / 2);
-const towerFlameOuterGeo = new THREE.ConeGeometry(0.17, 0.42, 6);
-const towerFlameInnerGeo = new THREE.OctahedronGeometry(0.12, 0);
+const towerFlameOuterGeo = new THREE.ConeGeometry(0.21, 0.50, 6);
+const towerFlameInnerGeo = new THREE.OctahedronGeometry(0.14, 0);
 
 function makeTrackedProceduralMat(
   registry: UnitMaterialEntry[],
@@ -268,8 +275,8 @@ function buildFireDrake3D(
 ): { root: THREE.Group; wingLeft: THREE.Group; wingRight: THREE.Group } {
   const root = new THREE.Group();
   // Hover majestically above the tile (clears mountains, forests, water!)
-  root.position.y = 0.68;
-  root.rotation.y = Math.PI * 0.22;
+  root.position.y = 0.72;
+  root.rotation.y = Math.PI * 0.34;
   parent.add(root);
 
   const crimsonScale = makeTrackedProceduralMat(bodyMaterials, '#b91c1c', {
@@ -305,11 +312,18 @@ function buildFireDrake3D(
     emissiveIntensity: 1.25,
   });
 
-  // Main torso tilted heroically upward
+  // Main torso tilted heroically upward + Dwarven bronze war-collar
   const torso = new THREE.Mesh(dragonTorsoGeo, crimsonScale);
   torso.position.set(0, 0.18, 0);
   torso.rotation.x = -0.18;
+  torso.castShadow = true;
   root.add(torso);
+
+  const collar = new THREE.Mesh(dragonCollarGeo, bronzePlate);
+  collar.position.set(0, 0.28, 0.25);
+  collar.rotation.x = 0.45;
+  collar.castShadow = true;
+  root.add(collar);
 
   // Glowing molten ember belly
   const belly = new THREE.Mesh(dragonBellyGeo, emberGlow);
@@ -317,10 +331,11 @@ function buildFireDrake3D(
   belly.rotation.x = -0.18;
   root.add(belly);
 
-  // Bronze dorsal ridge spikes
-  for (let i = 0; i < 3; i++) {
+  // 5 graduated bronze dorsal ridge spines
+  for (let i = 0; i < 5; i++) {
     const spine = new THREE.Mesh(dragonSpineGeo, bronzePlate);
-    spine.position.set(0, 0.37 - i * 0.03, 0.16 - i * 0.2);
+    spine.position.set(0, 0.38 - i * 0.036, 0.20 - i * 0.17);
+    spine.scale.setScalar(1.05 - i * 0.12);
     spine.rotation.x = -0.35;
     root.add(spine);
   }
@@ -336,54 +351,62 @@ function buildFireDrake3D(
   clawR.rotation.set(Math.PI + 0.35, 0, -0.18);
   root.add(clawR);
 
-  // Arched neck & horned Fire Drake head
+  // Arched neck & sculpted tapered horned Fire Drake head
   const neck = new THREE.Mesh(dragonNeckGeo, crimsonScale);
-  neck.position.set(0, 0.44, 0.32);
+  neck.position.set(0, 0.46, 0.32);
   neck.rotation.x = 0.48;
+  neck.castShadow = true;
   root.add(neck);
 
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.62, 0.48);
+  headGroup.position.set(0, 0.64, 0.48);
   headGroup.rotation.x = 0.08;
   root.add(headGroup);
 
   const skull = new THREE.Mesh(dragonHeadGeo, crimsonScale);
+  skull.castShadow = true;
   headGroup.add(skull);
 
+  const snout = new THREE.Mesh(dragonSnoutGeo, crimsonScale);
+  snout.position.set(0, -0.01, 0.21);
+  snout.castShadow = true;
+  headGroup.add(snout);
+
   const jaw = new THREE.Mesh(dragonJawGeo, bronzePlate);
-  jaw.position.set(0, -0.11, 0.05);
+  jaw.position.set(0, -0.10, 0.09);
   jaw.rotation.x = 0.14;
   headGroup.add(jaw);
 
-  // Swept-back obsidian horns
+  // Swept-back obsidian horns + cheek spikes
   const hornL = new THREE.Mesh(dragonHornGeo, obsidianHorn);
-  hornL.position.set(-0.11, 0.16, -0.12);
+  hornL.position.set(-0.11, 0.16, -0.11);
   hornL.rotation.set(-0.75, 0, 0.34);
   headGroup.add(hornL);
 
   const hornR = new THREE.Mesh(dragonHornGeo, obsidianHorn);
-  hornR.position.set(0.11, 0.16, -0.12);
+  hornR.position.set(0.11, 0.16, -0.11);
   hornR.rotation.set(-0.75, 0, -0.34);
   headGroup.add(hornR);
 
   // Glowing golden-ember eyes
   const eyeL = new THREE.Mesh(dragonEyeGeo, eyeGlow);
-  eyeL.position.set(-0.12, 0.04, 0.1);
+  eyeL.position.set(-0.115, 0.04, 0.10);
   headGroup.add(eyeL);
 
   const eyeR = new THREE.Mesh(dragonEyeGeo, eyeGlow);
-  eyeR.position.set(0.12, 0.04, 0.1);
+  eyeR.position.set(0.115, 0.04, 0.10);
   headGroup.add(eyeR);
 
   // Sweeping tail + fiery diamond tail-tip
   const tail = new THREE.Mesh(dragonTail1Geo, crimsonScale);
-  tail.position.set(0, 0.05, -0.52);
+  tail.position.set(0, 0.05, -0.54);
   tail.rotation.x = 0.28;
+  tail.castShadow = true;
   root.add(tail);
 
   const tailTip = new THREE.Mesh(dragonTailTipGeo, emberGlow);
-  tailTip.position.set(0, -0.02, -0.82);
-  tailTip.scale.set(0.85, 0.6, 1.35);
+  tailTip.position.set(0, -0.02, -0.84);
+  tailTip.scale.set(0.90, 0.60, 1.40);
   root.add(tailTip);
 
   // Spread Left & Right Wings (animated flap pivots)
@@ -392,21 +415,24 @@ function buildFireDrake3D(
     pivot.position.set(side * 0.18, 0.28, 0.08);
 
     const spar = new THREE.Mesh(dragonWingSparGeo, bronzePlate);
-    spar.position.set(side * 0.38, 0.12, 0.06);
+    spar.position.set(side * 0.40, 0.13, 0.06);
     spar.rotation.z = side * 0.28;
     spar.rotation.y = -side * 0.16;
+    spar.castShadow = true;
     pivot.add(spar);
 
     const inner = new THREE.Mesh(dragonWingInnerGeo, wingMembrane);
-    inner.position.set(side * 0.32, 0.06, -0.14);
+    inner.position.set(side * 0.34, 0.07, -0.15);
     inner.rotation.z = side * 0.22;
     inner.rotation.y = -side * 0.14;
+    inner.castShadow = true;
     pivot.add(inner);
 
     const outer = new THREE.Mesh(dragonWingOuterGeo, wingMembrane);
-    outer.position.set(side * 0.72, 0.18, -0.2);
+    outer.position.set(side * 0.76, 0.19, -0.22);
     outer.rotation.z = side * 0.42;
     outer.rotation.y = -side * 0.26;
+    outer.castShadow = true;
     pivot.add(outer);
 
     root.add(pivot);
@@ -464,10 +490,22 @@ function buildWatchtower3D(
     emissiveIntensity: 1.35,
   });
 
-  // 1. Wide stone plinth base
+  // 1. Stepped stone plinth & oak gatehouse doors facing front
   const plinth = new THREE.Mesh(towerPlinthGeo, stoneMid);
-  plinth.position.y = 0.10;
+  plinth.position.y = 0.09;
+  plinth.castShadow = true;
+  plinth.receiveShadow = true;
   root.add(plinth);
+
+  const upperPlinth = new THREE.Mesh(towerUpperPlinthGeo, stoneLight);
+  upperPlinth.position.y = 0.24;
+  upperPlinth.castShadow = true;
+  upperPlinth.receiveShadow = true;
+  root.add(upperPlinth);
+
+  const gate = new THREE.Mesh(towerDoorGeo, stoneDark);
+  gate.position.set(0, 0.28, 0.27);
+  root.add(gate);
 
   // 2. Four corner buttress ribs
   const corners: [number, number][] = [
@@ -478,60 +516,79 @@ function buildWatchtower3D(
   ];
   for (const [cx, cz] of corners) {
     const buttress = new THREE.Mesh(towerButtressGeo, stoneMid);
-    buttress.position.set(cx, 0.46, cz);
+    buttress.position.set(cx, 0.72, cz);
+    buttress.castShadow = true;
     root.add(buttress);
   }
 
-  // 3. Tall square dressed-stone masonry shaft
+  // 3. Tall square dressed-stone citadel shaft + two masonry belt courses
   const shaft = new THREE.Mesh(towerShaftGeo, stoneLight);
-  shaft.position.y = 0.79;
+  shaft.position.y = 1.18;
+  shaft.castShadow = true;
+  shaft.receiveShadow = true;
   root.add(shaft);
 
-  // 4. Arrow-slit windows on 4 faces
+  const belt = new THREE.Mesh(towerBeltGeo, stoneMid);
+  belt.position.y = 1.05;
+  belt.castShadow = true;
+  root.add(belt);
+
+  const upperBelt = new THREE.Mesh(towerBeltGeo, stoneMid);
+  upperBelt.position.y = 1.56;
+  upperBelt.castShadow = true;
+  root.add(upperBelt);
+
+  // 4. Recessed arrow-slit windows across three levels on all 4 faces
   const slitPositions: [number, number, number][] = [
-    [0, 0.275, 0],
-    [0, -0.275, 0],
-    [0.275, 0, Math.PI / 2],
-    [-0.275, 0, Math.PI / 2],
+    [0, 0.285, 0],
+    [0, -0.285, 0],
+    [0.285, 0, Math.PI / 2],
+    [-0.285, 0, Math.PI / 2],
   ];
-  for (const [sx, sz, rotY] of slitPositions) {
-    const slit = new THREE.Mesh(towerSlitGeo, stoneDark);
-    slit.position.set(sx, 0.92, sz);
-    slit.rotation.y = rotY;
-    root.add(slit);
+  for (const sy of [0.76, 1.30, 1.76]) {
+    for (const [sx, sz, rotY] of slitPositions) {
+      const slit = new THREE.Mesh(towerSlitGeo, stoneDark);
+      slit.position.set(sx, sy, sz);
+      slit.rotation.y = rotY;
+      root.add(slit);
+    }
   }
 
   // 5. Royal blue & burnished gold upper collar band
-  const collar = new THREE.Mesh(towerCollarGeo, royalBlue);
-  collar.position.y = 1.30;
-  root.add(collar);
-
   const goldBand = new THREE.Mesh(towerGoldBandGeo, royalGold);
-  goldBand.position.y = 1.22;
+  goldBand.position.y = 1.94;
   root.add(goldBand);
 
-  // 6. Flared battlement deck + 8 crenelation merlons + 4 golden corner finials
+  const collar = new THREE.Mesh(towerCollarGeo, royalBlue);
+  collar.position.y = 2.04;
+  collar.castShadow = true;
+  root.add(collar);
+
+  // 6. Overhanging battlement deck + 8 crenelation merlons + 4 golden corner turrets
   const deck = new THREE.Mesh(towerDeckGeo, stoneLight);
-  deck.position.y = 1.44;
+  deck.position.y = 2.18;
+  deck.castShadow = true;
+  deck.receiveShadow = true;
   root.add(deck);
 
   const merlonCoords: [number, number, boolean][] = [
-    [-0.29, -0.29, true],
-    [0.29, -0.29, true],
-    [-0.29, 0.29, true],
-    [0.29, 0.29, true],
-    [0, -0.29, false],
-    [0, 0.29, false],
-    [-0.29, 0, false],
-    [0.29, 0, false],
+    [-0.32, -0.32, true],
+    [0.32, -0.32, true],
+    [-0.32, 0.32, true],
+    [0.32, 0.32, true],
+    [0, -0.32, false],
+    [0, 0.32, false],
+    [-0.32, 0, false],
+    [0.32, 0, false],
   ];
   for (const [mx, mz, isCorner] of merlonCoords) {
     const merlon = new THREE.Mesh(towerMerlonGeo, stoneLight);
-    merlon.position.set(mx, 1.59, mz);
+    merlon.position.set(mx, 2.34, mz);
+    merlon.castShadow = true;
     root.add(merlon);
     if (isCorner) {
       const finial = new THREE.Mesh(towerFinialGeo, royalGold);
-      finial.position.set(mx, 1.74, mz);
+      finial.position.set(mx, 2.51, mz);
       root.add(finial);
     }
   }
@@ -539,44 +596,54 @@ function buildWatchtower3D(
   // 7. Fluttering royal blue & gold banners on camera-facing sides (+Z and +X)
   const addBanner = (x: number, z: number, rotY: number, phase: number) => {
     const pivot = new THREE.Group();
-    pivot.position.set(x, 1.32, z);
+    pivot.position.set(x, 2.05, z);
     pivot.rotation.y = rotY;
     pivot.userData.bannerPhase = phase;
     pivot.userData.baseRotY = rotY;
 
     const cloth = new THREE.Mesh(towerBannerGeo, royalBlue);
-    cloth.position.y = -0.24;
+    cloth.position.y = -0.32;
     pivot.add(cloth);
 
     const trim = new THREE.Mesh(towerBannerTrimGeo, royalGold);
-    trim.position.y = -0.23;
+    trim.position.y = -0.30;
     pivot.add(trim);
 
     root.add(pivot);
     banners.push(pivot);
   };
-  addBanner(0, 0.30, 0, 0.4);
-  addBanner(0.30, 0, Math.PI / 2, 1.7);
+  addBanner(0, 0.33, 0, 0.4);
+  addBanner(0.33, 0, Math.PI / 2, 1.7);
 
-  // 8. Summit beacon brazier bowl + glowing golden flame
+  // 8. Elevated beacon crown lantern piers + grand golden brazier (~3.05u apex > tallest T4 city)
+  for (const [px, pz] of [
+    [-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17],
+  ] as [number, number][]) {
+    const pier = new THREE.Mesh(towerSpirePierGeo, stoneMid);
+    pier.position.set(px, 2.40, pz);
+    pier.castShadow = true;
+    root.add(pier);
+  }
+
   const brazier = new THREE.Mesh(towerBrazierGeo, stoneDark);
-  brazier.position.y = 1.58;
+  brazier.position.y = 2.60;
+  brazier.castShadow = true;
   root.add(brazier);
 
   const brazierRim = new THREE.Mesh(towerBrazierRimGeo, royalGold);
-  brazierRim.position.y = 1.65;
+  brazierRim.position.y = 2.68;
   root.add(brazierRim);
 
   const flameMesh = new THREE.Group();
-  flameMesh.position.y = 1.66;
+  flameMesh.position.y = 2.69;
 
   const outerFlame = new THREE.Mesh(towerFlameOuterGeo, flameOuterMat);
-  outerFlame.position.y = 0.21;
+  outerFlame.position.y = 0.24;
   flameMesh.add(outerFlame);
 
   const innerFlame = new THREE.Mesh(towerFlameInnerGeo, flameInnerMat);
-  innerFlame.position.y = 0.16;
-  innerFlame.scale.set(0.85, 1.45, 0.85);
+  innerFlame.position.y = 0.18;
+  innerFlame.scale.set(0.90, 1.50, 0.90);
   flameMesh.add(innerFlame);
 
   root.add(flameMesh);
