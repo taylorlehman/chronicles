@@ -152,6 +152,10 @@ const flowerGeo = new THREE.OctahedronGeometry(0.052, 0);
 const shardGeo = new THREE.ConeGeometry(0.14, 0.42, 4);
 const foamStripGeo = new THREE.BoxGeometry(1.98, 0.04, 0.14);
 
+const roadHubGeo = new THREE.CylinderGeometry(0.24, 0.26, 0.04, 8);
+const roadCardinalArmGeo = new THREE.BoxGeometry(0.32, 0.035, 1.0);
+const roadDiagonalArmGeo = new THREE.BoxGeometry(0.32, 0.035, Math.SQRT2);
+
 const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
 
 // Lifted value-balanced Polytopia palettes with subtle +/-3% checkerboard pairs
@@ -185,6 +189,10 @@ export interface TileNeighbors {
   southRoad: boolean;
   eastRoad: boolean;
   westRoad: boolean;
+  nwRoad?: boolean;
+  neRoad?: boolean;
+  swRoad?: boolean;
+  seRoad?: boolean;
 }
 
 export interface BuiltTileMesh {
@@ -562,41 +570,54 @@ function addWastelandDetails(
 function addRoadMesh(
   group: THREE.Group,
   neighbors: TileNeighbors,
-  isCenter: boolean,
+  _isCenter: boolean,
 ): void {
   const roadMat = getTexturedMaterial('road_cobble', {
     color: '#d8cab4',
     roughness: 0.90,
     bumpScale: 0.025,
   });
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.04, 8), roadMat);
-  hub.position.y = TILE_TOP_Y + 0.015;
+
+  const hub = new THREE.Mesh(roadHubGeo, roadMat);
+  hub.position.y = TILE_TOP_Y + 0.017;
+  hub.receiveShadow = true;
   group.add(hub);
 
-  const armGeo = new THREE.BoxGeometry(0.32, 0.035, 1.0);
-  if (neighbors.northRoad || isCenter) {
-    if (neighbors.northRoad) {
-      const m = new THREE.Mesh(armGeo, roadMat);
-      m.position.set(0, TILE_TOP_Y + 0.015, -0.5);
-      group.add(m);
-    }
+  const addArm = (
+    geo: THREE.BufferGeometry,
+    x: number,
+    y: number,
+    z: number,
+    rotY = 0,
+  ): void => {
+    const arm = new THREE.Mesh(geo, roadMat);
+    if (rotY !== 0) arm.rotation.y = rotY;
+    arm.position.set(x, y, z);
+    arm.receiveShadow = true;
+    group.add(arm);
+  };
+
+  // Stagger heights (hub 0.017 > cardinal 0.0155 > diagonal 0.014) to prevent Z-fighting.
+  const cardinalY = TILE_TOP_Y + 0.0155;
+  if (neighbors.northRoad) addArm(roadCardinalArmGeo, 0, cardinalY, -0.5);
+  if (neighbors.southRoad) addArm(roadCardinalArmGeo, 0, cardinalY, 0.5);
+  if (neighbors.westRoad) addArm(roadCardinalArmGeo, -0.5, cardinalY, 0, Math.PI / 2);
+  if (neighbors.eastRoad) addArm(roadCardinalArmGeo, 0.5, cardinalY, 0, Math.PI / 2);
+
+  // Draw diagonal arms only when neither flanking cardinal neighbor carries a road/city,
+  // avoiding unintended diagonal chords across orthogonal L-turns or 2x2 plazas.
+  const diagonalY = TILE_TOP_Y + 0.014;
+  if (neighbors.nwRoad && !neighbors.northRoad && !neighbors.westRoad) {
+    addArm(roadDiagonalArmGeo, -0.5, diagonalY, -0.5, Math.PI / 4);
   }
-  if (neighbors.southRoad) {
-    const m = new THREE.Mesh(armGeo, roadMat);
-    m.position.set(0, TILE_TOP_Y + 0.015, 0.5);
-    group.add(m);
+  if (neighbors.neRoad && !neighbors.northRoad && !neighbors.eastRoad) {
+    addArm(roadDiagonalArmGeo, 0.5, diagonalY, -0.5, -Math.PI / 4);
   }
-  if (neighbors.westRoad) {
-    const m = new THREE.Mesh(armGeo, roadMat);
-    m.rotation.y = Math.PI / 2;
-    m.position.set(-0.5, TILE_TOP_Y + 0.015, 0);
-    group.add(m);
+  if (neighbors.swRoad && !neighbors.southRoad && !neighbors.westRoad) {
+    addArm(roadDiagonalArmGeo, -0.5, diagonalY, 0.5, -Math.PI / 4);
   }
-  if (neighbors.eastRoad) {
-    const m = new THREE.Mesh(armGeo, roadMat);
-    m.rotation.y = Math.PI / 2;
-    m.position.set(0.5, TILE_TOP_Y + 0.015, 0);
-    group.add(m);
+  if (neighbors.seRoad && !neighbors.southRoad && !neighbors.eastRoad) {
+    addArm(roadDiagonalArmGeo, 0.5, diagonalY, 0.5, Math.PI / 4);
   }
 }
 

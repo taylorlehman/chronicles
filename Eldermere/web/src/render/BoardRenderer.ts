@@ -91,6 +91,56 @@ function getDisplayFactionPrimary(faction: FactionId): string {
   return faction === 'orcs' ? '#ef4444' : FACTION_DEFINITIONS[faction].palette.primary;
 }
 
+function hasRoadConnection(tile: Tile | null): boolean {
+  return Boolean(tile && (tile.hasRoad || tile.isCityCenter));
+}
+
+export function computeTileNeighbors(
+  state: GameState,
+  x: number,
+  y: number,
+): { neighbors: TileNeighbors; neighborBits: number } {
+  const nNorth = getTile(state, x, y - 1);
+  const nSouth = getTile(state, x, y + 1);
+  const nWest = getTile(state, x - 1, y);
+  const nEast = getTile(state, x + 1, y);
+  const nNW = getTile(state, x - 1, y - 1);
+  const nNE = getTile(state, x + 1, y - 1);
+  const nSW = getTile(state, x - 1, y + 1);
+  const nSE = getTile(state, x + 1, y + 1);
+
+  const neighbors: TileNeighbors = {
+    northWater: nNorth?.terrain === 'water',
+    southWater: nSouth?.terrain === 'water',
+    westWater: nWest?.terrain === 'water',
+    eastWater: nEast?.terrain === 'water',
+    northRoad: hasRoadConnection(nNorth),
+    southRoad: hasRoadConnection(nSouth),
+    westRoad: hasRoadConnection(nWest),
+    eastRoad: hasRoadConnection(nEast),
+    nwRoad: hasRoadConnection(nNW),
+    neRoad: hasRoadConnection(nNE),
+    swRoad: hasRoadConnection(nSW),
+    seRoad: hasRoadConnection(nSE),
+  };
+
+  const neighborBits =
+    (neighbors.northWater ? 1 : 0) |
+    (neighbors.southWater ? 2 : 0) |
+    (neighbors.westWater ? 4 : 0) |
+    (neighbors.eastWater ? 8 : 0) |
+    (neighbors.northRoad ? 16 : 0) |
+    (neighbors.southRoad ? 32 : 0) |
+    (neighbors.westRoad ? 64 : 0) |
+    (neighbors.eastRoad ? 128 : 0) |
+    (neighbors.nwRoad ? 256 : 0) |
+    (neighbors.neRoad ? 512 : 0) |
+    (neighbors.swRoad ? 1024 : 0) |
+    (neighbors.seRoad ? 2048 : 0);
+
+  return { neighbors, neighborBits };
+}
+
 export class BoardRenderer {
   private static readonly CITY_UNIT_SHADOW_MAT = new THREE.MeshBasicMaterial({
     color: '#05080f',
@@ -589,29 +639,7 @@ export class BoardRenderer {
         this.mountainCoords.add(key);
       }
 
-      const nNorth = getTile(state, c.x, c.y - 1);
-      const nSouth = getTile(state, c.x, c.y + 1);
-      const nWest = getTile(state, c.x - 1, c.y);
-      const nEast = getTile(state, c.x + 1, c.y);
-      const neighbors: TileNeighbors = {
-        northWater: nNorth?.terrain === 'water',
-        southWater: nSouth?.terrain === 'water',
-        westWater: nWest?.terrain === 'water',
-        eastWater: nEast?.terrain === 'water',
-        northRoad: Boolean(nNorth && (nNorth.hasRoad || nNorth.isCityCenter)),
-        southRoad: Boolean(nSouth && (nSouth.hasRoad || nSouth.isCityCenter)),
-        westRoad: Boolean(nWest && (nWest.hasRoad || nWest.isCityCenter)),
-        eastRoad: Boolean(nEast && (nEast.hasRoad || nEast.isCityCenter)),
-      };
-      const neighborBits =
-        (neighbors.northWater ? 1 : 0) |
-        (neighbors.southWater ? 2 : 0) |
-        (neighbors.westWater ? 4 : 0) |
-        (neighbors.eastWater ? 8 : 0) |
-        (neighbors.northRoad ? 16 : 0) |
-        (neighbors.southRoad ? 32 : 0) |
-        (neighbors.westRoad ? 64 : 0) |
-        (neighbors.eastRoad ? 128 : 0);
+      const { neighbors, neighborBits } = computeTileNeighbors(state, c.x, c.y);
 
       const city = tile.cityId ? state.cities[tile.cityId] : undefined;
       const fingerprint = `${tile.terrain}|${tile.biome}|${tile.resource ?? ''}|${tile.improvement ?? ''}|${tile.hasRoad ? 1 : 0}|${tile.hasVillage ? 1 : 0}|${tile.isCityCenter ? 1 : 0}|${tile.cityId ?? ''}|${city?.level ?? ''}|${city?.ownerId ?? ''}|${city?.hasWalls ? 1 : 0}|${city?.parks ?? 0}|1|${neighborBits}`;
@@ -764,31 +792,7 @@ export class BoardRenderer {
           this.mountainCoords.add(key);
         }
 
-        const nNorth = getTile(state, x, y - 1);
-        const nSouth = getTile(state, x, y + 1);
-        const nWest = getTile(state, x - 1, y);
-        const nEast = getTile(state, x + 1, y);
-
-        const neighbors: TileNeighbors = {
-          northWater: nNorth?.terrain === 'water',
-          southWater: nSouth?.terrain === 'water',
-          westWater: nWest?.terrain === 'water',
-          eastWater: nEast?.terrain === 'water',
-          northRoad: Boolean(nNorth && (nNorth.hasRoad || nNorth.isCityCenter)),
-          southRoad: Boolean(nSouth && (nSouth.hasRoad || nSouth.isCityCenter)),
-          westRoad: Boolean(nWest && (nWest.hasRoad || nWest.isCityCenter)),
-          eastRoad: Boolean(nEast && (nEast.hasRoad || nEast.isCityCenter)),
-        };
-
-        const neighborBits =
-          (neighbors.northWater ? 1 : 0) |
-          (neighbors.southWater ? 2 : 0) |
-          (neighbors.westWater ? 4 : 0) |
-          (neighbors.eastWater ? 8 : 0) |
-          (neighbors.northRoad ? 16 : 0) |
-          (neighbors.southRoad ? 32 : 0) |
-          (neighbors.westRoad ? 64 : 0) |
-          (neighbors.eastRoad ? 128 : 0);
+        const { neighbors, neighborBits } = computeTileNeighbors(state, x, y);
 
         const city = tile.cityId ? state.cities[tile.cityId] : undefined;
         const fingerprint = `${tile.terrain}|${tile.biome}|${tile.resource ?? ''}|${tile.improvement ?? ''}|${tile.hasRoad ? 1 : 0}|${tile.hasVillage ? 1 : 0}|${tile.isCityCenter ? 1 : 0}|${tile.cityId ?? ''}|${city?.level ?? ''}|${city?.ownerId ?? ''}|${city?.hasWalls ? 1 : 0}|${city?.parks ?? 0}|${isRev ? 1 : 0}|${neighborBits}`;
