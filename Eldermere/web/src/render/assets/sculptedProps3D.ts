@@ -85,6 +85,130 @@ const oakClusterGeo = new THREE.IcosahedronGeometry(0.24, 0);
 const flaredTrunkGeo = new THREE.CylinderGeometry(0.052, 0.095, 0.32, 6);
 const branchLimbGeo = new THREE.CylinderGeometry(0.024, 0.044, 0.28, 5);
 
+// Cached sculpted mountain geometry builders (crisp non-indexed low-poly alpine crags)
+function createCragPeakGeo(
+  radius: number,
+  height: number,
+  radialSegs: number,
+  heightSegs: number,
+  seed: number,
+): THREE.BufferGeometry {
+  const geo = new THREE.CylinderGeometry(0.016, radius, height, radialSegs, heightSegs);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vy = pos.getY(i);
+    const vz = pos.getZ(i);
+    const t = (vy + height * 0.5) / height;
+    const r = Math.hypot(vx, vz);
+    const angle = Math.atan2(vz, vx);
+    if (t >= 0.96) {
+      pos.setXYZ(i, vx + Math.cos(seed) * 0.04, vy, vz + Math.sin(seed) * 0.04);
+      continue;
+    }
+    if (r < 0.01) continue;
+    const ridgeHarmonic =
+      Math.sin(angle * 3 + seed) * 0.16 +
+      Math.cos(angle * 5 - seed * 1.4) * 0.10;
+    if (t <= 0.03) {
+      const baseScale = 1 + ridgeHarmonic * 0.72;
+      pos.setXYZ(i, vx * baseScale, vy, vz * baseScale);
+    } else {
+      const midEnvelope = 1 - Math.abs(t - 0.5) * 0.6;
+      const rScale = 1 + ridgeHarmonic * midEnvelope;
+      const dy = Math.sin(angle * 4 + seed * 2.1) * 0.05 * (1 - t);
+      pos.setXYZ(i, vx * rScale, vy + dy, vz * rScale);
+    }
+  }
+  const nonIdx = geo.toNonIndexed();
+  geo.dispose();
+  nonIdx.computeVertexNormals();
+  return nonIdx;
+}
+
+function createCragSnowCapGeo(
+  peakRadius: number,
+  capHeight: number,
+  radialSegs: number,
+  seed: number,
+): THREE.BufferGeometry {
+  const botRadius = peakRadius * 0.49;
+  const geo = new THREE.CylinderGeometry(0.018, botRadius, capHeight, radialSegs, 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vy = pos.getY(i);
+    const vz = pos.getZ(i);
+    const t = (vy + capHeight * 0.5) / capHeight;
+    const angle = Math.atan2(vz, vx);
+    const r = Math.hypot(vx, vz);
+    if (t >= 0.96) {
+      pos.setXYZ(i, vx + Math.cos(seed) * 0.04, vy + 0.012, vz + Math.sin(seed) * 0.04);
+      continue;
+    }
+    if (r < 0.01) continue;
+    const ridgeHarmonic =
+      Math.sin(angle * 3 + seed) * 0.17 +
+      Math.cos(angle * 5 - seed * 1.4) * 0.10;
+    const rScale = 1.05 + ridgeHarmonic * 0.78;
+    // Organic snowline dipping down gullies around bottom skirt
+    const snowDip = t <= 0.04 ? Math.sin(angle * 3 + seed) * 0.085 - Math.cos(angle * 5 - seed * 1.4) * 0.045 : 0;
+    pos.setXYZ(i, vx * rScale, vy + snowDip, vz * rScale);
+  }
+  const nonIdx = geo.toNonIndexed();
+  geo.dispose();
+  nonIdx.computeVertexNormals();
+  return nonIdx;
+}
+
+function createTerraceCliffGeo(
+  topR: number,
+  botR: number,
+  height: number,
+  radialSegs: number,
+  seed: number,
+): THREE.BufferGeometry {
+  const geo = new THREE.CylinderGeometry(topR, botR, height, radialSegs, 3);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vy = pos.getY(i);
+    const vz = pos.getZ(i);
+    const t = (vy + height * 0.5) / height;
+    const r = Math.hypot(vx, vz);
+    if (r < 0.01 || t >= 0.96) continue;
+    const angle = Math.atan2(vz, vx);
+    const crag =
+      Math.sin(angle * 4 + seed) * 0.13 +
+      Math.cos(angle * 7 - seed) * 0.07;
+    const rScale = 1 + crag * (1 - t * 0.45);
+    const dy = t > 0.04 ? Math.sin(angle * 3 + seed) * 0.032 : 0;
+    pos.setXYZ(i, vx * rScale, vy + dy, vz * rScale);
+  }
+  const nonIdx = geo.toNonIndexed();
+  geo.dispose();
+  nonIdx.computeVertexNormals();
+  return nonIdx;
+}
+
+const MOUNTAIN_SEEDS = [0.6, 2.3, 4.1];
+const mountainMainPeakGeos = MOUNTAIN_SEEDS.map((s) => createCragPeakGeo(0.62, 1.06, 9, 3, s));
+const mountainMainCapGeos = MOUNTAIN_SEEDS.map((s) => createCragSnowCapGeo(0.62, 0.47, 9, s));
+const mountainSubPeakGeos = [1.4, 3.3].map((s) => createCragPeakGeo(0.41, 0.72, 7, 2, s));
+const mountainSubCapGeos = [1.4, 3.3].map((s) => createCragSnowCapGeo(0.41, 0.31, 7, s));
+const mountainShoulderGeo = createCragPeakGeo(0.32, 0.56, 7, 2, 5.2);
+const mountainTerraceCliffGeo = createTerraceCliffGeo(0.47, 0.62, 0.52, 9, 1.9);
+const mountainTerraceCapGeo = new THREE.CylinderGeometry(0.48, 0.50, 0.036, 9);
+const mountainButtressGeo = new THREE.BoxGeometry(0.24, 0.44, 0.30);
+const mountainStepGeo = new THREE.BoxGeometry(0.24, 0.14, 0.22);
+const mountainTalusGeo = new THREE.DodecahedronGeometry(0.11, 0);
+const alpineSaplingTrunkGeo = new THREE.CylinderGeometry(0.016, 0.026, 0.09, 5);
+const alpineSaplingConeGeo = new THREE.ConeGeometry(0.085, 0.16, 6);
+const dwarfCairnBaseGeo = new THREE.CylinderGeometry(0.075, 0.095, 0.05, 6);
+const dwarfCairnMidGeo = new THREE.CylinderGeometry(0.05, 0.068, 0.045, 6);
+const dwarfCairnTopGeo = new THREE.ConeGeometry(0.035, 0.05, 5);
+const orcVeinGeo = new THREE.BoxGeometry(0.055, 0.42, 0.055);
+
 function addShadowMesh(
   parent: THREE.Object3D,
   geo: THREE.BufferGeometry,
@@ -1044,11 +1168,11 @@ export function buildSculptedMineral3D(
         emissiveIntensity: 0.28,
       });
 
-  // Anchor vein cradles on left mountain flank & back rim (keeps +0.22,+0.22 dais free)
+  // Anchor vein cradles on left flank & front-left/back ridges proud of sculpted massif
   const veins: [number, number, number, number][] = [
-    [-0.48, 0.28, 0.14, 1.0],
-    [-0.12, 0.42, -0.44, 0.85],
-    [-0.30, 0.54, -0.10, 0.92],
+    [-0.54, 0.30, 0.24, 1.0],
+    [-0.08, 0.48, -0.52, 0.88],
+    [-0.26, 0.56, 0.04, 0.94],
   ];
 
   veins.forEach(([vx, vy, vz, scale], i) => {
@@ -1257,5 +1381,202 @@ export function buildSculptedAncientWoods3D(
       0.56,
       propHash(tile.x, tile.y, 250 + m) * Math.PI * 2,
     );
+  }
+}
+
+// ============================================================================
+// 4. Sculpted Biome Mountains (Preserves ~1.06u peak & +0.22,+0.22,+0.54y dais)
+// ============================================================================
+
+const MOUNTAIN_LEDGE_HEIGHT = 0.54;
+const MOUNTAIN_DAIS_X = 0.22;
+const MOUNTAIN_DAIS_Z = 0.22;
+
+/** Builds a sculpted faceted 3D alpine mountain massif with buttressed unit dais & biome character. */
+export function buildSculptedMountain3D(
+  group: THREE.Group,
+  tile: Tile,
+  floatingMotes: THREE.Object3D[],
+): void {
+  const biome = tile.biome;
+  const isOrc = biome === 'orcs';
+  const isDwarves = biome === 'dwarves';
+  const isElves = biome === 'elves';
+  const hasMine = tile.improvement === 'mine';
+  const rockKind = isOrc ? 'orc_rock' : 'rock';
+
+  const palette = isOrc
+    ? { rock: '#645970', dark: '#4c4257', top: '#7f748c', cap: '#9e95a8' }
+    : isDwarves
+      ? { rock: '#697c94', dark: '#4f6078', top: '#899db5', cap: '#f8fafc' }
+      : isElves
+        ? { rock: '#95a8b3', dark: '#768b99', top: '#b2c6d1', cap: '#f4f8fc' }
+        : { rock: '#949892', dark: '#777c75', top: '#adb1aa', cap: '#f8fafc' };
+
+  const rockMat = getTexturedMaterial(rockKind, {
+    color: palette.rock,
+    roughness: 0.88,
+    bumpScale: 0.04,
+    flatShading: true,
+  });
+  const cliffMat = getTexturedMaterial(rockKind, {
+    color: palette.dark,
+    roughness: 0.90,
+    bumpScale: 0.04,
+    flatShading: true,
+  });
+  const ledgeTopMat = getTexturedMaterial(rockKind, {
+    color: palette.top,
+    roughness: 0.86,
+    bumpScale: 0.032,
+    flatShading: true,
+  });
+  const capMat = getTexturedMaterial(isOrc ? 'orc_rock' : 'snow', {
+    color: palette.cap,
+    roughness: isOrc ? 0.84 : 0.78,
+    bumpScale: 0.024,
+    flatShading: true,
+  });
+
+  const variantIdx = Math.floor(propHash(tile.x, tile.y, 300) * mountainMainPeakGeos.length);
+  const subIdx = Math.floor(propHash(tile.x, tile.y, 305) * mountainSubPeakGeos.length);
+  const rot = propHash(tile.x, tile.y, 310) * Math.PI * 2;
+
+  // 1. Primary sculpted alpine massif at (-0.32, -0.32), peak height 1.06u
+  const mainPeak = addShadowMesh(group, mountainMainPeakGeos[variantIdx], rockMat, -0.32, PROP_TILE_TOP_Y + 0.53, -0.32);
+  mainPeak.rotation.y = rot;
+
+  const mainCap = addShadowMesh(group, mountainMainCapGeos[variantIdx], capMat, -0.32, PROP_TILE_TOP_Y + 0.835, -0.32, true, false);
+  mainCap.rotation.y = rot;
+
+  // 2. Secondary flanking crag spire at (+0.38, -0.46), height ~0.72u
+  const subPeak = addShadowMesh(group, mountainSubPeakGeos[subIdx], cliffMat, 0.38, PROP_TILE_TOP_Y + 0.36, -0.46);
+  subPeak.rotation.set(0.04, rot + 1.1, -0.05);
+
+  const subCap = addShadowMesh(group, mountainSubCapGeos[subIdx], capMat, 0.38, PROP_TILE_TOP_Y + 0.57, -0.46, true, false);
+  subCap.rotation.set(0.04, rot + 1.1, -0.05);
+
+  // 3. Left flank shoulder crag behind Mine/Ore slots (height 0.56u, pulled back when mine is present)
+  const shoulder = addShadowMesh(
+    group,
+    mountainShoulderGeo,
+    rockMat,
+    hasMine ? -0.62 : -0.60,
+    PROP_TILE_TOP_Y + (hasMine ? 0.25 : 0.28),
+    hasMine ? -0.22 : -0.14,
+  );
+  if (hasMine) shoulder.scale.setScalar(0.90);
+  shoulder.rotation.y = rot * 0.5;
+
+  // 4. Buttressed rocky unit lookout dais (+0.22, +0.22, daisTop flush at TILE_TOP_Y + 0.54, zero coplanar z-fight)
+  const cliffBase = addShadowMesh(
+    group,
+    mountainTerraceCliffGeo,
+    cliffMat,
+    MOUNTAIN_DAIS_X,
+    PROP_TILE_TOP_Y + 0.26,
+    MOUNTAIN_DAIS_Z,
+  );
+  cliffBase.rotation.y = 0.4;
+
+  const daisTop = addShadowMesh(
+    group,
+    mountainTerraceCapGeo,
+    ledgeTopMat,
+    MOUNTAIN_DAIS_X,
+    PROP_TILE_TOP_Y + MOUNTAIN_LEDGE_HEIGHT - 0.018,
+    MOUNTAIN_DAIS_Z,
+    false,
+    true,
+  );
+  daisTop.rotation.y = 0.4;
+
+  // Angled rock buttresses tying the lookout dais into main massif & mountain spurs
+  const buttressMain = addShadowMesh(group, mountainButtressGeo, cliffMat, -0.04, PROP_TILE_TOP_Y + 0.24, -0.04);
+  buttressMain.rotation.set(0.28, Math.PI / 4, 0);
+  const buttressSide = addShadowMesh(group, mountainButtressGeo, cliffMat, 0.30, PROP_TILE_TOP_Y + 0.20, -0.16);
+  buttressSide.scale.set(0.85, 0.78, 0.85);
+  buttressSide.rotation.set(-0.26, -0.35, 0.18);
+
+  // Front-right stepped rocky mountain pass ascending toward the lookout dais
+  addShadowMesh(group, mountainStepGeo, cliffMat, 0.50, PROP_TILE_TOP_Y + 0.14, 0.46).rotation.y = 0.78;
+  addShadowMesh(group, mountainStepGeo, ledgeTopMat, 0.62, PROP_TILE_TOP_Y + 0.07, 0.58).rotation.y = 0.78;
+
+  // Tucked scree talus rocks around flank skirts (skip front-left Mine zone if mine is built)
+  const screeSpots: [number, number, number, number][] = [
+    [0.64, 0.02, -0.18, 0.95],
+    [0.06, 0.04, -0.66, 0.85],
+    [-0.14, 0.03, 0.58, 0.90],
+    [-0.64, 0.03, 0.18, 0.80],
+  ];
+  screeSpots.forEach(([bx, by, bz, sc], i) => {
+    if (hasMine && bx < -0.10 && bz > 0.05) return;
+    const talus = addShadowMesh(group, mountainTalusGeo, i % 2 === 0 ? cliffMat : rockMat, bx, PROP_TILE_TOP_Y + by, bz);
+    talus.scale.set(sc * 1.15, sc * 0.72, sc);
+    talus.rotation.y = propHash(tile.x, tile.y, 330 + i) * Math.PI;
+  });
+
+  // 5. Biome-distinct storytelling accents
+  if (isOrc) {
+    const magmaMat = flatMat('#ff6b2b', { emissive: '#f97316', emissiveIntensity: 1.25, roughness: 0.28 });
+    const coreMat = flatMat('#fde047', { emissive: '#facc15', emissiveIntensity: 1.35, roughness: 0.22 });
+
+    const f1 = addShadowMesh(group, orcVeinGeo, magmaMat, -0.06, PROP_TILE_TOP_Y + 0.48, -0.06, false, false);
+    f1.scale.set(1.15, 1.05, 1.15);
+    f1.rotation.set(0.20, 0.3, -0.44);
+    const f2 = addShadowMesh(group, orcVeinGeo, coreMat, -0.44, PROP_TILE_TOP_Y + 0.42, 0.02, false, false);
+    f2.scale.set(0.82, 0.72, 0.82);
+    f2.rotation.set(-0.24, 0.2, 0.44);
+
+    addMote(
+      group,
+      floatingMotes,
+      'ember',
+      -0.24,
+      PROP_TILE_TOP_Y + 0.55,
+      -0.22,
+      '#fb923c',
+      '#f97316',
+      0.54,
+      propHash(tile.x, tile.y, 360) * Math.PI * 2,
+    );
+  } else if (isDwarves) {
+    // Glacial snow drift on right ridge + tiny stacked trail cairn (clear of Mine)
+    const drift = addShadowMesh(group, mountainTalusGeo, capMat, 0.22, PROP_TILE_TOP_Y + 0.14, -0.58, false, true);
+    drift.scale.set(1.3, 0.65, 1.0);
+    if (!hasMine) {
+      addShadowMesh(group, dwarfCairnBaseGeo, cliffMat, -0.16, PROP_TILE_TOP_Y + 0.025, 0.44);
+      addShadowMesh(group, dwarfCairnMidGeo, rockMat, -0.16, PROP_TILE_TOP_Y + 0.072, 0.44);
+      addShadowMesh(group, dwarfCairnTopGeo, ledgeTopMat, -0.16, PROP_TILE_TOP_Y + 0.118, 0.44);
+    }
+  } else if (isElves) {
+    // Emerald highland moss patches + crevice miniature Mallorn sapling
+    const mossMat = getTexturedMaterial('mallorn_foliage', { color: '#2bb673', roughness: 0.82, flatShading: true });
+    const goldMat = getTexturedMaterial('mallorn_foliage', { color: '#f2c94c', roughness: 0.78, flatShading: true });
+    const silverBark = getTexturedMaterial('bark', { color: '#e2e6ef', roughness: 0.80, flatShading: true });
+
+    const shelfMoss = addShadowMesh(group, mountainTalusGeo, mossMat, 0.58, PROP_TILE_TOP_Y + 0.06, -0.12, false, true);
+    shelfMoss.scale.set(1.45, 0.50, 1.25);
+    addShadowMesh(group, alpineSaplingTrunkGeo, silverBark, 0.60, PROP_TILE_TOP_Y + 0.08, -0.10);
+    const crownTop = addShadowMesh(group, oakClusterGeo, goldMat, 0.60, PROP_TILE_TOP_Y + 0.19, -0.10);
+    crownTop.scale.setScalar(0.46);
+    if (!hasMine) {
+      addShadowMesh(group, alpineSaplingTrunkGeo, silverBark, -0.18, PROP_TILE_TOP_Y + 0.045, 0.44);
+      const canopy = addShadowMesh(group, oakClusterGeo, mossMat, -0.18, PROP_TILE_TOP_Y + 0.15, 0.44);
+      canopy.scale.setScalar(0.42);
+    }
+  } else {
+    // Humans: alpine crevice spruce saplings + green highland moss scree
+    const spruceMat = getTexturedMaterial('foliage', { color: '#2f8c49', roughness: 0.84, flatShading: true });
+    const trunkMat = getTexturedMaterial('bark', { color: '#734b2b', roughness: 0.90, flatShading: true });
+    const t1 = addShadowMesh(group, alpineSaplingTrunkGeo, trunkMat, 0.60, PROP_TILE_TOP_Y + 0.055, -0.06);
+    t1.scale.setScalar(1.2);
+    const c1 = addShadowMesh(group, alpineSaplingConeGeo, spruceMat, 0.60, PROP_TILE_TOP_Y + 0.18, -0.06);
+    c1.scale.setScalar(1.25);
+    if (!hasMine) {
+      addShadowMesh(group, alpineSaplingTrunkGeo, trunkMat, -0.22, PROP_TILE_TOP_Y + 0.045, 0.44);
+      const s2 = addShadowMesh(group, alpineSaplingConeGeo, spruceMat, -0.22, PROP_TILE_TOP_Y + 0.15, 0.44);
+      s2.scale.setScalar(0.95);
+    }
   }
 }

@@ -6,7 +6,7 @@ import {
   type ResourceType,
   type Tile,
 } from '../../game/types';
-import { getTexturedMaterial, type SurfaceTextureKind } from './textures';
+import { getTexturedMaterial } from './textures';
 import { createNeutralVillageCard } from './cityMesh';
 import {
   buildSculptedAncientWoods3D,
@@ -15,6 +15,7 @@ import {
   buildSculptedGame3D,
   buildSculptedImprovement3D,
   buildSculptedMineral3D,
+  buildSculptedMountain3D,
   buildSculptedRuins3D,
 } from './sculptedProps3D';
 
@@ -147,12 +148,6 @@ const hitBoxGeo = new THREE.BoxGeometry(1.996, 0.26, 1.996);
 
 const grassBladeGeo = new THREE.ConeGeometry(0.055, 0.16, 4);
 const flowerGeo = new THREE.OctahedronGeometry(0.052, 0);
-
-// Clean 3-4 mesh Polytopia mountain geometries (peak h = 1.05, elevated lookout dais h = 0.54)
-const mountainPeakGeo = new THREE.ConeGeometry(0.62, 1.05, 6);
-const mountainSnowGeo = new THREE.ConeGeometry(0.28, 0.44, 6);
-const mountainLedgeGeo = new THREE.CylinderGeometry(0.49, 0.60, MOUNTAIN_LEDGE_Y, 7);
-const mountainLedgeCapGeo = new THREE.CylinderGeometry(0.47, 0.49, 0.032, 7);
 
 const shardGeo = new THREE.ConeGeometry(0.14, 0.42, 4);
 const foamStripGeo = new THREE.BoxGeometry(1.98, 0.04, 0.14);
@@ -339,7 +334,7 @@ export function createTileMesh(
         addAncientWoodsTrees(group, tile, animatedTrees, floatingMotes, !!tile.improvement);
         break;
       case 'mountain':
-        addMountainPeaks(group, tile);
+        addMountainPeaks(group, tile, floatingMotes);
         break;
       case 'wasteland':
         if (!tile.improvement) {
@@ -497,94 +492,15 @@ function addAncientWoodsTrees(
 }
 
 /**
- * Clean 3-4 mesh Polytopia mountain:
- * 1 crisp 6-sided peak (h = 1.05 at -0.30, -0.30), 1 snow/ash cap,
- * and 1 elevated flat lookout dais at (+0.22, +0.22) reaching MOUNTAIN_LEDGE_Y = 0.54.
- * A 1.38-tall unit standing on the dais reaches y = 1.92 — unmistakably ON TOP!
+ * Sculpted low-poly biome mountain massif (peak ~1.06u) with buttressed lookout dais at
+ * (+0.22, +0.22, y = +0.54) so units stand unmistakably ON TOP!
  */
-function addMountainPeaks(group: THREE.Group, tile: Tile): void {
-  const isOrc = tile.biome === 'orcs';
-  const rockKind: SurfaceTextureKind = isOrc ? 'orc_rock' : 'rock';
-  const rockMat = getTexturedMaterial(rockKind, {
-    color: isOrc ? '#6c6476' : '#8894a3',
-    roughness: 0.88,
-    bumpScale: 0.04,
-    flatShading: true,
-  });
-  const ledgeSideMat = getTexturedMaterial(rockKind, {
-    color: isOrc ? '#5a5263' : '#737f8e',
-    roughness: 0.90,
-    bumpScale: 0.04,
-    flatShading: true,
-  });
-  const ledgeTopMat = getTexturedMaterial(rockKind, {
-    color: isOrc ? '#7d7488' : '#9aa6b5',
-    roughness: 0.86,
-    bumpScale: 0.032,
-    flatShading: true,
-  });
-  const capMat = isOrc
-    ? getTexturedMaterial('orc_rock', {
-        color: '#968d9e',
-        roughness: 0.84,
-        bumpScale: 0.03,
-        flatShading: true,
-      })
-    : getTexturedMaterial('snow', {
-        color: '#f8fafc',
-        roughness: 0.80,
-        bumpScale: 0.02,
-        flatShading: true,
-      });
-  const rot = hash(tile.x, tile.y, 300) * Math.PI;
-
-  // 1. Crisp 6-sided main peak at (-0.30, -0.30), h = 1.05
-  const mainPeak = new THREE.Mesh(mountainPeakGeo, rockMat);
-  mainPeak.position.set(-0.30, TILE_TOP_Y + 0.525, -0.30);
-  mainPeak.rotation.y = rot;
-  mainPeak.castShadow = true;
-  mainPeak.receiveShadow = true;
-  group.add(mainPeak);
-
-  // 2. Crisp snow cap / volcanic ash ridge
-  const cap = new THREE.Mesh(mountainSnowGeo, capMat);
-  cap.position.set(-0.30, TILE_TOP_Y + 0.85, -0.30);
-  cap.rotation.y = rot;
-  cap.castShadow = true;
-  group.add(cap);
-
-  // 3. Elevated flat lookout dais at (+0.22, +0.22), top flush at TILE_TOP_Y + 0.54
-  const ledgeBase = new THREE.Mesh(mountainLedgeGeo, ledgeSideMat);
-  ledgeBase.position.set(
-    MOUNTAIN_LEDGE_OFFSET_X,
-    TILE_TOP_Y + MOUNTAIN_LEDGE_Y * 0.5,
-    MOUNTAIN_LEDGE_OFFSET_Z,
-  );
-  ledgeBase.rotation.y = 0.4;
-  ledgeBase.castShadow = true;
-  ledgeBase.receiveShadow = true;
-  group.add(ledgeBase);
-
-  const ledgeTop = new THREE.Mesh(mountainLedgeCapGeo, ledgeTopMat);
-  ledgeTop.position.set(
-    MOUNTAIN_LEDGE_OFFSET_X,
-    TILE_TOP_Y + MOUNTAIN_LEDGE_Y - 0.014,
-    MOUNTAIN_LEDGE_OFFSET_Z,
-  );
-  ledgeTop.rotation.y = 0.4;
-  ledgeTop.receiveShadow = true;
-  group.add(ledgeTop);
-
-  // 4. Orc volcanic seam accent
-  if (isOrc) {
-    const lava = new THREE.Mesh(
-      new THREE.BoxGeometry(0.065, 0.42, 0.065),
-      getFlatMaterial('#ff6b2b', { emissive: '#ff6b2b', emissiveIntensity: 1.15 }),
-    );
-    lava.position.set(-0.10, TILE_TOP_Y + 0.48, -0.08);
-    lava.rotation.z = -0.38;
-    group.add(lava);
-  }
+function addMountainPeaks(
+  group: THREE.Group,
+  tile: Tile,
+  floatingMotes: THREE.Object3D[],
+): void {
+  buildSculptedMountain3D(group, tile, floatingMotes);
 }
 
 function addWastelandDetails(

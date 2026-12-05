@@ -214,4 +214,44 @@ describe('Sculpted 3D Props, Foliage, Resources & Specialty Units', () => {
     expect(drake.wingRight).toBeDefined();
     expect(drake.proceduralRoot).toBeDefined();
   });
+
+  it('builds sculpted 3D mountains across all 4 biomes with preserved peak scale', () => {
+    for (const biome of ALL_FACTIONS) {
+      const built = createTileMesh(
+        makeTile({ terrain: 'mountain', biome }),
+        9,
+        NO_NEIGHBORS,
+        true,
+      );
+      let meshCount = 0;
+      built.group.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) meshCount += 1;
+      });
+      // Rich low-poly crag massif, sub-spire, terrace, buttresses, steps & biome details
+      expect(meshCount).toBeGreaterThanOrEqual(8);
+      const maxAbove = getWorldMaxY(built.group) - TILE_TOP_Y;
+      expect(maxAbove).toBeGreaterThanOrEqual(0.95);
+      expect(maxAbove).toBeLessThanOrEqual(1.16);
+
+      if (biome === 'orcs') {
+        expect(built.floatingMotes.some((m) => m.userData.moteKind === 'ember')).toBe(true);
+      }
+    }
+
+    const withMine = createTileMesh(
+      makeTile({ terrain: 'mountain', biome: 'dwarves', improvement: 'mine' }),
+      9,
+      NO_NEIGHBORS,
+      true,
+    );
+    expect(withMine.group.children.length).toBeGreaterThanOrEqual(12);
+
+    const withMithril = createTileMesh(
+      makeTile({ terrain: 'mountain', biome: 'dwarves', resource: 'mithril' }),
+      9,
+      NO_NEIGHBORS,
+      true,
+    );
+    expect(withMithril.resourceGroup).toBeDefined();
+  });
 });
