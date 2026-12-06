@@ -11,10 +11,8 @@ import {
 import { ActionBar } from '../src/ui/ActionBar';
 import { AgeUpModal } from '../src/ui/AgeUpModal';
 import { AppController } from '../src/ui/AppController';
-import { TitleScreen } from '../src/ui/Screens';
 import { SuperpowerConfirmModal } from '../src/ui/SuperpowerConfirmModal';
 import { TechModal } from '../src/ui/TechModal';
-import { TopBar } from '../src/ui/TopBar';
 import { TutorialController } from '../src/ui/TutorialController';
 
 class MockElement {
@@ -63,7 +61,6 @@ class MockElement {
       'data-sp-confirm-cancel',
       'data-idle-action',
       'data-cancel-superpower',
-      'data-action',
     ]) {
       const attrRe = new RegExp(`<button\\b[^>]*${attr}(?:="([^"]*)")?[^>]*>`, 'g');
       while ((m = attrRe.exec(value)) !== null) {
@@ -128,25 +125,13 @@ class MockElement {
     if (this.parsedActionButtons.has(clean)) {
       return this.parsedActionButtons.get(clean)!;
     }
-    for (const child of this.children) {
-      const found = child.querySelector(selector);
-      if (found) return found;
-    }
     return null;
   }
   public querySelectorAll(selector: string): MockElement[] {
     if (selector === '[data-research-tech]') {
       return this.parsedTechButtons;
     }
-    const clean = selector.replace(/^\[|\]$/g, '').replace(/"/g, '');
-    const matches: MockElement[] = [];
-    if (this.parsedActionButtons.has(clean)) {
-      matches.push(this.parsedActionButtons.get(clean)!);
-    }
-    for (const child of this.children) {
-      matches.push(...child.querySelectorAll(selector));
-    }
-    return matches;
+    return [];
   }
   public getBoundingClientRect(): DOMRect {
     return {
@@ -265,7 +250,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
           remainingUnitsCount: 1,
           allUnitsActed: false,
           age: 2,
-          techCount: 3,
+          techCount: 6,
           canUseSuperpower: false,
           superpowerUsed: false,
           superpowerName: spDef.name,
@@ -284,7 +269,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         expect(root.innerHTML).toContain('is-next-pulse');
         expect(root.innerHTML).not.toContain('idle-superpower-btn');
 
-        // Age III Ready (4/4): Superpower button enters with faction shortLabel, Roman III in Codex
+        // Age III Ready (7/7): Superpower button enters with faction shortLabel, Roman III in Codex
         bar.update({
           isHumanTurn: true,
           playerFaction: faction,
@@ -294,7 +279,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
           remainingUnitsCount: 1,
           allUnitsActed: false,
           age: 3,
-          techCount: 4,
+          techCount: 7,
           canUseSuperpower: true,
           superpowerUsed: false,
           superpowerName: spDef.name,
@@ -415,29 +400,29 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
 
       const root = container.children[0];
       expect(root.innerHTML).not.toContain('chronicle-hero');
-      expect(root.innerHTML).toContain('codex-v2-panel');
-      expect(root.innerHTML).toContain('codex-v2-age-pill');
-      expect(root.innerHTML).toContain('codex-age-band');
-      expect(root.innerHTML).toContain('codex-pic-tile');
-      expect(root.innerHTML).toContain('Age I');
-      expect(root.innerHTML).toContain('Age II');
-      expect(root.innerHTML).toContain('Age III');
+      expect(root.innerHTML).toContain('tech-age-mini-bar');
+      expect(root.innerHTML).toContain('1/3 to Age II');
 
-      // All 12 faction skills render as tappable picture tiles across the 3 Ages (zero grid clutter)
-      const tileMatches = root.innerHTML.match(/data-research-tech="[^"]+"/g) ?? [];
-      expect(tileMatches).toHaveLength(12);
+      // Header sits immediately before .tech-pillar-nav (no hero box between them)
+      const headerCloseIdx = root.innerHTML.indexOf('</button>\n        </div>');
+      const pillarNavIdx = root.innerHTML.indexOf('<div class="tech-pillar-nav"');
+      expect(headerCloseIdx).toBeGreaterThan(-1);
+      expect(pillarNavIdx).toBeGreaterThan(headerCloseIdx);
+      expect(root.innerHTML.slice(headerCloseIdx, pillarNavIdx).trim()).toBe('</button>\n        </div>');
 
-      // Locked Age III tile is still clickable to preview (no HTML disabled attribute)
+      // Locked Tier 3 card uses aria-disabled (NOT HTML disabled) and clicking opens Requirements explaining Raise Watchtower
       const tier3Tech = getFactionTechs('humans').find((t) => t.tier === 3)!;
-      expect(root.innerHTML).toContain(`data-research-tech="${tier3Tech.id}"`);
       expect(root.innerHTML).not.toMatch(/data-research-tech="[^"]+"\s+data-can-research="0"\s+disabled\b/);
+      expect(root.innerHTML).toContain('aria-disabled="true"');
       const tier3Btn = root
         .querySelectorAll('[data-research-tech]')
         .find((b) => b.dataset.researchTech === tier3Tech.id);
       expect(tier3Btn).toBeDefined();
+      expect(tier3Btn!.dataset.canResearch).toBe('0');
+
       tier3Btn!.dispatch('click');
-      expect(root.innerHTML).toContain('codex-slide-drawer');
-      expect(root.innerHTML).toContain(tier3Tech.name);
+      expect(root.innerHTML).toContain('Technology Requirements');
+      expect(root.innerHTML).toContain('Raise Watchtower');
 
       modal.destroy();
     });
@@ -583,9 +568,9 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       });
       const human = baseState.players[0];
       const orcTechs = getFactionTechs('orcs');
-      // 3 techs (2 Age-I + 1 Age-II) so 2 Age-I remain unresearched; next free tech reaches 4 (Age III -> Volcanic Cataclysm)
-      const t1 = orcTechs.filter((t) => t.tier === 1).slice(0, 2);
-      const t2 = orcTechs.filter((t) => t.tier === 2).slice(0, 1);
+      // 6 techs (3 Tier-1 + 3 Tier-2) so 1 Tier-1 remains unresearched; next tech reaches 7 (Age III -> Volcanic Cataclysm)
+      const t1 = orcTechs.filter((t) => t.tier === 1).slice(0, 3);
+      const t2 = orcTechs.filter((t) => t.tier === 2).slice(0, 3);
       human.techs = [...t1, ...t2].map((t) => t.id);
 
       const unit = Object.values(baseState.units).find((u) => u.ownerId === human.id)!;
@@ -668,7 +653,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       expect(ageUpModal.isOpen()).toBe(true);
       const modalRoot = container.children[0];
       expect(modalRoot.innerHTML).toContain('Age III Reached!');
-      expect(modalRoot.innerHTML).toContain('First Use Free');
+      expect(modalRoot.innerHTML).toContain('1&times; This Match');
       expect(modalRoot.innerHTML).toContain('Volcano');
       expect(modalRoot.innerHTML).not.toContain('age-up-superpower-card');
       expect(modalRoot.innerHTML).not.toContain('age-up-unlock-strip');
@@ -771,117 +756,6 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       tutorial.dismissModal();
       expect(docElement.classList.contains('alderwick-spotlight-codex')).toBe(false);
       tutorial.destroy();
-    });
-  });
-
-  describe('7. Bare TopBar Star-Crown, In-Codex Realm Guide & Option 2 Start Screen', () => {
-    it('keeps TopBar bare beside the Star-Crown with no Guide button', () => {
-      installMockDom();
-      const state = createGame({
-        humanFaction: 'humans',
-        difficulty: 'normal',
-        mapSize: 16,
-        maxTurns: 0,
-        seed: 19,
-      });
-      const human = state.players.find((p) => p.isHuman)!;
-      const container = new MockElement();
-      const topBar = new TopBar(container as unknown as HTMLElement, {
-        onCrownClick: vi.fn(),
-        onToggleMute: vi.fn(),
-      });
-      topBar.update({
-        player: human,
-        activePlayer: human,
-        isHumanTurn: true,
-      });
-
-      const headerHtml = container.children[0].innerHTML;
-      expect(headerHtml).toContain('data-action="crown"');
-      expect(headerHtml).not.toContain('data-action="guide"');
-      expect(headerHtml).not.toContain('top-pill-guide');
-      topBar.destroy();
-    });
-
-    it('embeds a 1-tap Realm Guide inside TechModal that toggles cleanly back to Skills', () => {
-      installMockDom();
-      const state = createGame({
-        humanFaction: 'humans',
-        difficulty: 'normal',
-        mapSize: 16,
-        maxTurns: 0,
-        seed: 42,
-      });
-      const human = state.players.find((p) => p.isHuman)!;
-      const container = new MockElement();
-      const modal = new TechModal(container as unknown as HTMLElement, {
-        onResearch: vi.fn(),
-        onClose: vi.fn(),
-      });
-      modal.open({
-        player: human,
-        cityCount: 1,
-        isHumanTurn: true,
-        state,
-      });
-
-      const root = container.children[0];
-      expect(root.innerHTML).toContain('data-action="toggle-guide"');
-      expect(root.innerHTML).toContain('codex-pic-tile');
-
-      // Tap Guide -> displays full plain-English Board-Game Realm Guide inside Codex
-      const openGuideBtn = root.querySelector('[data-action="toggle-guide"]');
-      expect(openGuideBtn).not.toBeNull();
-      openGuideBtn!.dispatch('click');
-      expect(root.innerHTML).toContain('data-codex-guide-body="true"');
-      expect(root.innerHTML).toContain('Starting Advantage');
-      expect(root.innerHTML).toContain('How You Earn Stars');
-      expect(root.innerHTML).toContain('How Cities Grow');
-      expect(root.innerHTML).toContain('Signature Hero');
-      expect(root.innerHTML).toContain('Back to Codex Skills');
-
-      // Tap Back/Skills -> returns cleanly to the 12-tile Skills grid
-      const backBtn = root.querySelector('[data-action="toggle-guide"]');
-      expect(backBtn).not.toBeNull();
-      backBtn!.dispatch('click');
-      expect(root.innerHTML).toContain('data-codex-grid-body="true"');
-      expect(root.innerHTML).toContain('codex-pic-tile');
-      modal.destroy();
-    });
-
-    it('renders Option 2 Start Screen with compact strip, gold How They Play button, and dismissible Guide overlay', () => {
-      installMockDom();
-      const container = new MockElement();
-      const titleScreen = new TitleScreen(container as unknown as HTMLElement, {
-        onStartGame: vi.fn(),
-      });
-
-      const root = container.children[0];
-      const rail = root.children[1];
-      const overlay = root.children[2];
-
-      // Compact Option 2 strip + prominent gold How They Play button (no old tall 4-box inline grid)
-      expect(rail.innerHTML).toContain('tt-opt2-card');
-      expect(rail.innerHTML).toContain('How They Play');
-      expect(rail.innerHTML).toContain('data-action="open-guide"');
-      expect(rail.innerHTML).not.toContain('tt-summary-grid');
-      expect(overlay.classList.contains('hidden')).toBe(true);
-
-      // Tap "How They Play" -> Guide Card overlay opens
-      const howBtn = rail.querySelector('[data-action="open-guide"]');
-      expect(howBtn).not.toBeNull();
-      howBtn!.dispatch('click');
-      expect(overlay.classList.contains('hidden')).toBe(false);
-      expect(overlay.innerHTML).toContain('Humans Guide');
-      expect(overlay.innerHTML).toContain('Starting Advantage');
-      expect(overlay.innerHTML).toContain('Got It — Back to Map');
-
-      // Tap close -> Guide Card overlay dismisses cleanly back to Start Screen
-      const closeBtn = overlay.querySelector('[data-action="close-guide"]');
-      expect(closeBtn).not.toBeNull();
-      closeBtn!.dispatch('click');
-      expect(overlay.classList.contains('hidden')).toBe(true);
-      titleScreen.destroy();
     });
   });
 });

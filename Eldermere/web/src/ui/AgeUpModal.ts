@@ -82,15 +82,15 @@ export class AgeUpModal {
     const isAgeThree = vm.newAge === 3;
     const headline = isAgeThree ? 'Age III Reached!' : 'Age II Reached!';
     const summaryText = isAgeThree
-      ? `The ${factionDef.name} reach Age III! Your realm’s greatest skills and late-game powers are now open in the Codex.`
-      : `The ${factionDef.name} reach Age II! New buildings, stronger armies, and your signature hero are now open in the Codex.`;
+      ? `The ${factionDef.name} reach their zenith! Capstone technologies are now unlocked in your Codex.`
+      : `The ${factionDef.name} advance! Age II technologies and elite units are now unlocked in your Codex.`;
 
     const spActionLabel = vm.superpowerShortLabel ?? vm.superpowerName ?? 'Superpower';
     const detailHtml =
       isAgeThree && vm.superpowerName
         ? `
           <div class="age-up-superpower" style="--age-heraldry: ${heraldry};">
-            <div class="age-up-superpower-label">Realm Power Unlocked &middot; First Use Free</div>
+            <div class="age-up-superpower-label">Superpower Unlocked &middot; 1&times; This Match</div>
             <div class="age-up-superpower-heading">
               <span class="age-up-superpower-icon" aria-hidden="true">
                 ${renderFactionSuperpowerIcon(vm.faction, 'icon')}
@@ -102,7 +102,7 @@ export class AgeUpModal {
                 ? `<p class="age-up-superpower-desc">${esc(vm.superpowerDescription)}</p>`
                 : ''
             }
-            <p class="age-up-superpower-hint">Tap <strong>${esc(spActionLabel)}</strong> below when ready &mdash; recharge with stars after a 2-turn rest.</p>
+            <p class="age-up-superpower-hint">Tap <strong>${esc(spActionLabel)}</strong> on your bottom bar when ready.</p>
           </div>
         `
         : '';

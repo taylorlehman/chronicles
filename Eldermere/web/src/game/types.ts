@@ -25,7 +25,6 @@ export type TerrainType =
 export type ResourceType = 'berries' | 'game' | 'ore' | 'mithril' | 'ruins';
 
 export type ImprovementType =
-  | 'homestead'
   | 'farm'
   | 'windmill'
   | 'slag_pit'
@@ -59,66 +58,76 @@ export type UnitTrait =
   | 'flying';
 
 export type TechSlot = 'root' | 'a' | 'b' | 'capstone';
-export type TechTrack = 'civic' | 'warfare';
-
-export type TechVisualAsset =
-  | { kind: 'sprite'; path: string }
-  | { kind: 'city'; path: string }
-  | { kind: 'icon'; iconName: string };
 
 export type TechId =
-  // Humans (12: 3 Ages × 4 slots)
-  | 'humans_foraging'
-  | 'humans_roads'
-  | 'humans_riding'
-  | 'humans_arms'
+  // Humans (16: 4 pillars × 4)
+  | 'humans_gathering'
   | 'humans_farming'
-  | 'humans_bastion_walls'
-  | 'humans_chivalry'
-  | 'humans_siege'
+  | 'humans_granaries'
   | 'humans_milling'
-  | 'humans_civic_zenith'
-  | 'humans_sunmark_zenith'
-  | 'humans_arsenal'
-  // Orcs (12: 3 Ages × 4 slots)
-  | 'orcs_foraging'
-  | 'orcs_ash_kilns'
+  | 'humans_roads'
+  | 'humans_shield_wall'
+  | 'humans_citadel_masonry'
+  | 'humans_stewards_citadel'
+  | 'humans_riding'
+  | 'humans_plains_charge'
+  | 'humans_chivalry'
+  | 'humans_ride_of_rohirrim'
+  | 'humans_hunting'
+  | 'humans_archery'
+  | 'humans_mountaineering'
+  | 'humans_siegecraft'
+  // Orcs (16: 4 pillars × 4)
   | 'orcs_pillage'
-  | 'orcs_wargs'
-  | 'orcs_dark_forges'
+  | 'orcs_warg_riders'
   | 'orcs_spoils_mastery'
+  | 'orcs_pack_tactics'
+  | 'orcs_clear_cutting'
+  | 'orcs_dark_forges'
+  | 'orcs_siege_works'
+  | 'orcs_mount_doom'
+  | 'orcs_shield_wall'
   | 'orcs_uruk_breeding'
-  | 'orcs_siege'
-  | 'orcs_furnaces'
-  | 'orcs_civic_zenith'
-  | 'orcs_ashen_horde'
-  | 'orcs_arsenal'
-  // Elves (12: 3 Ages × 4 slots)
-  | 'elves_foraging'
-  | 'elves_tree_singing'
-  | 'elves_starlight_lore'
-  | 'elves_wardens'
+  | 'orcs_war_barracks'
+  | 'orcs_black_gate'
+  | 'orcs_snaga_archers'
+  | 'orcs_black_arrows'
+  | 'orcs_crag_climbing'
+  | 'orcs_fell_volley'
+  // Elves (16: 4 pillars × 4)
+  | 'elves_woodland_lore'
   | 'elves_sanctuaries'
-  | 'elves_elven_lore'
+  | 'elves_tree_singing'
+  | 'elves_lothlorien_sanctum'
+  | 'elves_woodland_aim'
   | 'elves_sentinel_order'
-  | 'elves_siege'
-  | 'elves_golden_sanctum'
-  | 'elves_civic_zenith'
-  | 'elves_starlight_zenith'
-  | 'elves_arsenal'
-  // Dwarves (12: 3 Ages × 4 slots)
-  | 'dwarves_foraging'
-  | 'dwarves_quarry'
-  | 'dwarves_shield_delving'
-  | 'dwarves_crossbows_rams'
+  | 'elves_keen_sight'
+  | 'elves_galadhrim_precision'
+  | 'elves_elven_steeds'
+  | 'elves_wardens'
+  | 'elves_graceful_guard'
+  | 'elves_wind_riders'
+  | 'elves_high_paths'
+  | 'elves_elven_lore'
+  | 'elves_mallorn_siege'
+  | 'elves_rings_preservation'
+  // Dwarves (16: 4 pillars × 4)
+  | 'dwarves_delving'
   | 'dwarves_mining'
-  | 'dwarves_great_forges'
-  | 'dwarves_ironbreakers'
-  | 'dwarves_siege'
-  | 'dwarves_heart_of_deep'
-  | 'dwarves_civic_zenith'
-  | 'dwarves_runic_phalanx'
-  | 'dwarves_arsenal';
+  | 'dwarves_khazad_forges'
+  | 'dwarves_heart_of_mountain'
+  | 'dwarves_shieldbearers'
+  | 'dwarves_mithril_smithing'
+  | 'dwarves_runic_plate'
+  | 'dwarves_mithril_phalanx'
+  | 'dwarves_foraging'
+  | 'dwarves_stone_walls'
+  | 'dwarves_crossbows'
+  | 'dwarves_deep_vaults'
+  | 'dwarves_ram_riders'
+  | 'dwarves_siegecraft'
+  | 'dwarves_horned_charge'
+  | 'dwarves_dragon_slayers';
 
 export type CityRewardChoice =
   | 'workshop'
@@ -167,8 +176,6 @@ export interface City {
   borderRadius: 1 | 2;
   /** Number of Grand Parks built at Lv 5+ (+1 Unit Capacity & +1★/turn each). */
   parks: number;
-  /** Number of repeatable Civic Festivals hosted in this city (cost scales +2★ each). */
-  festivalsHosted?: number;
   /** Queue of city levels awaiting a player/AI reward pick. */
   pendingLevelRewards: number[];
   /** Whether connected to owner's capital (for Humans Beacon Network). */
@@ -229,12 +236,6 @@ export interface PlayerState {
   alive: boolean;
   eliminatedOnTurn: number | null;
   superpowerUsed: boolean;
-  /** Total times this player has cast their Age III superpower (0 = free, 1 = 15★, 2 = 25★, 3+ = 35★). */
-  superpowerUses?: number;
-  /** Turn number when the superpower cooldown expires (<= current turn means ready). */
-  superpowerCooldownUntilTurn?: number;
-  /** Orc combat kill counter: every 2 kills grants +1 Pop to nearest Orc city. */
-  orcKillCounter?: number;
   /** Collected Star-Crown pieces (each player starts with their own faction's shard). */
   crownShards: FactionId[];
 }
@@ -297,17 +298,11 @@ export interface TechDefinition {
   pillar: string;
   pillarIndex: 0 | 1 | 2 | 3;
   tier: 1 | 2 | 3;
-  age: 1 | 2 | 3;
-  slotIndex: 0 | 1 | 2 | 3;
-  track: TechTrack;
-  isFactionSignature: boolean;
   slot: TechSlot;
   prerequisites: TechId[];
-  shortName: string;
   name: string;
   summary: string;
   iconKey: string;
-  visualAsset: TechVisualAsset;
   unlocksUnits: UnitType[];
   unlocksResources: ResourceType[];
   unlocksImprovements: ImprovementType[];
@@ -315,19 +310,6 @@ export interface TechDefinition {
   unlocksChopForest?: boolean;
   unlocksPlantWoods?: boolean;
   unlocksMountainPass?: boolean;
-  unlocksFestival?: boolean;
-  unlocksVeteranPromotion?: boolean;
-  unlocksSuperpower?: boolean;
-}
-
-export interface FactionSummaryCard {
-  tagline: string;
-  startsWith: string;
-  howYouEarnStars: string;
-  howCitiesGrow: string;
-  howYouFight: string;
-  watchOutFor: string;
-  lateGamePower: string;
 }
 
 export interface FactionPalette {
@@ -348,7 +330,6 @@ export interface FactionDefinition {
   uniqueUnit: UnitType;
   uniqueMechanicName: string;
   uniqueMechanicDescription: string;
-  summaryCard: FactionSummaryCard;
   palette: FactionPalette;
   cityNames: string[];
 }
@@ -368,7 +349,6 @@ export type GameAction =
   | { type: 'TRAIN_UNIT'; cityId: string; unitType: UnitType }
   | { type: 'RESEARCH_TECH'; techId: TechId }
   | { type: 'CHOOSE_CITY_REWARD'; cityId: string; reward: CityRewardChoice }
-  | { type: 'HOST_FESTIVAL'; cityId: string }
   | { type: 'USE_SUPERPOWER'; target?: Coord }
   | { type: 'END_TURN' };
 
@@ -389,7 +369,7 @@ export type GameEvent =
       advanced: boolean;
     }
   | { type: 'UNIT_HEALED'; unitId: string; coord: Coord; amount: number; newHp: number }
-  | { type: 'UNIT_PROMOTED'; unitId: string; coord: Coord; newMaxHp: number; cost?: number }
+  | { type: 'UNIT_PROMOTED'; unitId: string; coord: Coord; newMaxHp: number }
   | {
       type: 'UNIT_TRAINED';
       unitId: string;
@@ -455,44 +435,12 @@ export type GameEvent =
       type: 'SUPERPOWER_USED';
       playerId: PlayerId;
       faction: FactionId;
-      cost?: number;
       target?: Coord;
       spawnedUnitId?: string;
       affectedCoords?: Coord[];
       destroyedUnitIds?: string[];
     }
   | { type: 'SPOILS_GAINED'; playerId: PlayerId; coord: Coord; amount: number }
-  | {
-      type: 'SCORCHED_EARTH';
-      cityId: string;
-      coord: Coord;
-      playerId: PlayerId;
-      scorchedCoords: Coord[];
-      razedCount: number;
-      plunderGold: number;
-    }
-  | {
-      type: 'LAND_PURIFIED';
-      cityId: string;
-      coord: Coord;
-      playerId: PlayerId;
-      purifiedCoords: Coord[];
-    }
-  | {
-      type: 'COMBAT_POP_GAINED';
-      cityId: string;
-      coord: Coord;
-      playerId: PlayerId;
-      popGained: number;
-    }
-  | {
-      type: 'CITY_FESTIVAL_HOSTED';
-      cityId: string;
-      coord: Coord;
-      playerId: PlayerId;
-      cost: number;
-      popGained: number;
-    }
   | {
       type: 'PLAYER_ELIMINATED';
       playerId: PlayerId;

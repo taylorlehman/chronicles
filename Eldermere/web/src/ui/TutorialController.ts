@@ -215,7 +215,7 @@ export class TutorialController {
       } else if (this.stage === 'stars') {
         this.nudge(
           this.context.faction === 'humans'
-            ? 'Tap “Got It!” above so we can unlock Field Foraging in your Codex first.'
+            ? 'Tap “Got It!” above so we can unlock Gathering in your Codex first.'
             : 'Tap “Got It!” above so we can grow your capital first.',
         );
       }
@@ -554,7 +554,7 @@ export class TutorialController {
           if (techName) {
             return `Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong> to harvest berries and advance toward Age II.`;
           }
-          return 'Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and learn <strong>Field Foraging</strong> to harvest berries and advance toward Age II.';
+          return 'Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and research <strong>Gathering</strong> to harvest berries and advance toward Age II.';
         }
         if (techName) {
           return `Knowledge unlocks new Ages! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong> to advance toward Age II.`;

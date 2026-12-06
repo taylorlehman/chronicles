@@ -14,7 +14,7 @@ import { getUnitSpriteUrl } from './assets/spriteManifest';
 import { createTileMesh, getFlatMaterial, TILE_TOP_Y, type TileNeighbors } from './assets/terrainMesh';
 import { getTexturedMaterial } from './assets/textures';
 
-const THUMB_SIZE = 192;
+const THUMB_SIZE = 96;
 
 const UNIT_TYPES = new Set<UnitType>([
   'warrior',
@@ -31,7 +31,6 @@ const UNIT_TYPES = new Set<UnitType>([
 const RESOURCE_TYPES = new Set<ResourceType>(['berries', 'game', 'ore', 'mithril', 'ruins']);
 
 const IMPROVEMENT_TYPES = new Set<ImprovementType>([
-  'homestead',
   'farm',
   'windmill',
   'mine',
@@ -366,7 +365,7 @@ export class TechThumbnailRenderer {
       }
     }
 
-    const halfSpan = maxExtent * 1.06;
+    const halfSpan = maxExtent * 1.14;
     this.camera.left = -halfSpan;
     this.camera.right = halfSpan;
     this.camera.top = halfSpan;

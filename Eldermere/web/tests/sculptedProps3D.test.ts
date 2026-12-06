@@ -57,9 +57,8 @@ function getWorldMaxY(object: THREE.Object3D): number {
 }
 
 describe('Sculpted 3D Props, Foliage, Resources & Specialty Units', () => {
-  it('builds all 8 sculpted improvements at secondary scale below cities', () => {
+  it('builds all 7 sculpted improvements at secondary scale below cities', () => {
     const improvements: ImprovementType[] = [
-      'homestead',
       'farm',
       'windmill',
       'slag_pit',

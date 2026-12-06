@@ -58,7 +58,7 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
 
       const humanPlayer = state.players[0];
       expect(humanPlayer.isHuman).toBe(true);
-      expect(humanPlayer.gold).toBe(11);
+      expect(humanPlayer.gold).toBe(10);
 
       // Rival standing on the neutral village is an Orc when the human is not Orcs
       const enemyUnit = state.units[scenario.enemyUnitId];
@@ -92,7 +92,7 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         const initialIncome = human.goldPerTurn;
         expect(human.faction).toBe(faction);
         expect(human.isHuman).toBe(true);
-        expect(human.gold).toBe(11);
+        expect(human.gold).toBe(10);
         expect(human.techs).toEqual([FACTION_DEFINITIONS[faction].startingTech]);
         expect(getPlayerAge(human)).toBe(1);
         expect(human.crownShards).toEqual([faction]);
@@ -127,7 +127,7 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         expect(enemyUnit.ownerId).not.toBe(human.id);
         expect(enemyUnit.hp).toBe(6);
 
-        // Humans start with Riding (not Foraging), so Step 3 (Codex) unlocks Foraging before Step 4 (Upgrade)
+        // Humans start with Riding (not Gathering), so Step 3 (Codex) unlocks Gathering before Step 4 (Upgrade)
         if (faction === 'humans') {
           expect(human.techs).toEqual(['humans_riding']);
           expect(state.units[scenario.starterUnitId].type).toBe('rider');
@@ -138,22 +138,22 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
             const harvestOpt = options.find((o) => o.id === 'harvest_berries');
             expect(harvestOpt).toBeDefined();
             expect(harvestOpt!.enabled).toBe(false);
-            expect(harvestOpt!.requiredTechId).toBe('humans_foraging');
+            expect(harvestOpt!.requiredTechId).toBe('humans_gathering');
           }
 
-          expect(canResearchTech(state, human.id, 'humans_foraging')).toBe(true);
+          expect(canResearchTech(state, human.id, 'humans_gathering')).toBe(true);
           const gatheringRes = applyAction(state, {
             type: 'RESEARCH_TECH',
-            techId: 'humans_foraging',
+            techId: 'humans_gathering',
           });
           expect(
             gatheringRes.events.some(
-              (e) => e.type === 'TECH_RESEARCHED' && e.techId === 'humans_foraging',
+              (e) => e.type === 'TECH_RESEARCHED' && e.techId === 'humans_gathering',
             ),
           ).toBe(true);
           state = gatheringRes.state;
-          expect(state.players[0].techs).toEqual(['humans_riding', 'humans_foraging']);
-          expect(getPlayerAge(state.players[0])).toBe(2);
+          expect(state.players[0].techs).toEqual(['humans_riding', 'humans_gathering']);
+          expect(getPlayerAge(state.players[0])).toBe(1);
           expect(state.players[0].gold).toBe(7);
         }
 
@@ -470,8 +470,8 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
 
         tutorial.setContext({
           faction: 'humans',
-          targetTechId: 'humans_foraging',
-          targetTechName: 'Field Foraging',
+          targetTechId: 'humans_gathering',
+          targetTechName: 'Gathering',
           resourceThumbKey: 'berries',
           resourceLabel: 'Berries',
         });
@@ -485,7 +485,7 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         expect(tutorial.getStage()).toBe('codex');
         expect(tutorial.getStepIndex()).toBe(2);
         expect(bannerEl.innerHTML).toContain('3 / 9');
-        expect(bannerEl.innerHTML).toContain('Field Foraging');
+        expect(bannerEl.innerHTML).toContain('Gathering');
         expect(bannerEl.innerHTML).toContain('harvest berries');
 
         tutorial.setStage('upgrade');
@@ -544,9 +544,9 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         const getTargetTech = (
           controller as unknown as { getTutorialTargetTechId: () => string | null }
         ).getTutorialTargetTechId.bind(controller);
-        expect(getTargetTech()).toBe('humans_foraging');
+        expect(getTargetTech()).toBe('humans_gathering');
 
-        // Tapping a berry tile during Step 3 (codex) preserves the Unlock Foraging action
+        // Tapping a berry tile during Step 3 (codex) preserves the Unlock Gathering action
         const berryTile = getTile(state, scenario.resourceCoords[0].x, scenario.resourceCoords[0].y)!;
         const buildTileInfo = (
           controller as unknown as {
@@ -554,13 +554,13 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
           }
         ).buildSelectedTileInfo.bind(controller);
         const tileInfo = buildTileInfo(berryTile, human);
-        expect(tileInfo.actions.some((a) => a.id === 'harvest_berries' && a.requiredTechId === 'humans_foraging')).toBe(true);
+        expect(tileInfo.actions.some((a) => a.id === 'harvest_berries' && a.requiredTechId === 'humans_gathering')).toBe(true);
 
         // Step 3 (codex): RESEARCH_TECH advances Humans to 'upgrade' (Step 4)
         const advance = (
           controller as unknown as { advanceTutorialAfterAction: (a: unknown, s: typeof state) => void }
         ).advanceTutorialAfterAction.bind(controller);
-        advance({ type: 'RESEARCH_TECH', techId: 'humans_foraging' }, state);
+        advance({ type: 'RESEARCH_TECH', techId: 'humans_gathering' }, state);
         expect(stage).toBe('upgrade');
 
         // Step 7 (capture): CAPTURE_CITY advances Humans directly to 'train' (Step 8)

@@ -5,19 +5,15 @@ import {
   ROAD_COST,
   UNIT_DEFINITIONS,
   applyAction,
-  canHostFestival,
-  canPromoteUnit,
   canResearchTech,
   canUnitCapture,
   canUnitExploreRuins,
   canUseSuperpower,
   cloneState,
   getAvailableTileActions,
-  getCityFestivalCost,
   getCityUnitCap,
   getCityUnitCount,
   getFactionTechs,
-  getPromoteUnitCost,
   getSuperpowerTargetCoords,
   getTechCost,
   getTile,
@@ -623,55 +619,6 @@ export function planAITurn(
 
     // Spend any leftover gold on remaining economy actions (within difficulty cap)
     runEconomyPass(false);
-
-    // EL-10 Late-game star sinks: spend spare stars on Paid Veteran Promotion & Civic Festivals
-    let sinkOps = 0;
-    while (sinkOps++ < 4 && state.phase === 'playing') {
-      const sinkCtx = buildSpatialContext(state, playerId);
-      let spent = false;
-
-      // 1. Paid Veteran Promotion on strong frontline non-veteran units when gold >= cost + 5
-      const promoCandidates = sinkCtx.ownUnits
-        .filter((u) => !u.isVeteran && u.type !== 'watchtower' && canPromoteUnit(state, u.id))
-        .sort((a, b) => {
-          const scoreA = UNIT_DEFINITIONS[a.type].cost + (a.hp < a.maxHp ? 4 : 0);
-          const scoreB = UNIT_DEFINITIONS[b.type].cost + (b.hp < b.maxHp ? 4 : 0);
-          return scoreB - scoreA;
-        });
-      if (promoCandidates.length > 0) {
-        const u = promoCandidates[0];
-        const pCost = getPromoteUnitCost(state, u.id);
-        if (pCost === 0 || sinkCtx.player.gold >= pCost + 4) {
-          if (commit({ type: 'PROMOTE_UNIT', unitId: u.id })) {
-            spent = true;
-          }
-        }
-      }
-
-      // 2. Host Civic Festival on city closest to leveling up when surplus stars allow
-      if (!spent) {
-        const festCities = sinkCtx.ownCities
-          .filter((c) => canHostFestival(state, c.id))
-          .sort((a, b) => {
-            const needA = a.level + 1 - a.population;
-            const needB = b.level + 1 - b.population;
-            if (needA !== needB) return needA - needB;
-            return getCityFestivalCost(a) - getCityFestivalCost(b);
-          });
-        if (festCities.length > 0) {
-          const bestCity = festCities[0];
-          const fCost = getCityFestivalCost(bestCity);
-          if (sinkCtx.player.gold >= fCost + 4) {
-            if (commit({ type: 'HOST_FESTIVAL', cityId: bestCity.id })) {
-              resolvePendingCityRewards();
-              spent = true;
-            }
-          }
-        }
-      }
-
-      if (!spent) break;
-    }
   }
 
   if (state.phase === 'playing') {

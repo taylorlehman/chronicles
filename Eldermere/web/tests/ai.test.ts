@@ -75,15 +75,15 @@ describe('Rules-Based AI (src/ai)', () => {
       seed: 101,
     });
     const player = state.players[0];
-    // Give Humans Age I & Age II techs + gold so Age III skills are the next step
+    // Give Humans Tier 1 & Tier 2 techs + gold so Tier 3 capstones are the next step
     player.techs.push(
-      'humans_foraging',
-      'humans_roads',
-      'humans_arms',
+      'humans_gathering',
       'humans_farming',
-      'humans_bastion_walls',
+      'humans_roads',
+      'humans_citadel_masonry',
       'humans_chivalry',
-      'humans_siege',
+      'humans_hunting',
+      'humans_archery',
     );
     player.gold = 25;
 
@@ -93,10 +93,10 @@ describe('Rules-Based AI (src/ai)', () => {
     const researchedT3 = plan.some(
       (a) =>
         a.type === 'RESEARCH_TECH' &&
-        (a.techId === 'humans_sunmark_zenith' ||
-          a.techId === 'humans_civic_zenith' ||
+        (a.techId === 'humans_ride_of_rohirrim' ||
+          a.techId === 'humans_stewards_citadel' ||
           a.techId === 'humans_milling' ||
-          a.techId === 'humans_arsenal'),
+          a.techId === 'humans_siegecraft'),
     );
     expect(researchedT3).toBe(true);
   });

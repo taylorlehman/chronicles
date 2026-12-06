@@ -288,47 +288,56 @@ export function scoreTech(
   if (tech.unlocksPlantWoods) score += 14;
   if (techId === 'elves_elven_lore') {
     const remainingTechs = getFactionTechs(ctx.player.faction).length - ctx.player.techs.length;
-    score += remainingTechs * 5 + 14;
+    score += remainingTechs * 4;
   }
 
-  // Age II focused economic / military synergies
-  if (techId === 'humans_bastion_walls') {
-    score += ctx.ownCities.filter((c) => c.level >= 2).length * 8;
+  // Tier 2 focused economic / military synergies
+  if (techId === 'humans_granaries') {
+    score += ctx.ownCities.filter((c) => c.level >= 3).length * 8;
+  } else if (techId === 'humans_citadel_masonry') {
+    score += ctx.ownCities.filter((c) => c.hasWalls).length * 7;
+  } else if (techId === 'orcs_war_barracks') {
+    score += ctx.ownCities.length * 7;
   } else if (techId === 'orcs_spoils_mastery') {
-    score += 12 + ctx.ownCities.length * 6 + ctx.enemyUnits.length * 3;
-  } else if (techId === 'dwarves_great_forges') {
-    score += ctx.ownCities.filter((c) => c.level >= 2).length * 8;
+    score += 12 + ctx.enemyUnits.length * 3;
+  } else if (techId === 'dwarves_stone_walls') {
+    score += ctx.ownCities.filter((c) => c.level >= 2 && !c.hasWalls).length * 8;
+  } else if (techId === 'dwarves_runic_plate') {
+    score += ctx.ownUnits.length * 4;
   }
 
-  // Age III strategic bonuses
+  // Tier 3 Capstone strategic bonuses
   if (tech.tier === 3) {
     score += 20;
-    if (techId === 'humans_milling') {
-      score += ctx.ownCities.length * 6;
-    } else if (techId === 'humans_sunmark_zenith') {
+    if (techId === 'humans_stewards_citadel' || techId === 'dwarves_deep_vaults') {
+      score += ctx.ownCities.length * 7;
+    } else if (techId === 'humans_milling') {
+      score += ctx.ownCities.length * 5;
+    } else if (techId === 'humans_ride_of_rohirrim' || techId === 'orcs_pack_tactics') {
       const cavCount = ctx.ownUnits.filter(
         (u) => u.type === 'rider' || u.type === 'rohirrim_knight',
       ).length;
-      score += cavCount * 6 + 10;
-    } else if (techId === 'orcs_ashen_horde') {
-      score += ctx.ownUnits.length * 4 + 12;
+      score += cavCount * 6;
+    } else if (techId === 'orcs_black_gate') {
+      score += ctx.ownUnits.length * 4 + 10;
+    } else if (techId === 'orcs_fell_volley') {
+      score += 10 + ctx.enemyUnits.length * 3;
     } else if (
-      techId === 'elves_golden_sanctum' ||
-      techId === 'dwarves_heart_of_deep' ||
-      techId === 'orcs_furnaces'
+      techId === 'elves_lothlorien_sanctum' ||
+      techId === 'dwarves_heart_of_mountain' ||
+      techId === 'orcs_mount_doom'
     ) {
       score += ctx.ownCities.length * 6;
     } else if (
-      techId === 'elves_starlight_zenith' ||
-      techId === 'dwarves_runic_phalanx' ||
-      techId === 'dwarves_arsenal' ||
-      techId === 'humans_arsenal' ||
-      techId === 'orcs_arsenal' ||
-      techId === 'elves_arsenal'
+      techId === 'elves_galadhrim_precision' ||
+      techId === 'dwarves_mithril_phalanx' ||
+      techId === 'dwarves_dragon_slayers' ||
+      techId === 'humans_siegecraft' ||
+      techId === 'elves_wind_riders'
     ) {
       score += ctx.ownUnits.length * 4;
-    } else if (tech.unlocksFestival || tech.unlocksVeteranPromotion) {
-      score += ctx.player.gold >= 18 ? 18 : 8;
+    } else if (techId === 'elves_rings_preservation') {
+      score += ctx.player.techs.length * 4;
     }
   }
 
@@ -338,6 +347,9 @@ export function scoreTech(
 
   if (state.config.maxTurns > 0 && state.turn >= state.config.maxTurns - 6) {
     score += tech.tier === 3 ? 36 : tech.tier === 2 ? 22 : 12;
+    if (techId === 'elves_rings_preservation') {
+      score += ctx.player.techs.length * 6;
+    }
   }
 
   score = score * profile.techWeight - cost * 2.8;
@@ -385,14 +397,14 @@ export function scoreTileAction(
     }
     if (
       (action.improvement === 'mine' || action.improvement === 'great_forge') &&
-      ctx.player.techs.includes('dwarves_heart_of_deep')
+      ctx.player.techs.includes('dwarves_heart_of_mountain')
     ) {
       impGold += 1;
     }
-    if (action.improvement === 'foundry' && ctx.player.techs.includes('orcs_furnaces')) {
+    if (action.improvement === 'foundry' && ctx.player.techs.includes('orcs_mount_doom')) {
       impGold += 1;
     }
-    if (action.improvement === 'sanctuary' && ctx.player.techs.includes('elves_golden_sanctum')) {
+    if (action.improvement === 'sanctuary' && ctx.player.techs.includes('elves_lothlorien_sanctum')) {
       impGold += 1;
     }
     if (popGain === 0 && impGold === 0) return -10;
@@ -468,10 +480,12 @@ export function scoreCapture(
 export function scoreExploreRuins(
   state: GameState,
   unit: Unit,
-  _ctx: SpatialContext,
+  ctx: SpatialContext,
 ): number {
   if (!canUnitExploreRuins(state, unit.id)) return -999;
-  return 245;
+  let score = 245;
+  if (ctx.player.techs.includes('humans_hunting')) score += 10;
+  return score;
 }
 
 /** Estimated damage `attacker` (at its current tile) deals to `defender`. */
@@ -731,14 +745,14 @@ export function scoreMove(
   }
 
   if (destTile.resource === 'ruins') {
-    score += 80 * profile.expansionWeight;
+    score += 80 * profile.expansionWeight + (ctx.player.techs.includes('humans_hunting') ? 14 : 0);
   }
 
   // Fog-of-war exploration (skip scan once map is fully revealed)
   if (ctx.revealedRatio < 0.999) {
     let visionRadius = destTile.terrain === 'mountain' ? 2 : 1;
     if (
-      ctx.player.techs.includes('elves_siege') &&
+      ctx.player.techs.includes('elves_keen_sight') &&
       (destTile.terrain === 'forest' || destTile.terrain === 'ancient_woods')
     ) {
       visionRadius = Math.max(visionRadius, 2);
