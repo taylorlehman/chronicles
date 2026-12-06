@@ -19,6 +19,7 @@ import type {
   TechDefinition,
   TechId,
 } from '../game/types';
+import { renderRealmGuideSections } from './RealmGuideCard';
 import { FACTION_HERALDRY } from './Screens';
 import { renderFactionCrest, renderIcon, type IconName } from './icons';
 import { render3DThumbImg } from './thumbs';
@@ -128,6 +129,7 @@ export class TechModal {
   private readonly root: HTMLElement;
   private readonly callbacks: TechModalCallbacks;
   private openState = false;
+  private activeView: 'skills' | 'guide' = 'skills';
   private selectedTechId: TechId | null = null;
   private lastVm: TechModalViewModel | null = null;
   private readonly onKeyDown: (e: KeyboardEvent) => void;
@@ -143,7 +145,9 @@ export class TechModal {
 
     this.root.addEventListener('click', (e) => {
       if (e.target === this.root) {
-        if (this.selectedTechId) {
+        if (this.activeView === 'guide') {
+          this.setActiveView('skills');
+        } else if (this.selectedTechId) {
           this.dismissPreview();
         } else {
           this.close();
@@ -153,7 +157,10 @@ export class TechModal {
 
     this.onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && this.openState) {
-        if (this.selectedTechId) {
+        if (this.activeView === 'guide') {
+          e.stopPropagation();
+          this.setActiveView('skills');
+        } else if (this.selectedTechId) {
           e.stopPropagation();
           this.dismissPreview();
         } else {
@@ -177,6 +184,7 @@ export class TechModal {
   public open(vm: TechModalViewModel): void {
     this.openState = true;
     this.syncOpenClass();
+    this.activeView = 'skills';
     this.selectedTechId = null;
     this.lastVm = vm;
     this.render(vm);
@@ -186,6 +194,7 @@ export class TechModal {
   public openToTech(vm: TechModalViewModel, techId: TechId): void {
     this.openState = true;
     this.syncOpenClass();
+    this.activeView = 'skills';
     const target = TECH_DEFINITIONS[techId];
     this.selectedTechId = target && target.faction === vm.player.faction ? techId : null;
     this.lastVm = vm;
@@ -208,6 +217,7 @@ export class TechModal {
     if (!this.openState) return;
     this.openState = false;
     this.syncOpenClass();
+    this.activeView = 'skills';
     this.selectedTechId = null;
     this.root.classList.add('hidden');
     this.callbacks.onClose();
@@ -218,6 +228,17 @@ export class TechModal {
     this.syncOpenClass();
     window.removeEventListener('keydown', this.onKeyDown);
     this.root.remove();
+  }
+
+  private setActiveView(view: 'skills' | 'guide'): void {
+    if (this.activeView === view) return;
+    this.activeView = view;
+    if (view === 'guide') {
+      this.selectedTechId = null;
+    }
+    if (this.openState && this.lastVm) {
+      this.render(this.lastVm);
+    }
   }
 
   private dismissPreview(): void {
@@ -365,43 +386,104 @@ export class TechModal {
       })
       .join('');
 
-    const previewDrawerHtml = this.selectedTechId
-      ? this.renderSlideUpPreview(vm, this.selectedTechId, researchedSet, heraldry)
-      : '';
+    const isGuideView = this.activeView === 'guide';
+    const previewDrawerHtml =
+      !isGuideView && this.selectedTechId
+        ? this.renderSlideUpPreview(vm, this.selectedTechId, researchedSet, heraldry)
+        : '';
 
     const hasPreview = Boolean(previewDrawerHtml);
 
+    const headerTitleHtml = isGuideView
+      ? `
+          <div class="codex-v2-title-col">
+            <h2 class="codex-v2-title">${esc(factionDef.name)} Guide</h2>
+            <span class="codex-v2-age-pill">${esc(factionDef.realm)}</span>
+          </div>
+        `
+      : `
+          <div class="codex-v2-title-col">
+            <h2 class="codex-v2-title">${esc(factionDef.name)} Codex</h2>
+            <span class="codex-v2-age-pill">${esc(ageBadgeText)}</span>
+          </div>
+        `;
+
+    const guideToggleHtml = isGuideView
+      ? `
+          <button
+            type="button"
+            class="codex-v2-guide-btn is-active"
+            data-action="toggle-guide"
+            aria-pressed="true"
+            aria-label="Back to Codex Skills"
+          >
+            <span>&larr; Skills</span>
+          </button>
+        `
+      : `
+          <button
+            type="button"
+            class="codex-v2-guide-btn"
+            data-action="toggle-guide"
+            aria-pressed="false"
+            aria-label="Open ${esc(factionDef.name)} Play Guide"
+          >
+            ${renderIcon('codex', 'icon icon-xs')}
+            <span>Guide</span>
+          </button>
+        `;
+
+    const bodyAndFooterHtml = isGuideView
+      ? `
+          <div class="codex-v2-body codex-v2-guide-body" data-codex-guide-body="true">
+            ${renderRealmGuideSections(player.faction)}
+          </div>
+          <div class="codex-v2-guide-footer">
+            <button type="button" class="rgc-got-it-btn" data-action="toggle-guide">
+              Back to Codex Skills
+            </button>
+          </div>
+        `
+      : `
+          <div class="codex-v2-body" data-codex-grid-body="true">
+            ${bandsHtml}
+          </div>
+          ${
+            hasPreview
+              ? previewDrawerHtml
+              : `<div class="codex-v2-whisper">Tap any picture to see what it unlocks</div>`
+          }
+        `;
+
     this.root.innerHTML = `
-      <div class="modal-panel tech-modal-panel codex-v2-panel${hasPreview ? ' has-preview' : ''}" style="--codex-heraldry: ${heraldry};">
+      <div class="modal-panel tech-modal-panel codex-v2-panel${hasPreview ? ' has-preview' : ''}${isGuideView ? ' is-guide-view' : ''}" style="--codex-heraldry: ${heraldry};">
         <div class="sheet-handle" aria-hidden="true"></div>
         <div class="codex-v2-header">
           <div class="codex-v2-title-group">
             <span class="faction-crest-badge codex-v2-crest" style="background: ${heraldry};">
               ${renderFactionCrest(player.faction, 'icon icon-crest-sm')}
             </span>
-            <h2 class="codex-v2-title">${esc(factionDef.name)} Codex</h2>
-            <span class="codex-v2-age-pill">${esc(ageBadgeText)}</span>
+            ${headerTitleHtml}
           </div>
           <div class="codex-v2-header-right">
-            <span class="codex-v2-stars-pill" aria-label="${player.gold} stars">
-              ${renderIcon('star', 'icon icon-xs icon-star')}
-              <span>${player.gold}</span>
-            </span>
+            ${guideToggleHtml}
+            ${
+              isGuideView
+                ? ''
+                : `
+              <span class="codex-v2-stars-pill" aria-label="${player.gold} stars">
+                ${renderIcon('star', 'icon icon-xs icon-star')}
+                <span>${player.gold}</span>
+              </span>
+            `
+            }
             <button type="button" class="btn btn-icon modal-close-btn codex-v2-close" data-action="close" aria-label="Close Codex">
               ${renderIcon('close', 'icon')}
             </button>
           </div>
         </div>
 
-        <div class="codex-v2-body" data-codex-grid-body="true">
-          ${bandsHtml}
-        </div>
-
-        ${
-          hasPreview
-            ? previewDrawerHtml
-            : `<div class="codex-v2-whisper">Tap any picture to see what it unlocks</div>`
-        }
+        ${bodyAndFooterHtml}
       </div>
     `;
 
@@ -483,6 +565,12 @@ export class TechModal {
       ?.addEventListener('click', () => {
         this.close();
       });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-action="toggle-guide"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setActiveView(this.activeView === 'guide' ? 'skills' : 'guide');
+      });
+    });
 
     this.root
       .querySelector<HTMLButtonElement>('[data-dismiss-preview]')

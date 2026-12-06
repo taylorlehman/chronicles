@@ -289,14 +289,6 @@ export class AppController {
         }
         this.openLeaderboardModal();
       },
-      onOpenGuide: () => {
-        if (this.tutorial.isActive()) {
-          triggerAndroidHaptic('tap');
-          this.tutorial.nudge(this.getTutorialNudgeForCurrentStage());
-          return;
-        }
-        this.openFactionDossier();
-      },
       onToggleMute: () => {
         audioManager.toggleMute();
         if (!audioManager.isMuted()) {
