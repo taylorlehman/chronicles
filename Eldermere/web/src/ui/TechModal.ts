@@ -85,12 +85,13 @@ function renderTechArtwork(tech: TechDefinition, faction: FactionId, large = fal
 
   if (va && (va.kind === 'sprite' || va.kind === 'city') && va.path) {
     const url = resolveAssetUrl(va.path);
-    return `<img class="${cls} is-${va.kind}" src="${esc(url)}" alt="${esc(tech.name)}" draggable="false" />`;
+    const kindCls = va.path.startsWith('assets/codex/') ? 'is-codex-mini' : `is-${va.kind}`;
+    return `<img class="${cls} ${kindCls}" data-art-kind="3d-webp" src="${esc(url)}" alt="${esc(tech.name)}" draggable="false" />`;
   }
 
   // Prefer crisp sculpted 3D diorama thumbnails for buildings/resources when available
   if (THUMB_3D_KEYS.has(tech.iconKey)) {
-    const thumb = render3DThumbImg(tech.iconKey, faction, cls, tech.name);
+    const thumb = render3DThumbImg(tech.iconKey, faction, `${cls} is-thumb-3d`, tech.name);
     if (thumb) return thumb;
   }
 

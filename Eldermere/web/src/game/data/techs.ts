@@ -333,7 +333,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Lets you spend spare stars on Grand Festivals to grow any city right away and promote loyal soldiers into Veterans.',
     iconKey: 'park',
-    visualAsset: { kind: 'icon', iconName: 'crown' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/humans_festivals.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -357,7 +357,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Makes your Riders and Knights tougher and faster, and lets you call down Raise Watchtower to guard key borders.',
     iconKey: 'superpowerHumans',
-    visualAsset: { kind: 'icon', iconName: 'superpowerHumans' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/humans_watchtower.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -380,7 +380,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Expands army room in your largest cities and sharpens your Catapults and road-marching soldiers for final battles.',
     iconKey: 'swords',
-    visualAsset: { kind: 'icon', iconName: 'swords' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/humans_arsenal.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -493,7 +493,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Build smoking Dark Foundries on ash or flat land to grow your strongholds quickly and forge extra stars every turn.',
     iconKey: 'foundry',
-    visualAsset: { kind: 'city', path: 'assets/cities/orcs_t3.webp' },
+    visualAsset: { kind: 'icon', iconName: 'anvil' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: ['foundry'],
@@ -515,7 +515,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Increases the bonus stars won from every battle and town capture, and gives every Orc city room for one more soldier.',
     iconKey: 'star',
-    visualAsset: { kind: 'icon', iconName: 'star' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/orcs_war_spoils.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -582,7 +582,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Stokes your Dark Foundries for even stronger star output and equips Orc Catapults with heavier fiery boulders.',
     iconKey: 'foundry',
-    visualAsset: { kind: 'icon', iconName: 'anvil' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/orcs_furnaces.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -604,7 +604,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Lets you spend extra stars on War Feasts to grow any stronghold right away and promote fighters into scarred Veterans.',
     iconKey: 'park',
-    visualAsset: { kind: 'icon', iconName: 'crown' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/orcs_war_feasts.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -628,7 +628,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Makes Ironblood Berserkers tougher and cheaper to train, and unlocks Volcanic Cataclysm to blast rivals from afar.',
     iconKey: 'superpowerOrcs',
-    visualAsset: { kind: 'icon', iconName: 'superpowerOrcs' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/orcs_volcano.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -651,7 +651,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Adds extra army space in your largest strongholds and helps your raiders finish off wounded foes even faster.',
     iconKey: 'swords',
-    visualAsset: { kind: 'icon', iconName: 'swords' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/orcs_war_horde.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -786,7 +786,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Makes every future skill in your Codex and every new soldier you train cost 1 less star for the rest of the match.',
     iconKey: 'codexElves',
-    visualAsset: { kind: 'icon', iconName: 'codexElves' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/elves_wisdom.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -853,7 +853,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Enriches your Sanctuaries with extra starlight wealth and gently heals friendly soldiers resting inside your borders.',
     iconKey: 'sanctuary',
-    visualAsset: { kind: 'icon', iconName: 'heart' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/elves_sanctum.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -875,7 +875,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Lets you spend spare stars on Starlight Festivals to grow any city right away and promote soldiers into Veterans.',
     iconKey: 'park',
-    visualAsset: { kind: 'icon', iconName: 'crown' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/elves_festivals.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -899,7 +899,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Makes Elven Sentinels even stronger and unlocks Starlit Eclipse to empower your whole army under radiant twilight.',
     iconKey: 'superpowerElves',
-    visualAsset: { kind: 'icon', iconName: 'superpowerElves' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/elves_eclipse.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -922,7 +922,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Opens extra army room in your largest woodland cities and empowers arrows and siege shots fired from the trees.',
     iconKey: 'bow',
-    visualAsset: { kind: 'icon', iconName: 'bow' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/elves_star_bows.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -968,7 +968,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Carve stone outposts and strengthen early city growth across mountain foothill and lowland towns alike.',
     iconKey: 'ore',
-    visualAsset: { kind: 'icon', iconName: 'pickaxe' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/dwarves_quarries.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: ['homestead'],
@@ -1123,7 +1123,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Deepens your Mines and Great Forges for richer star yields and reinforces the armor of every Dwarven foot soldier.',
     iconKey: 'mine',
-    visualAsset: { kind: 'icon', iconName: 'anvil' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/dwarves_deep_vaults.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -1145,7 +1145,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Lets you spend spare stars on Grand Festivals to grow any hold right away and promote loyal guards into Veterans.',
     iconKey: 'park',
-    visualAsset: { kind: 'icon', iconName: 'crown' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/dwarves_feast_halls.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -1169,7 +1169,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Fortifies your shield wall even on open plains and awakens the legendary flying Fire Drake from your nearest mountain peak.',
     iconKey: 'superpowerDwarves',
-    visualAsset: { kind: 'icon', iconName: 'superpowerDwarves' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/dwarves_fire_drake.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],
@@ -1192,7 +1192,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     summary:
       'Opens extra army space in your largest mountain holds and upgrades Dwarven Catapults into towering siege engines.',
     iconKey: 'shield',
-    visualAsset: { kind: 'icon', iconName: 'shield' },
+    visualAsset: { kind: 'sprite', path: 'assets/codex/dwarves_rune_hall.webp' },
     unlocksUnits: [],
     unlocksResources: [],
     unlocksImprovements: [],

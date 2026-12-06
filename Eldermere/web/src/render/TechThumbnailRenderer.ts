@@ -14,7 +14,7 @@ import { getUnitSpriteUrl } from './assets/spriteManifest';
 import { createTileMesh, getFlatMaterial, TILE_TOP_Y, type TileNeighbors } from './assets/terrainMesh';
 import { getTexturedMaterial } from './assets/textures';
 
-const THUMB_SIZE = 96;
+const THUMB_SIZE = 192;
 
 const UNIT_TYPES = new Set<UnitType>([
   'warrior',
@@ -366,7 +366,7 @@ export class TechThumbnailRenderer {
       }
     }
 
-    const halfSpan = maxExtent * 1.14;
+    const halfSpan = maxExtent * 1.06;
     this.camera.left = -halfSpan;
     this.camera.right = halfSpan;
     this.camera.top = halfSpan;

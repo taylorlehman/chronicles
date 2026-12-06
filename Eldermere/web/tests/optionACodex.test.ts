@@ -100,6 +100,21 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     expect(FACTION_DEFINITIONS.dwarves.startingUnit).toBe('defender');
 
     const bannedJargon = /\b(EL-\d+|ATK|DEF|MOV|RNG|HP|Pop|KPI|UX|UI|CTA|HUD|backdrop-filter)\b/;
+    const live3DThumbKeys = new Set([
+      'homestead',
+      'road',
+      'farm',
+      'windmill',
+      'slag_pit',
+      'ancient_woods',
+      'mine',
+      'sanctuary',
+      'foundry',
+      'great_forge',
+    ]);
+
+    let webpMiniatureCount = 0;
+    let live3DCount = 0;
 
     for (const faction of ALL_FACTIONS) {
       const def = FACTION_DEFINITIONS[faction];
@@ -115,9 +130,20 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
           expect(tech.prerequisites).toEqual([]);
           expect(tech.shortName.length).toBeGreaterThan(0);
           expect(tech.summary).not.toMatch(bannedJargon);
+          // Every single one of the 48 Codex tiles must render a 3D miniature (.webp) or live Three.js 3D tile
+          if (tech.visualAsset.kind === 'sprite' || tech.visualAsset.kind === 'city') {
+            expect(tech.visualAsset.path.endsWith('.webp')).toBe(true);
+            webpMiniatureCount++;
+          } else {
+            expect(live3DThumbKeys.has(tech.iconKey)).toBe(true);
+            live3DCount++;
+          }
         }
       }
     }
+    expect(webpMiniatureCount).toBe(37); // 16 units + 3 cities + 18 bespoke 3D Codex miniatures
+    expect(live3DCount).toBe(11); // 11 live Three.js 3D board diorama tiles (incl. Orc Dark Foundry)
+    expect(webpMiniatureCount + live3DCount).toBe(48);
   });
 
   it('EL-07: universal Homestead improvement and Orc Combat-Pop (+1 Pop every 2 kills)', () => {

@@ -304,7 +304,7 @@ export function buildSculptedImprovement3D(
     case 'windmill':
       return buildWindmill3D(group);
     case 'slag_pit':
-      buildSlagPit3D(group, tile, floatingMotes);
+      buildSlagPit3D(group, tile, floatingMotes, smokePuffs);
       return null;
     case 'foundry':
       buildFoundry3D(group, tile, floatingMotes, smokePuffs);
@@ -326,107 +326,146 @@ function buildHomestead3D(
   tile: Tile,
   smokePuffs: THREE.Object3D[],
 ): void {
-  // Warm cobble courtyard & cozy low-poly timber-and-stone cottage set in back-left
+  // Hand-crafted sunlit low-poly timber-and-stone cottage set in back-left (-0.30, -0.22)
   // so units standing on the tile occupy the open front-right courtyard cleanly.
+  const ox = -0.30;
+  const oz = -0.22;
+
   const cobbleMat = getTexturedMaterial('cobble', {
     color: '#c9bfae',
     roughness: 0.90,
-    bumpScale: 0.025,
+    bumpScale: 0.028,
     flatShading: true,
   });
   const wallMat = getTexturedMaterial('marble_masonry', {
-    color: '#f3ebd8',
-    roughness: 0.88,
+    color: '#f6efe0',
+    roughness: 0.86,
     bumpScale: 0.020,
     flatShading: true,
   });
   const timberMat = getTexturedMaterial('timber', {
-    color: '#7c4f2a',
-    roughness: 0.88,
+    color: '#7c4c27',
+    roughness: 0.86,
     bumpScale: 0.026,
     flatShading: true,
   });
+  const roofColor =
+    tile.biome === 'elves'
+      ? '#217a58'
+      : tile.biome === 'orcs'
+        ? '#8c3529'
+        : tile.biome === 'dwarves'
+          ? '#a15a2a'
+          : '#c2542b';
   const roofMat = getTexturedMaterial('roof_shingles', {
-    color: tile.biome === 'elves' ? '#2e6f56' : tile.biome === 'orcs' ? '#7c3228' : '#b8532a',
-    roughness: 0.82,
-    bumpScale: 0.028,
-    flatShading: true,
-  });
-  const stoneMat = getTexturedMaterial('stone_masonry', {
-    color: '#6b7280',
-    roughness: 0.90,
+    color: roofColor,
+    roughness: 0.80,
     bumpScale: 0.030,
     flatShading: true,
   });
-  const hearthMat = new THREE.MeshStandardMaterial({
-    color: '#fde68a',
-    emissive: new THREE.Color('#f59e0b'),
-    emissiveIntensity: 0.55,
-    roughness: 0.5,
-    metalness: 0.0,
+  const stoneMat = getTexturedMaterial('stone_masonry', {
+    color: '#788496',
+    roughness: 0.88,
+    bumpScale: 0.032,
     flatShading: true,
   });
+  const hearthMat = flatMat('#fde68a', {
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.72,
+    roughness: 0.42,
+  });
   const gardenMat = getTexturedMaterial('farm_soil', {
-    color: '#785233',
+    color: '#7a5233',
     roughness: 0.93,
     bumpScale: 0.030,
     flatShading: true,
   });
-  const bushMat = new THREE.MeshStandardMaterial({
-    color: '#4d9a3e',
-    roughness: 0.86,
-    metalness: 0.0,
+  const leafMat = getTexturedMaterial('foliage', {
+    color: '#4aa346',
+    roughness: 0.84,
+    bumpScale: 0.022,
+    flatShading: true,
+  });
+  const hayMat = getTexturedMaterial('wheat', {
+    color: '#eab308',
+    roughness: 0.82,
+    bumpScale: 0.024,
     flatShading: true,
   });
 
-  // Stone hearth foundation pad in back-left quadrant
-  addShadowMesh(group, new THREE.BoxGeometry(0.92, 0.06, 0.84), cobbleMat, -0.26, PROP_TILE_TOP_Y + 0.03, -0.26, false, true);
+  // Stepped flagstone cottage foundation pad + cozy stone stoop
+  addShadowMesh(group, new THREE.BoxGeometry(0.96, 0.065, 0.84), cobbleMat, ox + 0.02, PROP_TILE_TOP_Y + 0.032, oz + 0.02, false, true);
+  addShadowMesh(group, new THREE.BoxGeometry(0.24, 0.05, 0.14), stoneMat, ox + 0.08, PROP_TILE_TOP_Y + 0.055, oz + 0.34, false, true);
 
-  // Main cottage walls (compact secondary scale, total height ~0.68u)
-  addShadowMesh(group, new THREE.BoxGeometry(0.62, 0.34, 0.52), wallMat, -0.28, PROP_TILE_TOP_Y + 0.23, -0.28);
+  // Main half-timbered cottage walls
+  addShadowMesh(group, new THREE.BoxGeometry(0.68, 0.36, 0.54), wallMat, ox, PROP_TILE_TOP_Y + 0.245, oz);
 
-  // Timber corner beams & front doorway
-  addShadowMesh(group, new THREE.BoxGeometry(0.65, 0.05, 0.55), timberMat, -0.28, PROP_TILE_TOP_Y + 0.08, -0.28);
-  addShadowMesh(group, new THREE.BoxGeometry(0.14, 0.20, 0.035), timberMat, -0.20, PROP_TILE_TOP_Y + 0.16, -0.015, false, false);
+  // Stone base plinth + half-timber corner posts & crossbeam belt
+  addShadowMesh(group, new THREE.BoxGeometry(0.71, 0.08, 0.57), stoneMat, ox, PROP_TILE_TOP_Y + 0.10, oz);
+  addShadowMesh(group, new THREE.BoxGeometry(0.70, 0.04, 0.56), timberMat, ox, PROP_TILE_TOP_Y + 0.41, oz);
+  const corners: [number, number][] = [
+    [-0.33, -0.26],
+    [0.33, -0.26],
+    [-0.33, 0.26],
+    [0.33, 0.26],
+  ];
+  for (const [cx, cz] of corners) {
+    addShadowMesh(group, new THREE.BoxGeometry(0.055, 0.36, 0.055), timberMat, ox + cx, PROP_TILE_TOP_Y + 0.245, oz + cz);
+  }
 
-  // Warm glowing cottage windows
-  addShadowMesh(group, new THREE.BoxGeometry(0.11, 0.10, 0.03), hearthMat, -0.44, PROP_TILE_TOP_Y + 0.24, -0.015, false, false);
-  addShadowMesh(group, new THREE.BoxGeometry(0.03, 0.10, 0.12), hearthMat, 0.035, PROP_TILE_TOP_Y + 0.24, -0.28, false, false);
+  // Timber front door + porch awning & glowing hearth windows on both visible faces
+  addShadowMesh(group, new THREE.BoxGeometry(0.15, 0.23, 0.04), timberMat, ox + 0.08, PROP_TILE_TOP_Y + 0.18, oz + 0.275, false, false);
+  addShadowMesh(group, new THREE.BoxGeometry(0.14, 0.12, 0.035), hearthMat, ox - 0.16, PROP_TILE_TOP_Y + 0.26, oz + 0.275, false, false);
+  addShadowMesh(group, new THREE.BoxGeometry(0.17, 0.03, 0.05), timberMat, ox - 0.16, PROP_TILE_TOP_Y + 0.19, oz + 0.285, false, false);
+  addShadowMesh(group, new THREE.BoxGeometry(0.035, 0.12, 0.15), hearthMat, ox + 0.345, PROP_TILE_TOP_Y + 0.26, oz, false, false);
+  addShadowMesh(group, new THREE.BoxGeometry(0.05, 0.03, 0.18), timberMat, ox + 0.355, PROP_TILE_TOP_Y + 0.19, oz, false, false);
 
-  // Pitched shingle roof
-  const roofL = addShadowMesh(group, new THREE.BoxGeometry(0.72, 0.07, 0.38), roofMat, -0.28, PROP_TILE_TOP_Y + 0.49, -0.42);
-  roofL.rotation.x = 0.58;
-  const roofR = addShadowMesh(group, new THREE.BoxGeometry(0.72, 0.07, 0.38), roofMat, -0.28, PROP_TILE_TOP_Y + 0.49, -0.14);
-  roofR.rotation.x = -0.58;
-  addShadowMesh(group, new THREE.BoxGeometry(0.73, 0.055, 0.07), timberMat, -0.28, PROP_TILE_TOP_Y + 0.59, -0.28);
-
-  // Stone chimney with subtle smoke puff
-  addShadowMesh(group, new THREE.BoxGeometry(0.14, 0.32, 0.14), stoneMat, -0.46, PROP_TILE_TOP_Y + 0.52, -0.42);
-  const puff = addShadowMesh(
+  // Sculpted gable attic prism + steeply pitched shingled roof + timber ridge
+  const gablePrism = addShadowMesh(
     group,
-    new THREE.DodecahedronGeometry(0.07, 0),
-    new THREE.MeshStandardMaterial({
-      color: '#e5e7eb',
-      roughness: 0.95,
-      transparent: true,
-      opacity: 0.72,
-      flatShading: true,
-    }),
-    -0.46,
-    PROP_TILE_TOP_Y + 0.76,
-    -0.42,
-    false,
-    false,
+    new THREE.CylinderGeometry(0.28, 0.28, 0.66, 3),
+    wallMat,
+    ox,
+    PROP_TILE_TOP_Y + 0.51,
+    oz,
   );
-  puff.userData.baseY = PROP_TILE_TOP_Y + 0.76;
-  puff.userData.phase = propHash(tile.x, tile.y, 412) * Math.PI * 2;
-  smokePuffs.push(puff);
+  gablePrism.rotation.z = Math.PI / 2;
+  gablePrism.rotation.y = Math.PI / 2;
+  gablePrism.scale.set(0.86, 1.0, 0.95);
 
-  // Small vegetable garden plot & stacked firewood beside the cottage
-  addShadowMesh(group, new THREE.BoxGeometry(0.46, 0.04, 0.32), gardenMat, -0.34, PROP_TILE_TOP_Y + 0.02, 0.42, false, true);
-  addShadowMesh(group, new THREE.DodecahedronGeometry(0.085, 0), bushMat, -0.46, PROP_TILE_TOP_Y + 0.08, 0.42);
-  addShadowMesh(group, new THREE.DodecahedronGeometry(0.075, 0), bushMat, -0.24, PROP_TILE_TOP_Y + 0.075, 0.44);
-  addShadowMesh(group, new THREE.BoxGeometry(0.24, 0.12, 0.16), timberMat, 0.30, PROP_TILE_TOP_Y + 0.06, -0.46);
+  const roofL = addShadowMesh(group, new THREE.BoxGeometry(0.78, 0.075, 0.42), roofMat, ox, PROP_TILE_TOP_Y + 0.53, oz - 0.155);
+  roofL.rotation.x = 0.62;
+  const roofR = addShadowMesh(group, new THREE.BoxGeometry(0.78, 0.075, 0.42), roofMat, ox, PROP_TILE_TOP_Y + 0.53, oz + 0.155);
+  roofR.rotation.x = -0.62;
+  addShadowMesh(group, new THREE.BoxGeometry(0.80, 0.06, 0.08), timberMat, ox, PROP_TILE_TOP_Y + 0.655, oz);
+
+  // Tall stepped stone chimney with crown rim & gentle animated hearth smoke
+  addShadowMesh(group, new THREE.BoxGeometry(0.16, 0.38, 0.16), stoneMat, ox - 0.21, PROP_TILE_TOP_Y + 0.58, oz - 0.14);
+  addShadowMesh(group, new THREE.BoxGeometry(0.19, 0.045, 0.19), stoneMat, ox - 0.21, PROP_TILE_TOP_Y + 0.78, oz - 0.14);
+  addChimneySmoke(group, smokePuffs, ox - 0.21, PROP_TILE_TOP_Y + 0.85, oz - 0.14, '#e5e7eb', 2);
+
+  // Cozy fenced cottage garden plot (south-west) + hay bale & firewood stack (north-east)
+  addShadowMesh(group, new THREE.BoxGeometry(0.52, 0.045, 0.34), gardenMat, -0.34, PROP_TILE_TOP_Y + 0.022, 0.44, false, true);
+  addShadowMesh(group, new THREE.DodecahedronGeometry(0.09, 0), leafMat, -0.48, PROP_TILE_TOP_Y + 0.09, 0.44);
+  addShadowMesh(group, new THREE.DodecahedronGeometry(0.08, 0), leafMat, -0.28, PROP_TILE_TOP_Y + 0.085, 0.46);
+  addShadowMesh(group, new THREE.DodecahedronGeometry(0.075, 0), leafMat, -0.14, PROP_TILE_TOP_Y + 0.08, 0.38);
+
+  // Rustic wooden garden fence posts along back-left edge
+  const fencePts: [number, number][] = [
+    [-0.70, 0.24],
+    [-0.70, 0.62],
+    [-0.36, 0.66],
+    [-0.04, 0.66],
+  ];
+  for (const [fx, fz] of fencePts) {
+    addShadowMesh(group, postGeo, timberMat, fx, PROP_TILE_TOP_Y + 0.085, fz);
+  }
+  addShadowMesh(group, new THREE.BoxGeometry(0.68, 0.032, 0.032), timberMat, -0.37, PROP_TILE_TOP_Y + 0.11, 0.66);
+
+  // Golden hay bale & warm hearth lantern post near courtyard entrance
+  addShadowMesh(group, hayBaleGeo, hayMat, 0.34, PROP_TILE_TOP_Y + 0.10, -0.44);
+  addShadowMesh(group, new THREE.CylinderGeometry(0.022, 0.026, 0.28, 5), timberMat, 0.24, PROP_TILE_TOP_Y + 0.14, 0.14);
+  addShadowMesh(group, new THREE.BoxGeometry(0.07, 0.085, 0.07), hearthMat, 0.24, PROP_TILE_TOP_Y + 0.30, 0.14, false, false);
 }
 
 function buildFarm3D(group: THREE.Group, tile: Tile): void {
@@ -633,21 +672,36 @@ function buildSlagPit3D(
   group: THREE.Group,
   tile: Tile,
   floatingMotes: THREE.Object3D[],
+  smokePuffs: THREE.Object3D[],
 ): void {
+  // EL-08 Ash Kiln: sculptural domed obsidian brick kiln with glowing furnace mouth,
+  // iron bands, tall riveted flue chimney, slag pile & charred firewood stack.
   const ox = -0.34;
-  const oz = 0.04;
+  const oz = 0.02;
 
   const basaltMat = getTexturedMaterial('orc_rock', {
-    color: '#645973',
+    color: '#5a5066',
     roughness: 0.86,
-    bumpScale: 0.042,
+    bumpScale: 0.040,
+    flatShading: true,
+  });
+  const brickMat = getTexturedMaterial('orc_rock', {
+    color: '#493f54',
+    roughness: 0.84,
+    bumpScale: 0.036,
     flatShading: true,
   });
   const ironMat = getTexturedMaterial('dark_iron', {
-    color: '#7c708a',
-    metalness: 0.32,
-    roughness: 0.58,
-    bumpScale: 0.032,
+    color: '#6e647a',
+    metalness: 0.28,
+    roughness: 0.56,
+    bumpScale: 0.030,
+    flatShading: true,
+  });
+  const woodMat = getTexturedMaterial('timber', {
+    color: '#6b4226',
+    roughness: 0.88,
+    bumpScale: 0.026,
     flatShading: true,
   });
   const magmaOuterMat = flatMat('#ff5b1f', {
@@ -661,44 +715,53 @@ function buildSlagPit3D(
     roughness: 0.24,
   });
 
-  // Recessed volcanic basalt crater ring built from 8 faceted crag blocks
-  addShadowMesh(group, new THREE.CylinderGeometry(0.46, 0.56, 0.09, 8), basaltMat, ox, PROP_TILE_TOP_Y + 0.045, oz, false, true);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + 0.2;
-    const h = 0.18 + (i % 3) * 0.08;
-    const crag = addShadowMesh(
-      group,
-      new THREE.CylinderGeometry(0.10, 0.17, h, 5),
-      i % 2 === 0 ? basaltMat : ironMat,
-      ox + Math.cos(a) * 0.35,
-      PROP_TILE_TOP_Y + 0.07 + h * 0.45,
-      oz + Math.sin(a) * 0.35,
-    );
-    crag.rotation.set(Math.sin(a) * 0.18, a, -Math.cos(a) * 0.18);
-  }
+  // Octagonal obsidian stone plinth (reads crisply on both volcanic ash and green plains)
+  addShadowMesh(group, new THREE.CylinderGeometry(0.46, 0.54, 0.10, 8), basaltMat, ox, PROP_TILE_TOP_Y + 0.05, oz, false, true);
 
-  // Molten magma pool + bright swirling incandescent core + dark slag crust floaters
-  addShadowMesh(group, new THREE.CylinderGeometry(0.32, 0.32, 0.11, 8), magmaOuterMat, ox, PROP_TILE_TOP_Y + 0.08, oz, false, false);
-  addShadowMesh(group, new THREE.CylinderGeometry(0.18, 0.18, 0.125, 7), magmaCoreMat, ox + 0.03, PROP_TILE_TOP_Y + 0.082, oz - 0.02, false, false);
-  addShadowMesh(group, pebbleGeo, basaltMat, ox - 0.12, PROP_TILE_TOP_Y + 0.14, oz + 0.08, false, false);
+  // Domed beehive obsidian-brick kiln chamber + iron tension bands
+  addShadowMesh(group, new THREE.CylinderGeometry(0.32, 0.40, 0.30, 8), brickMat, ox, PROP_TILE_TOP_Y + 0.25, oz);
+  addShadowMesh(group, new THREE.CylinderGeometry(0.18, 0.33, 0.22, 8), brickMat, ox, PROP_TILE_TOP_Y + 0.50, oz);
+  addShadowMesh(group, new THREE.CylinderGeometry(0.385, 0.395, 0.045, 8), ironMat, ox, PROP_TILE_TOP_Y + 0.18, oz);
+  addShadowMesh(group, new THREE.CylinderGeometry(0.33, 0.34, 0.045, 8), ironMat, ox, PROP_TILE_TOP_Y + 0.38, oz);
 
-  // Iron jib crane & suspended slag bucket on back-left rim
-  addShadowMesh(group, new THREE.BoxGeometry(0.07, 0.52, 0.07), ironMat, ox - 0.30, PROP_TILE_TOP_Y + 0.30, oz - 0.28);
-  const boom = addShadowMesh(group, new THREE.BoxGeometry(0.36, 0.055, 0.055), ironMat, ox - 0.16, PROP_TILE_TOP_Y + 0.54, oz - 0.14);
-  boom.rotation.y = -Math.PI / 4;
-  addShadowMesh(group, new THREE.CylinderGeometry(0.012, 0.012, 0.18, 4), ironMat, ox - 0.04, PROP_TILE_TOP_Y + 0.44, oz - 0.02, false, false);
-  addShadowMesh(group, new THREE.CylinderGeometry(0.08, 0.06, 0.11, 6), ironMat, ox - 0.04, PROP_TILE_TOP_Y + 0.33, oz - 0.02);
-  addShadowMesh(group, new THREE.CylinderGeometry(0.068, 0.068, 0.03, 6), magmaCoreMat, ox - 0.04, PROP_TILE_TOP_Y + 0.38, oz - 0.02, false, false);
+  // Riveted iron chimney stack crowning the kiln dome + glowing rim
+  addShadowMesh(group, new THREE.CylinderGeometry(0.11, 0.145, 0.24, 7), ironMat, ox - 0.04, PROP_TILE_TOP_Y + 0.67, oz - 0.04);
+  addShadowMesh(group, new THREE.CylinderGeometry(0.14, 0.125, 0.05, 7), ironMat, ox - 0.04, PROP_TILE_TOP_Y + 0.80, oz - 0.04);
+  addShadowMesh(group, new THREE.CylinderGeometry(0.08, 0.08, 0.025, 6), magmaOuterMat, ox - 0.04, PROP_TILE_TOP_Y + 0.82, oz - 0.04, false, false);
 
-  // Rising glowing slag embers
+  // Arched glowing furnace mouth angled toward isometric camera (+X, +Z)
+  const mouthGroup = new THREE.Group();
+  mouthGroup.position.set(ox + 0.24, PROP_TILE_TOP_Y + 0.19, oz + 0.24);
+  mouthGroup.rotation.y = Math.PI / 4;
+  group.add(mouthGroup);
+
+  addShadowMesh(mouthGroup, new THREE.BoxGeometry(0.26, 0.24, 0.14), ironMat, 0, 0.02, 0);
+  addShadowMesh(mouthGroup, new THREE.BoxGeometry(0.18, 0.16, 0.06), magmaOuterMat, 0, -0.01, 0.055, false, false);
+  addShadowMesh(mouthGroup, new THREE.BoxGeometry(0.11, 0.10, 0.04), magmaCoreMat, 0, -0.02, 0.075, false, false);
+  // Slag apron coals spilling out in front of furnace mouth
+  addShadowMesh(mouthGroup, new THREE.BoxGeometry(0.22, 0.04, 0.12), basaltMat, 0, -0.10, 0.12, false, true);
+  addShadowMesh(mouthGroup, new THREE.DodecahedronGeometry(0.05, 0), magmaOuterMat, -0.04, -0.07, 0.13, false, false);
+
+  // Charred firewood stack & dark ash slag heap beside kiln
+  addShadowMesh(group, new THREE.CylinderGeometry(0.045, 0.045, 0.28, 6), woodMat, ox + 0.34, PROP_TILE_TOP_Y + 0.05, oz - 0.30);
+  const log2 = addShadowMesh(group, new THREE.CylinderGeometry(0.045, 0.045, 0.28, 6), woodMat, ox + 0.42, PROP_TILE_TOP_Y + 0.05, oz - 0.24);
+  log2.rotation.z = Math.PI / 2;
+  const log3 = addShadowMesh(group, new THREE.CylinderGeometry(0.042, 0.042, 0.26, 6), woodMat, ox + 0.38, PROP_TILE_TOP_Y + 0.11, oz - 0.27);
+  log3.rotation.z = Math.PI / 2;
+  addShadowMesh(group, new THREE.DodecahedronGeometry(0.11, 0), basaltMat, ox - 0.36, PROP_TILE_TOP_Y + 0.08, oz + 0.34);
+  addShadowMesh(group, pebbleGeo, ironMat, ox - 0.22, PROP_TILE_TOP_Y + 0.05, oz + 0.42, false, false);
+
+  // Rising embers & animated ash smoke above chimney (stays cleanly <= 1.02u secondary scale)
+  addChimneySmoke(group, smokePuffs, ox - 0.04, PROP_TILE_TOP_Y + 0.87, oz - 0.04, '#9ca3af', 2);
+
   for (let m = 0; m < 2; m++) {
     addMote(
       group,
       floatingMotes,
       'ember',
-      ox + (m === 0 ? -0.06 : 0.12),
-      PROP_TILE_TOP_Y + 0.22,
-      oz + (m === 0 ? 0.05 : -0.08),
+      ox - 0.04 + (m === 0 ? -0.05 : 0.08),
+      PROP_TILE_TOP_Y + 0.84,
+      oz - 0.04 + (m === 0 ? 0.04 : -0.06),
       '#fb923c',
       '#f97316',
       0.52,

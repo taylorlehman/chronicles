@@ -3775,8 +3775,8 @@ html.android-webview .chronicle-alderwick-avatar {
 .codex-pic-tile {
   appearance: none;
   position: relative;
-  height: 86px;
-  padding: 6px 3px 6px;
+  height: 92px;
+  padding: 5px 3px 6px;
   border-radius: 11px;
   background: var(--ui-surface-elevated);
   border: 2px solid var(--ui-border-color);
@@ -3812,7 +3812,7 @@ html.android-webview .chronicle-alderwick-avatar {
 
 .codex-pic-tile.is-locked,
 .codex-pic-tile.is-tutorial-locked {
-  opacity: 0.52;
+  opacity: 0.64;
   box-shadow: none;
 }
 
@@ -3825,6 +3825,7 @@ html.android-webview .chronicle-alderwick-avatar {
   position: absolute;
   top: 3px;
   right: 3px;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -3858,23 +3859,28 @@ html.android-webview .chronicle-alderwick-avatar {
 }
 
 .codex-tile-art {
-  width: 48px;
-  height: 48px;
-  margin-top: 6px;
+  width: 60px;
+  height: 56px;
+  margin-top: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
 .codex-art-img {
-  width: 46px;
-  height: 46px;
+  display: block;
+  width: 58px;
+  height: 56px;
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
+  pointer-events: none;
 }
 
 .codex-art-img.is-large {
-  width: 60px;
-  height: 60px;
+  width: 70px;
+  height: 70px;
 }
 
 .codex-art-svg-badge {
@@ -3964,15 +3970,17 @@ html.android-webview .chronicle-alderwick-avatar {
 }
 
 .codex-drawer-art-frame {
-  width: 68px;
-  height: 68px;
-  min-width: 68px;
+  width: 78px;
+  height: 78px;
+  min-width: 78px;
+  padding: 4px;
   border-radius: 12px;
   background: var(--ui-surface-solid);
   border: 2px solid var(--ui-border-color);
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
 .codex-drawer-art-frame.is-signature {
