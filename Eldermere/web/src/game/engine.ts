@@ -11,12 +11,16 @@ import { nextInt, normalizeSeed } from './rng';
 import {
   CHOP_FOREST_GOLD,
   HARVEST_COST,
+  ORC_SCORCH_PLUNDER_PER_BUILDING,
   PLANT_WOODS_COST,
   RESOURCE_POP_GAIN,
   ROAD_COST,
+  SUPERPOWER_COOLDOWN_TURNS,
   calculatePlayerIncome,
   calculatePlayerScore,
+  canHostFestival,
   canPassMountains,
+  canPromoteUnit,
   canResearchTech,
   canUnitCapture,
   canUnitExploreRuins,
@@ -25,13 +29,17 @@ import {
   computeCapitalConnections,
   getActivePlayer,
   getAvailableTileActions,
+  getCityFestivalCost,
   getCityUnitCap,
   getCityUnitCount,
   getImprovementPopGain,
   getNeighbors8,
   getPlayer,
   getPlayerCities,
+  getPromoteUnitCost,
+  getSuperpowerCost,
   getSuperpowerTargetCoords,
+  getSuperpowerUses,
   getTechCost,
   getTrainableUnits,
   getUnitCost,
@@ -99,7 +107,7 @@ function getUnitVisionRadius(state: GameState, player: PlayerState, x: number, y
   if (tile.terrain === 'mountain') {
     radius = 2;
   } else if (
-    hasTech(player, 'elves_keen_sight') &&
+    hasTech(player, 'elves_siege') &&
     (tile.terrain === 'forest' || tile.terrain === 'ancient_woods')
   ) {
     radius = 2;
@@ -169,8 +177,12 @@ function addCityPopulation(
     city.level += 1;
     city.pendingLevelRewards.push(city.level);
 
-    // Dwarves Stone Walls: Lv 2+ cities gain free City Walls
-    if (owner && hasTech(owner, 'dwarves_stone_walls') && city.level >= 2) {
+    // Free City Walls on Lv 2+ cities for Humans Bastion Walls or Dwarves Great Forges & Walls
+    if (
+      owner &&
+      (hasTech(owner, 'humans_bastion_walls') || hasTech(owner, 'dwarves_great_forges')) &&
+      city.level >= 2
+    ) {
       city.hasWalls = true;
     }
 
@@ -181,6 +193,134 @@ function addCityPopulation(
       newLevel: city.level,
       ownerId: city.ownerId,
     });
+  }
+}
+
+function awardOrcCombatKill(
+  state: GameState,
+  orcPlayer: PlayerState,
+  coord: Coord,
+  events: GameEvent[],
+): void {
+  const killSpoils = hasTech(orcPlayer, 'orcs_spoils_mastery') ? 3 : 2;
+  orcPlayer.gold += killSpoils;
+  events.push({
+    type: 'SPOILS_GAINED',
+    playerId: orcPlayer.id,
+    coord,
+    amount: killSpoils,
+  });
+
+  // EL-07 Orc Combat-Pop: every 2 enemy kills grants +1 Pop to nearest owned Orc city
+  orcPlayer.orcKillCounter = (orcPlayer.orcKillCounter ?? 0) + 1;
+  if (orcPlayer.orcKillCounter % 2 === 0) {
+    const ownedCities = getPlayerCities(state, orcPlayer.id);
+    if (ownedCities.length > 0) {
+      let nearest = ownedCities[0];
+      let bestDist = chebyshevDist(coord, nearest);
+      for (let i = 1; i < ownedCities.length; i++) {
+        const d = chebyshevDist(coord, ownedCities[i]);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = ownedCities[i];
+        }
+      }
+      events.push({
+        type: 'COMBAT_POP_GAINED',
+        cityId: nearest.id,
+        coord: { x: nearest.x, y: nearest.y },
+        playerId: orcPlayer.id,
+        popGained: 1,
+      });
+      addCityPopulation(state, nearest, 1, events);
+    }
+  }
+}
+
+function applyCaptureTerrainEffect(
+  state: GameState,
+  city: City,
+  capturer: PlayerState,
+  events: GameEvent[],
+): void {
+  if (capturer.faction === 'orcs') {
+    // Taylor Pick #1 (Option 1 — Burn for Bonus Stars):
+    // 3x3 ring turns to Orc ash ('wasteland'), keeping Mountains/Ore & Roads untouched;
+    // enemy non-mountain buildings burn for +2★ instant plunder each; city.population never shrinks!
+    const scorchedCoords: Coord[] = [];
+    let razedCount = 0;
+    let plunderGold = 0;
+
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const t = getTile(state, city.x + dx, city.y + dy);
+        if (!t) continue;
+        if (t.terrain === 'water' || t.terrain === 'mountain') continue;
+
+        if (t.terrain !== 'wasteland') {
+          t.terrain = 'wasteland';
+          scorchedCoords.push({ x: t.x, y: t.y });
+        }
+
+        if (
+          t.improvement === 'farm' ||
+          t.improvement === 'windmill' ||
+          t.improvement === 'sanctuary' ||
+          t.improvement === 'homestead'
+        ) {
+          t.improvement = null;
+          razedCount += 1;
+          plunderGold += ORC_SCORCH_PLUNDER_PER_BUILDING;
+        }
+      }
+    }
+
+    if (plunderGold > 0) {
+      capturer.gold += plunderGold;
+      events.push({
+        type: 'SPOILS_GAINED',
+        playerId: capturer.id,
+        coord: { x: city.x, y: city.y },
+        amount: plunderGold,
+      });
+    }
+
+    if (scorchedCoords.length > 0 || razedCount > 0) {
+      events.push({
+        type: 'SCORCHED_EARTH',
+        cityId: city.id,
+        coord: { x: city.x, y: city.y },
+        playerId: capturer.id,
+        scorchedCoords,
+        razedCount,
+        plunderGold,
+      });
+    }
+  } else if (capturer.faction === 'elves') {
+    // EL-11 Elf Capture Purification: heals Orc ash in the 3x3 ring back to green plains!
+    const purifiedCoords: Coord[] = [];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const t = getTile(state, city.x + dx, city.y + dy);
+        if (!t) continue;
+        if (t.terrain === 'wasteland') {
+          t.terrain = 'plains';
+          if (t.improvement === 'slag_pit' || t.improvement === 'foundry') {
+            t.improvement = null;
+          }
+          purifiedCoords.push({ x: t.x, y: t.y });
+        }
+      }
+    }
+    if (purifiedCoords.length > 0) {
+      events.push({
+        type: 'LAND_PURIFIED',
+        cityId: city.id,
+        coord: { x: city.x, y: city.y },
+        playerId: capturer.id,
+        purifiedCoords,
+      });
+    }
   }
 }
 
@@ -195,12 +335,6 @@ function claimRuinsIfPresent(
   if (!tile || tile.resource !== 'ruins') return;
 
   tile.resource = null;
-
-  // Humans Ranger Hunting: Exploring Ancient Ruins grants +2★ bonus
-  const huntingBonus = hasTech(player, 'humans_hunting') ? 2 : 0;
-  if (huntingBonus > 0) {
-    player.gold += huntingBonus;
-  }
 
   const unresearchedT1: TechId[] = getFactionTechs(player.faction)
     .filter((t) => t.tier === 1 && !hasTech(player, t.id))
@@ -224,7 +358,7 @@ function claimRuinsIfPresent(
       coord: { x, y },
       playerId: player.id,
       rewardKind: 'gold',
-      amount: baseGold + huntingBonus,
+      amount: baseGold,
     });
   } else if (choice === 'tech') {
     const tRoll = nextInt(state.rngState, 0, unresearchedT1.length - 1);
@@ -237,7 +371,6 @@ function claimRuinsIfPresent(
       playerId: player.id,
       rewardKind: 'tech',
       techId,
-      amount: huntingBonus > 0 ? huntingBonus : undefined,
     });
     events.push({
       type: 'TECH_RESEARCHED',
@@ -330,6 +463,9 @@ export function createGame(config: GameConfig): GameState {
       alive: true,
       eliminatedOnTurn: null,
       superpowerUsed: false,
+      superpowerUses: 0,
+      superpowerCooldownUntilTurn: 0,
+      orcKillCounter: 0,
       crownShards: [faction],
     };
   });
@@ -371,6 +507,7 @@ export function createGame(config: GameConfig): GameState {
       hasWalls: false,
       borderRadius: 1,
       parks: 0,
+      festivalsHosted: 0,
       pendingLevelRewards: [],
       connectedToCapital: true,
     };
@@ -395,6 +532,7 @@ export function cloneState(state: GameState): GameState {
   for (const [id, c] of Object.entries(state.cities)) {
     cities[id] = {
       ...c,
+      festivalsHosted: c.festivalsHosted ?? 0,
       pendingLevelRewards: c.pendingLevelRewards.slice(),
     };
   }
@@ -419,6 +557,9 @@ export function cloneState(state: GameState): GameState {
     players: state.players.map((p) => ({
       ...p,
       superpowerUsed: p.superpowerUsed ?? false,
+      superpowerUses: p.superpowerUses ?? (p.superpowerUsed ? 1 : 0),
+      superpowerCooldownUntilTurn: p.superpowerCooldownUntilTurn ?? 0,
+      orcKillCounter: p.orcKillCounter ?? 0,
       crownShards: Array.isArray(p.crownShards)
         ? p.crownShards.slice()
         : p.alive
@@ -464,8 +605,8 @@ function handleStartOfTurn(state: GameState, player: PlayerState, events: GameEv
   const ownedCities = getPlayerCities(state, player.id);
   const healedUnitIds = new Set<string>();
 
-  // Humans Citadel Masonry: walled cities heal garrison +2 HP/turn
-  if (hasTech(player, 'humans_citadel_masonry')) {
+  // Humans Bastion Walls (EL-08): walled cities heal garrison +2 HP/turn
+  if (hasTech(player, 'humans_bastion_walls')) {
     const wallHeal = 2;
     for (const city of ownedCities) {
       if (!city.hasWalls) continue;
@@ -487,33 +628,8 @@ function handleStartOfTurn(state: GameState, player: PlayerState, events: GameEv
     }
   }
 
-  // Elves Rings of Preservation (T3): cities heal adjacent friendly units +2 HP/turn
-  if (hasTech(player, 'elves_rings_preservation')) {
-    for (const city of ownedCities) {
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const t = getTile(state, city.x + dx, city.y + dy);
-          if (!t || !t.unitId) continue;
-          const u = state.units[t.unitId];
-          if (u && u.ownerId === player.id && u.hp < u.maxHp && !healedUnitIds.has(u.id)) {
-            const before = u.hp;
-            u.hp = Math.min(u.maxHp, u.hp + 2);
-            healedUnitIds.add(u.id);
-            events.push({
-              type: 'UNIT_HEALED',
-              unitId: u.id,
-              coord: { x: u.x, y: u.y },
-              amount: u.hp - before,
-              newHp: u.hp,
-            });
-          }
-        }
-      }
-    }
-  }
-
-  // Elves Wind Riders (T3): friendly units heal +2 HP/turn passively inside friendly borders
-  if (hasTech(player, 'elves_wind_riders')) {
+  // Elves Golden Sanctum (Age III): friendly units heal +2 HP/turn passively inside friendly borders
+  if (hasTech(player, 'elves_golden_sanctum')) {
     for (const u of Object.values(state.units)) {
       if (u.ownerId !== player.id || u.hp >= u.maxHp || healedUnitIds.has(u.id)) continue;
       const t = getTile(state, u.x, u.y);
@@ -674,16 +790,9 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           attacker.canPromote = true;
         }
 
-        // Orcs Spoils of War: +2★ on enemy kill (+3★ with Spoils Mastery)
+        // Orcs Spoils of War + Combat-Pop (+1 Pop per 2 kills)
         if (activePlayer.faction === 'orcs') {
-          const killSpoils = hasTech(activePlayer, 'orcs_spoils_mastery') ? 3 : 2;
-          activePlayer.gold += killSpoils;
-          events.push({
-            type: 'SPOILS_GAINED',
-            playerId: activePlayer.id,
-            coord: to,
-            amount: killSpoils,
-          });
+          awardOrcCombatKill(next, activePlayer, to, events);
         }
 
         if (preview.willAdvance && atkTile && defTile) {
@@ -731,14 +840,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           }
 
           if (defenderOwner && defenderOwner.faction === 'orcs') {
-            const killSpoils = hasTech(defenderOwner, 'orcs_spoils_mastery') ? 3 : 2;
-            defenderOwner.gold += killSpoils;
-            events.push({
-              type: 'SPOILS_GAINED',
-              playerId: defenderOwner.id,
-              coord: from,
-              amount: killSpoils,
-            });
+            awardOrcCombatKill(next, defenderOwner, from, events);
           }
         } else {
           attacker.hasAttacked = true;
@@ -805,11 +907,13 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           hasWalls: false,
           borderRadius: 1,
           parks: 0,
+          festivalsHosted: 0,
           pendingLevelRewards: [],
           connectedToCapital: false,
         };
         next.cities[cityId] = city;
         assignCityBorders(next, city);
+        applyCaptureTerrainEffect(next, city, activePlayer, events);
 
         const revealed = revealRadius(next, activePlayer, tile.x, tile.y, 1);
         if (revealed.length > 0) {
@@ -863,10 +967,17 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           }
         }
 
-        // Dwarves Stone Walls: Lv 2+ cities gain free City Walls
-        if (hasTech(activePlayer, 'dwarves_stone_walls') && city.level >= 2) {
+        // Free City Walls on Lv 2+ cities for Humans Bastion Walls or Dwarves Great Forges & Walls
+        if (
+          (hasTech(activePlayer, 'humans_bastion_walls') ||
+            hasTech(activePlayer, 'dwarves_great_forges')) &&
+          city.level >= 2
+        ) {
           city.hasWalls = true;
         }
+
+        // Orc Scorched-Earth capture (burn for bonus stars) & Elf Purification (EL-11)
+        applyCaptureTerrainEffect(next, city, activePlayer, events);
 
         const revealed = revealRadius(next, activePlayer, tile.x, tile.y, 1);
         if (revealed.length > 0) {
@@ -1024,7 +1135,10 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
     case 'PROMOTE_UNIT': {
       const unit = next.units[action.unitId];
       if (!unit || unit.ownerId !== activePlayer.id) break;
-      if ((!unit.canPromote && unit.kills < 3) || unit.isVeteran) break;
+      if (!canPromoteUnit(next, unit.id)) break;
+
+      const cost = getPromoteUnitCost(next, unit.id);
+      activePlayer.gold -= cost;
 
       unit.isVeteran = true;
       unit.canPromote = false;
@@ -1040,7 +1154,30 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         unitId: unit.id,
         coord: { x: unit.x, y: unit.y },
         newMaxHp: unit.maxHp,
+        ...(cost > 0 ? { cost } : {}),
       });
+      break;
+    }
+
+    case 'HOST_FESTIVAL': {
+      const city = next.cities[action.cityId];
+      if (!city || city.ownerId !== activePlayer.id) break;
+      if (!canHostFestival(next, city.id)) break;
+
+      const cost = getCityFestivalCost(city);
+      activePlayer.gold -= cost;
+      city.festivalsHosted = (city.festivalsHosted ?? 0) + 1;
+
+      events.push({
+        type: 'CITY_FESTIVAL_HOSTED',
+        cityId: city.id,
+        coord: { x: city.x, y: city.y },
+        playerId: activePlayer.id,
+        cost,
+        popGained: 1,
+      });
+
+      addCityPopulation(next, city, 1, events);
       break;
     }
 
@@ -1265,13 +1402,13 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       });
 
       // Immediate tech effects
-      if (action.techId === 'dwarves_stone_walls') {
+      if (action.techId === 'humans_bastion_walls' || action.techId === 'dwarves_great_forges') {
         for (const city of getPlayerCities(next, activePlayer.id)) {
           if (city.level >= 2) {
             city.hasWalls = true;
           }
         }
-      } else if (action.techId === 'elves_keen_sight') {
+      } else if (action.techId === 'elves_siege') {
         const newlyRevealed: Coord[] = [];
         for (const u of Object.values(next.units)) {
           if (u.ownerId !== activePlayer.id) continue;
@@ -1288,42 +1425,35 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
             coords: newlyRevealed,
           });
         }
-      } else if (action.techId === 'humans_ride_of_rohirrim') {
+      } else if (action.techId === 'humans_sunmark_zenith') {
         for (const u of Object.values(next.units)) {
           if (u.ownerId === activePlayer.id && (u.type === 'rider' || u.type === 'rohirrim_knight')) {
             u.maxHp += 3;
             u.hp += 3;
           }
         }
-      } else if (action.techId === 'orcs_pack_tactics') {
-        for (const u of Object.values(next.units)) {
-          if (u.ownerId === activePlayer.id && u.type === 'rider') {
-            u.maxHp += 3;
-            u.hp += 3;
-          }
-        }
-      } else if (action.techId === 'orcs_black_gate') {
+      } else if (action.techId === 'orcs_ashen_horde') {
         for (const u of Object.values(next.units)) {
           if (u.ownerId === activePlayer.id && u.type === 'uruk_berserker') {
             u.maxHp += 3;
             u.hp += 3;
           }
         }
-      } else if (action.techId === 'elves_galadhrim_precision') {
+      } else if (action.techId === 'elves_starlight_zenith') {
         for (const u of Object.values(next.units)) {
           if (u.ownerId === activePlayer.id && u.type === 'elven_sentinel') {
             u.maxHp += 3;
             u.hp += 3;
           }
         }
-      } else if (action.techId === 'dwarves_mithril_phalanx') {
+      } else if (action.techId === 'dwarves_runic_phalanx') {
         for (const u of Object.values(next.units)) {
           if (u.ownerId === activePlayer.id && (u.type === 'ironbreaker' || u.type === 'defender')) {
             u.maxHp += 4;
             u.hp += 4;
           }
         }
-      } else if (action.techId === 'dwarves_dragon_slayers') {
+      } else if (action.techId === 'dwarves_arsenal') {
         for (const u of Object.values(next.units)) {
           if (u.ownerId === activePlayer.id && u.type === 'catapult') {
             u.maxHp += 5;
@@ -1435,15 +1565,23 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
 
     case 'USE_SUPERPOWER': {
       if (!canUseSuperpower(next, activePlayer.id)) break;
+      const superpowerCost = getSuperpowerCost(activePlayer);
+      const recordSuperpowerCast = () => {
+        activePlayer.gold -= superpowerCost;
+        activePlayer.superpowerUses = getSuperpowerUses(activePlayer) + 1;
+        activePlayer.superpowerUsed = true;
+        activePlayer.superpowerCooldownUntilTurn = next.turn + SUPERPOWER_COOLDOWN_TURNS;
+      };
 
       if (activePlayer.faction === 'elves') {
         next.eclipseTurnsRemaining = 3;
         next.eclipseOwnerId = activePlayer.id;
-        activePlayer.superpowerUsed = true;
+        recordSuperpowerCast();
         events.push({
           type: 'SUPERPOWER_USED',
           playerId: activePlayer.id,
           faction: activePlayer.faction,
+          cost: superpowerCost,
         });
       } else if (activePlayer.faction === 'orcs') {
         const target = action.target;
@@ -1479,11 +1617,12 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           }
         }
 
-        activePlayer.superpowerUsed = true;
+        recordSuperpowerCast();
         events.push({
           type: 'SUPERPOWER_USED',
           playerId: activePlayer.id,
           faction: activePlayer.faction,
+          cost: superpowerCost,
           target: { x: target.x, y: target.y },
           affectedCoords,
           destroyedUnitIds,
@@ -1534,11 +1673,12 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
             coords: revealed,
           });
         }
-        activePlayer.superpowerUsed = true;
+        recordSuperpowerCast();
         events.push({
           type: 'SUPERPOWER_USED',
           playerId: activePlayer.id,
           faction: activePlayer.faction,
+          cost: superpowerCost,
           target: { x: spawnTile.x, y: spawnTile.y },
           spawnedUnitId: drake.id,
         });
@@ -1565,11 +1705,12 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
             coords: revealed,
           });
         }
-        activePlayer.superpowerUsed = true;
+        recordSuperpowerCast();
         events.push({
           type: 'SUPERPOWER_USED',
           playerId: activePlayer.id,
           faction: activePlayer.faction,
+          cost: superpowerCost,
           target: { x: target.x, y: target.y },
           spawnedUnitId: tower.id,
         });

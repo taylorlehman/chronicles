@@ -250,7 +250,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
           remainingUnitsCount: 1,
           allUnitsActed: false,
           age: 2,
-          techCount: 6,
+          techCount: 3,
           canUseSuperpower: false,
           superpowerUsed: false,
           superpowerName: spDef.name,
@@ -269,7 +269,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         expect(root.innerHTML).toContain('is-next-pulse');
         expect(root.innerHTML).not.toContain('idle-superpower-btn');
 
-        // Age III Ready (7/7): Superpower button enters with faction shortLabel, Roman III in Codex
+        // Age III Ready (4/4): Superpower button enters with faction shortLabel, Roman III in Codex
         bar.update({
           isHumanTurn: true,
           playerFaction: faction,
@@ -279,7 +279,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
           remainingUnitsCount: 1,
           allUnitsActed: false,
           age: 3,
-          techCount: 7,
+          techCount: 4,
           canUseSuperpower: true,
           superpowerUsed: false,
           superpowerName: spDef.name,
@@ -400,29 +400,29 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
 
       const root = container.children[0];
       expect(root.innerHTML).not.toContain('chronicle-hero');
-      expect(root.innerHTML).toContain('tech-age-mini-bar');
-      expect(root.innerHTML).toContain('1/3 to Age II');
+      expect(root.innerHTML).toContain('codex-v2-panel');
+      expect(root.innerHTML).toContain('codex-v2-age-pill');
+      expect(root.innerHTML).toContain('codex-age-band');
+      expect(root.innerHTML).toContain('codex-pic-tile');
+      expect(root.innerHTML).toContain('Age I');
+      expect(root.innerHTML).toContain('Age II');
+      expect(root.innerHTML).toContain('Age III');
 
-      // Header sits immediately before .tech-pillar-nav (no hero box between them)
-      const headerCloseIdx = root.innerHTML.indexOf('</button>\n        </div>');
-      const pillarNavIdx = root.innerHTML.indexOf('<div class="tech-pillar-nav"');
-      expect(headerCloseIdx).toBeGreaterThan(-1);
-      expect(pillarNavIdx).toBeGreaterThan(headerCloseIdx);
-      expect(root.innerHTML.slice(headerCloseIdx, pillarNavIdx).trim()).toBe('</button>\n        </div>');
+      // All 12 faction skills render as tappable picture tiles across the 3 Ages (zero grid clutter)
+      const tileMatches = root.innerHTML.match(/data-research-tech="[^"]+"/g) ?? [];
+      expect(tileMatches).toHaveLength(12);
 
-      // Locked Tier 3 card uses aria-disabled (NOT HTML disabled) and clicking opens Requirements explaining Raise Watchtower
+      // Locked Age III tile is still clickable to preview (no HTML disabled attribute)
       const tier3Tech = getFactionTechs('humans').find((t) => t.tier === 3)!;
+      expect(root.innerHTML).toContain(`data-research-tech="${tier3Tech.id}"`);
       expect(root.innerHTML).not.toMatch(/data-research-tech="[^"]+"\s+data-can-research="0"\s+disabled\b/);
-      expect(root.innerHTML).toContain('aria-disabled="true"');
       const tier3Btn = root
         .querySelectorAll('[data-research-tech]')
         .find((b) => b.dataset.researchTech === tier3Tech.id);
       expect(tier3Btn).toBeDefined();
-      expect(tier3Btn!.dataset.canResearch).toBe('0');
-
       tier3Btn!.dispatch('click');
-      expect(root.innerHTML).toContain('Technology Requirements');
-      expect(root.innerHTML).toContain('Raise Watchtower');
+      expect(root.innerHTML).toContain('codex-slide-drawer');
+      expect(root.innerHTML).toContain(tier3Tech.name);
 
       modal.destroy();
     });
@@ -568,9 +568,9 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       });
       const human = baseState.players[0];
       const orcTechs = getFactionTechs('orcs');
-      // 6 techs (3 Tier-1 + 3 Tier-2) so 1 Tier-1 remains unresearched; next tech reaches 7 (Age III -> Volcanic Cataclysm)
-      const t1 = orcTechs.filter((t) => t.tier === 1).slice(0, 3);
-      const t2 = orcTechs.filter((t) => t.tier === 2).slice(0, 3);
+      // 3 techs (2 Age-I + 1 Age-II) so 2 Age-I remain unresearched; next free tech reaches 4 (Age III -> Volcanic Cataclysm)
+      const t1 = orcTechs.filter((t) => t.tier === 1).slice(0, 2);
+      const t2 = orcTechs.filter((t) => t.tier === 2).slice(0, 1);
       human.techs = [...t1, ...t2].map((t) => t.id);
 
       const unit = Object.values(baseState.units).find((u) => u.ownerId === human.id)!;
@@ -653,7 +653,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       expect(ageUpModal.isOpen()).toBe(true);
       const modalRoot = container.children[0];
       expect(modalRoot.innerHTML).toContain('Age III Reached!');
-      expect(modalRoot.innerHTML).toContain('1&times; This Match');
+      expect(modalRoot.innerHTML).toContain('First Use Free');
       expect(modalRoot.innerHTML).toContain('Volcano');
       expect(modalRoot.innerHTML).not.toContain('age-up-superpower-card');
       expect(modalRoot.innerHTML).not.toContain('age-up-unlock-strip');

@@ -36,6 +36,7 @@ import {
   createGame,
   createTutorialGame,
   getActivePlayer,
+  getCityFestivalOption,
   getCityTrainOptions,
   getCityUnitCap,
   getCityUnitCount,
@@ -47,7 +48,11 @@ import {
   getPlayerAge,
   getPlayerCities,
   getPlayerUnits,
+  getSuperpowerBlockReason,
+  getSuperpowerCooldownRemaining,
+  getSuperpowerCost,
   getSuperpowerTargetCoords,
+  getSuperpowerUses,
   getTechCost,
   getTile,
   getTileActionOptions,
@@ -283,6 +288,14 @@ export class AppController {
           return;
         }
         this.openLeaderboardModal();
+      },
+      onOpenGuide: () => {
+        if (this.tutorial.isActive()) {
+          triggerAndroidHaptic('tap');
+          this.tutorial.nudge(this.getTutorialNudgeForCurrentStage());
+          return;
+        }
+        this.openFactionDossier();
       },
       onToggleMute: () => {
         audioManager.toggleMute();
@@ -1327,6 +1340,8 @@ export class AppController {
         faction: human.faction,
         name: def.name,
         description: def.description,
+        cost: getSuperpowerCost(human),
+        uses: getSuperpowerUses(human),
       });
       triggerAndroidHaptic('select');
       return;
@@ -1694,6 +1709,24 @@ export class AppController {
       for (const ev of events) {
         if (ev.type === 'RUINS_CLAIMED' && ev.playerId === this.humanPlayerId) {
           this.showRuinsRewardToast(ev, nextState);
+        } else if (ev.type === 'SCORCHED_EARTH' && ev.playerId === this.humanPlayerId) {
+          const plunderText =
+            ev.plunderGold > 0
+              ? `Burned ${ev.razedCount} enemy ${ev.razedCount === 1 ? 'building' : 'buildings'} for +${ev.plunderGold}★!`
+              : 'Nearby land scorched to Orc ash!';
+          this.showGameplayEventToast('Scorched Earth', plunderText, 'superpowerOrcs');
+        } else if (ev.type === 'LAND_PURIFIED' && ev.playerId === this.humanPlayerId) {
+          this.showGameplayEventToast(
+            'Land Healed',
+            'Orc ash around the city turned back to green meadows!',
+            'tree',
+          );
+        } else if (ev.type === 'CITY_FESTIVAL_HOSTED' && ev.playerId === this.humanPlayerId) {
+          const cityName = nextState.cities[ev.cityId]?.name ?? 'Your city';
+          this.showGameplayEventToast('Grand Festival', `${cityName} grew larger!`, 'crown');
+        } else if (ev.type === 'COMBAT_POP_GAINED' && ev.playerId === this.humanPlayerId) {
+          const cityName = nextState.cities[ev.cityId]?.name ?? 'Your nearest city';
+          this.showGameplayEventToast('Battle Trophy', `${cityName} grew from your victory!`, 'swords');
         }
       }
 
@@ -1907,7 +1940,7 @@ export class AppController {
       case 'stars': {
         const human = this.state ? getPlayer(this.state, this.humanPlayerId) : null;
         return human?.faction === 'humans'
-          ? 'Not so fast, Commander! Tap “Got It!” above so we can unlock Gathering in your Codex first.'
+          ? 'Not so fast, Commander! Tap “Got It!” above so we can unlock Field Foraging in your Codex first.'
           : 'Not so fast, Commander! Tap “Got It!” above so we can grow your capital first.';
       }
       case 'upgrade': {
@@ -1977,8 +2010,8 @@ export class AppController {
     const human = getPlayer(this.state, this.humanPlayerId);
     if (!human) return null;
 
-    if (human.faction === 'humans' && canResearchTech(this.state, human.id, 'humans_gathering')) {
-      return 'humans_gathering';
+    if (human.faction === 'humans' && canResearchTech(this.state, human.id, 'humans_foraging')) {
+      return 'humans_foraging';
     }
     const factionTechs = getFactionTechs(human.faction);
     const target =
@@ -2946,6 +2979,33 @@ export class AppController {
     }, 3000);
   }
 
+  private showGameplayEventToast(kicker: string, message: string, iconName: 'superpowerOrcs' | 'tree' | 'crown' | 'swords'): void {
+    const safeKicker = kicker.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeMsg = message
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/★/g, renderIcon('star', 'icon icon-sm icon-star'));
+
+    this.rewardToastEl.innerHTML = `
+      <span class="toast-ruins-icon">${renderIcon(iconName, 'icon')}</span>
+      <span class="toast-ruins-body">
+        <span class="toast-ruins-kicker">${safeKicker}</span>
+        <span class="toast-ruins-line"><span>${safeMsg}</span></span>
+      </span>
+    `;
+    this.rewardToastEl.classList.remove('hidden', 'toast-show', 'is-targeting-hint');
+    void this.rewardToastEl.offsetWidth;
+    this.rewardToastEl.classList.add('toast-show');
+
+    if (this.rewardToastTimer !== null) {
+      window.clearTimeout(this.rewardToastTimer);
+    }
+    this.rewardToastTimer = window.setTimeout(() => {
+      this.hideRewardToast();
+    }, 3000);
+  }
+
   private showTargetingHintToast(faction: FactionId, name: string, hint?: string): void {
     const safeName = name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const hintCopy =
@@ -3092,6 +3152,10 @@ export class AppController {
     const humanAge = getPlayerAge(human);
     const techCount = human.techs.length;
     const superpowerUsed = Boolean(human.superpowerUsed);
+    const superpowerUses = getSuperpowerUses(human);
+    const superpowerCost = getSuperpowerCost(human);
+    const superpowerCooldown = getSuperpowerCooldownRemaining(this.state, human);
+    const superpowerBlockReason = getSuperpowerBlockReason(this.state, this.humanPlayerId);
     const canPower =
       !this.tutorial.isActive() && canUseSuperpower(this.state, this.humanPlayerId);
     const spDef = SUPERPOWER_DEFINITIONS[human.faction];
@@ -3109,6 +3173,10 @@ export class AppController {
         techCount,
         canUseSuperpower: canPower,
         superpowerUsed,
+        superpowerUses,
+        superpowerCost,
+        superpowerCooldown,
+        superpowerBlockReason,
         superpowerName: spDef.name,
         superpowerTargeting: this.isSuperpowerTargeting,
         superpowerLabel: spDef.shortLabel,
@@ -3148,6 +3216,10 @@ export class AppController {
       techCount,
       canUseSuperpower: canPower,
       superpowerUsed,
+      superpowerUses,
+      superpowerCost,
+      superpowerCooldown,
+      superpowerBlockReason,
       superpowerName: spDef.name,
       superpowerTargeting: this.isSuperpowerTargeting,
       superpowerLabel: spDef.shortLabel,
@@ -3206,7 +3278,7 @@ export class AppController {
     const baseDef = UNIT_DEFINITIONS[unit.type];
     const roadBonus = baseDef.movement > 0 && owner.faction === 'humans' && tile?.hasRoad ? 1 : 0;
     const rohirrimBonus =
-      owner.techs.includes('humans_ride_of_rohirrim') &&
+      owner.techs.includes('humans_sunmark_zenith') &&
       (unit.type === 'rider' || unit.type === 'rohirrim_knight')
         ? 1
         : 0;
@@ -3253,15 +3325,17 @@ export class AppController {
       (city.hasWorkshop ? 1 : 0) +
       city.parks +
       (city.connectedToCapital && !city.isCapital && owner.faction === 'humans' ? 1 : 0) +
-      (city.level >= 3 && owner.techs.includes('humans_granaries') ? 1 : 0) +
-      (city.hasWalls && owner.techs.includes('humans_citadel_masonry') ? 1 : 0) +
-      (owner.techs.includes('humans_stewards_citadel') ? 1 : 0) +
-      (owner.techs.includes('dwarves_deep_vaults') ? 1 : 0);
+      (city.hasWalls && owner.techs.includes('humans_bastion_walls') ? 1 : 0);
 
     const rawTrainOptions = isOwnedByHuman ? getCityTrainOptions(this.state, city.id) : [];
+    const festivalOpt =
+      isOwnedByHuman && !this.tutorial.isActive() && getPlayerAge(owner) >= 3
+        ? getCityFestivalOption(this.state, city.id)
+        : null;
+    const allCityOptions = festivalOpt ? [...rawTrainOptions, festivalOpt] : rawTrainOptions;
     const filteredTrainOptions = this.tutorial.isActive()
-      ? rawTrainOptions.filter((opt) => Boolean(opt.action && this.isActionAllowedByTutorial(opt.action)))
-      : rawTrainOptions;
+      ? allCityOptions.filter((opt) => Boolean(opt.action && this.isActionAllowedByTutorial(opt.action)))
+      : allCityOptions;
 
     return {
       city,

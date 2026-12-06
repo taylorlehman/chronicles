@@ -9,55 +9,59 @@ export function getEffectiveAttack(state: GameState, attacker: Unit): number {
   const tile = getTile(state, attacker.x, attacker.y);
   if (!owner || !tile) return atk;
 
-  // Humans Plains Charge: Riders & Rohirrim Knights gain +0.5 ATK on Plains
+  // Veterans hit harder in addition to their extra health
+  if (attacker.isVeteran) {
+    atk += 0.5;
+  }
+
+  // Humans Sunmark Riding: Riders & Sunmark Knights gain +0.5 attack on Plains
   if (
-    hasTech(owner, 'humans_plains_charge') &&
+    hasTech(owner, 'humans_riding') &&
     (attacker.type === 'rider' || attacker.type === 'rohirrim_knight') &&
     tile.terrain === 'plains'
   ) {
     atk += 0.5;
   }
 
-  // Humans Gondor Siegecraft (T3): Catapults gain +0.5 ATK
-  if (hasTech(owner, 'humans_siegecraft') && attacker.type === 'catapult') {
+  // Humans Royal Arsenal (Age III): Catapults gain +0.5 attack
+  if (hasTech(owner, 'humans_arsenal') && attacker.type === 'catapult') {
     atk += 0.5;
   }
 
-  // Orcs Pack Tactics (T3): Warg Riders gain +0.5 ATK
-  if (hasTech(owner, 'orcs_pack_tactics') && attacker.type === 'rider') {
-    atk += 0.5;
-  }
-
-  // Orcs Mount Doom Furnaces (T3): Catapults gain +1 ATK
-  if (hasTech(owner, 'orcs_mount_doom') && attacker.type === 'catapult') {
+  // Orcs Volcanic Furnaces (Age III): Catapults gain +1 attack
+  if (hasTech(owner, 'orcs_furnaces') && attacker.type === 'catapult') {
     atk += 1;
   }
 
-  // Elves Woodland Aim: Ranged units gain +0.5 ATK from Forest/Ancient Woods
+  // Elves Starlight Lore (Age I): Ranged units gain +0.5 attack from Forest / Ancient Woods
   if (
-    hasTech(owner, 'elves_woodland_aim') &&
+    hasTech(owner, 'elves_starlight_lore') &&
     def.range > 1 &&
     (tile.terrain === 'forest' || tile.terrain === 'ancient_woods')
   ) {
     atk += 0.5;
   }
 
-  // Elves Galadhrim Precision (T3): Elven Sentinels gain +0.5 ATK
-  if (hasTech(owner, 'elves_galadhrim_precision') && attacker.type === 'elven_sentinel') {
+  // Elves Starlight Arsenal (Age III): additional +0.5 ranged attack from Forest / Ancient Woods
+  if (
+    hasTech(owner, 'elves_arsenal') &&
+    def.range > 1 &&
+    (tile.terrain === 'forest' || tile.terrain === 'ancient_woods')
+  ) {
     atk += 0.5;
   }
 
-  // Dwarves Horned Charge: Ram Riders gain +0.5 ATK
-  if (hasTech(owner, 'dwarves_horned_charge') && attacker.type === 'rider') {
+  // Elves Starlit Eclipse (Age III): Elven Sentinels gain +0.5 attack
+  if (hasTech(owner, 'elves_starlight_zenith') && attacker.type === 'elven_sentinel') {
     atk += 0.5;
   }
 
-  // Dwarves Dragon-Slayer Engines (T3): Catapults gain +0.5 ATK
-  if (hasTech(owner, 'dwarves_dragon_slayers') && attacker.type === 'catapult') {
+  // Dwarves Dragon-Slayer Hall (Age III): Catapults gain +0.5 attack
+  if (hasTech(owner, 'dwarves_arsenal') && attacker.type === 'catapult') {
     atk += 0.5;
   }
 
-  // Elves Starlit Eclipse Superpower: all Elven units gain +1 ATK while active
+  // Elves Starlit Eclipse Superpower: all Elven units gain +1 attack while active
   if ((state.eclipseTurnsRemaining ?? 0) > 0 && state.eclipseOwnerId === owner.id) {
     atk += 1;
   }
@@ -71,8 +75,8 @@ export function getEffectiveDefense(state: GameState, defender: Unit): number {
   const owner = getPlayer(state, defender.ownerId);
   if (!owner) return defense;
 
-  // Dwarves Runic Plate: all Dwarven melee units gain +0.5 DEF
-  if (owner.faction === 'dwarves' && hasTech(owner, 'dwarves_runic_plate') && def.range === 1) {
+  // Dwarves Heart of the Deep (Age III): Dwarven melee units gain +0.5 defense
+  if (owner.faction === 'dwarves' && hasTech(owner, 'dwarves_heart_of_deep') && def.range === 1) {
     defense += 0.5;
   }
 
@@ -96,15 +100,11 @@ export function getTerrainDefenseBonus(
   } else if (tile.terrain === 'forest' || tile.terrain === 'ancient_woods') {
     bonus = Math.max(bonus, 1.5);
   } else if (tile.terrain === 'plains') {
-    if (defender.type === 'defender' && hasTech(owner, 'elves_graceful_guard')) {
-      // Elves Graceful Guard: Defender gets 1.5x DEF even on Plains
-      bonus = Math.max(bonus, 1.5);
-    }
     if (
       (defender.type === 'ironbreaker' || defender.type === 'defender') &&
-      hasTech(owner, 'dwarves_mithril_phalanx')
+      hasTech(owner, 'dwarves_runic_phalanx')
     ) {
-      // Dwarves Mithril Phalanx (T3): Ironbreakers & Defenders get 1.75x DEF even on Plains
+      // Dwarves Awaken Fire Drake (Age III): Ironbreakers & Defenders get 1.75x defense even on Plains
       bonus = Math.max(bonus, 1.75);
     }
   }
@@ -153,7 +153,7 @@ export function predictCombat(
   const attackerHasSiege = unitHasTrait(state, attacker, 'siege');
   const terrainDefenseBonus = getTerrainDefenseBonus(state, defender, attackerHasSiege);
 
-  // Bloodlust: ignores HP loss when calculating attack damage
+  // Bloodlust: ignores health loss when calculating attack damage
   const atkHpRatio = unitHasTrait(state, attacker, 'bloodlust')
     ? 1.0
     : Math.max(0, attacker.hp) / attacker.maxHp;
@@ -169,11 +169,10 @@ export function predictCombat(
   if (totalForce > 0) {
     attackerDamage = Math.round((attackForce / totalForce) * effAtk * 4.5);
 
-    // Orcs Black Arrows: Archers deal +1 damage to wounded targets
+    // Orcs Ashen War Horde (Age III): Orc units deal +1 damage to wounded targets
     if (
       attackerOwner &&
-      attacker.type === 'archer' &&
-      hasTech(attackerOwner, 'orcs_black_arrows') &&
+      hasTech(attackerOwner, 'orcs_arsenal') &&
       defender.hp < defender.maxHp
     ) {
       attackerDamage += 1;

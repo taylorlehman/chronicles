@@ -21,7 +21,7 @@ import {
   requestAndroidStateResetAndExit,
   triggerAndroidHaptic,
 } from './androidBridge';
-import { renderFactionCrest, renderIcon, renderUnitIcon, type IconName } from './icons';
+import { renderFactionCrest, renderIcon, renderUnitIcon } from './icons';
 import { clearAllGameState, type SavedCampaignSummary } from './persistence';
 import { renderUnitThumbOrIcon } from './thumbs';
 
@@ -76,11 +76,6 @@ export interface ResignationCallbacks {
   onReturnToTitle: () => void;
 }
 
-interface FactionPerk {
-  icon: IconName;
-  text: string;
-}
-
 /** Heraldic crest accents per faction (Tabletop Heraldry palette) */
 export const FACTION_HERALDRY: Record<FactionId, string> = {
   humans: '#2356c9',
@@ -106,29 +101,98 @@ export function nextDifficulty(difficulty: Difficulty): Difficulty {
   return DIFFICULTY_CYCLE[(idx + 1) % DIFFICULTY_CYCLE.length];
 }
 
-/** 3 crisp single-line icon-led perks per faction for the Start Console */
-const FACTION_PERKS: Record<FactionId, FactionPerk[]> = {
-  humans: [
-    { icon: 'road', text: '+1 MOV on Roads' },
-    { icon: 'star', text: '+1★ Linked Cities' },
-    { icon: 'swords', text: 'Sunmark Knight' },
-  ],
-  orcs: [
-    { icon: 'swords', text: '+2★ Kill · +4★ Capture' },
-    { icon: 'star', text: '7★ Start & Pillage' },
-    { icon: 'axe', text: 'Ironblood Berserker' },
-  ],
-  elves: [
-    { icon: 'tree', text: 'Free Forest Movement' },
-    { icon: 'star', text: '+1★ Ancient Woods' },
-    { icon: 'bow', text: 'Elven Sentinel' },
-  ],
-  dwarves: [
-    { icon: 'pickaxe', text: 'Climb Peaks Turn 1' },
-    { icon: 'star', text: '+1★ Mountain Mines' },
-    { icon: 'shield', text: 'Ironbreaker (20 HP)' },
-  ],
+/** Concise 4-box board-game summary copy for the Start Screen card (matches Slide 6 — zero jargon!) */
+interface StartSummaryBoxes {
+  subtitle: string;
+  startsWith: string;
+  earnsStars: string;
+  growsCities: string;
+  howYouFight: string;
+  watchOut: string;
+}
+
+const START_SUMMARY_BOXES: Record<FactionId, StartSummaryBoxes> = {
+  humans: {
+    subtitle: 'Fast Roads · Golden Farms · Knights',
+    startsWith: 'Swift Rider & Riding from turn 1',
+    earnsStars: 'Link cities by road & build Windmills',
+    growsCities: 'Golden Farms on flat meadows',
+    howYouFight: 'Knights attack again after winning',
+    watchOut: 'Needs open flat land & roads to bloom',
+  },
+  orcs: {
+    subtitle: 'Battle Loot · Scorched Earth · Fury',
+    startsWith: 'Tough Warrior, War-Pillage & 7★',
+    earnsStars: 'Bonus stars for battles & burned towns',
+    growsCities: 'Victories & Ash Kilns grow your towns',
+    howYouFight: 'Berserkers hit full strength even hurt',
+    watchOut: 'Stay on the attack to keep stars flowing',
+  },
+  elves: {
+    subtitle: 'Forest Speed · Star Discount · Bows',
+    startsWith: 'Sharp Archer & Starlight Lore',
+    earnsStars: 'Ancient Woods earn stars; skills cost less',
+    growsCities: 'Sanctuaries & singing new Ancient Woods',
+    howYouFight: 'Move free in trees & strike from afar',
+    watchOut: 'Lighter armor — fight near forest cover',
+  },
+  dwarves: {
+    subtitle: 'High Peaks · Deep Mines · Shields',
+    startsWith: 'Sturdy Defender & mountain climbing',
+    earnsStars: 'Mountain Mines & linked Great Forges',
+    growsCities: 'Rich ore, Starsteel & mountain Mines',
+    howYouFight: 'Heavy shields hold peaks & stop charges',
+    watchOut: 'Slower start — learn Ram Riders early',
+  },
 };
+
+function renderStartSummaryInner(factionId: FactionId): string {
+  const activeDef = FACTION_DEFINITIONS[factionId];
+  const uniqueUnit = UNIT_DEFINITIONS[activeDef.uniqueUnit];
+  const startUnit = UNIT_DEFINITIONS[activeDef.startingUnit];
+  const boxes = START_SUMMARY_BOXES[factionId];
+  const card = activeDef.summaryCard;
+
+  const unitVisualHtml = renderUnitThumbOrIcon(
+    startUnit.type,
+    factionId,
+    renderUnitIcon(startUnit.type, 'icon icon-lg'),
+    'thumb-3d thumb-rail-unit',
+  );
+
+  return `
+    <div class="tt-summary-header">
+      <div class="tt-champion-frame" title="${esc(startUnit.name)} · Hero: ${esc(uniqueUnit.name)}">
+        ${unitVisualHtml}
+      </div>
+      <div class="tt-summary-title-col">
+        <div class="tt-showcase-realm">${esc(activeDef.realm)}</div>
+        <div class="tt-summary-tagline">${esc(boxes.subtitle)}</div>
+      </div>
+    </div>
+    <div class="tt-summary-grid" aria-label="${esc(activeDef.name)} play guide">
+      <div class="tt-summary-cell">
+        <div class="tt-summary-kicker">${renderIcon('swords', 'icon icon-xs')}<span>Starts With</span></div>
+        <div class="tt-summary-text">${formatStars(boxes.startsWith)}</div>
+      </div>
+      <div class="tt-summary-cell">
+        <div class="tt-summary-kicker">${renderIcon('star', 'icon icon-xs icon-star')}<span>Earns Stars</span></div>
+        <div class="tt-summary-text">${formatStars(boxes.earnsStars)}</div>
+      </div>
+      <div class="tt-summary-cell">
+        <div class="tt-summary-kicker">${renderIcon('wheat', 'icon icon-xs')}<span>Grows Cities</span></div>
+        <div class="tt-summary-text">${formatStars(boxes.growsCities)}</div>
+      </div>
+      <div class="tt-summary-cell">
+        <div class="tt-summary-kicker">${renderIcon('shield', 'icon icon-xs')}<span>How You Fight</span></div>
+        <div class="tt-summary-text">${formatStars(boxes.howYouFight)}</div>
+      </div>
+    </div>
+    <div class="tt-summary-foot" title="${esc(card?.lateGamePower ?? '')}">
+      <span class="tt-summary-foot-item"><strong>Watch out:</strong> ${esc(boxes.watchOut)}</span>
+    </div>
+  `;
+}
 
 const CONFETTI_COLORS = [
   '#facc15',
@@ -282,39 +346,6 @@ export class TitleScreen {
       `;
     }).join('');
 
-    const renderShowcaseInner = (factionId: FactionId): string => {
-      const activeDef = FACTION_DEFINITIONS[factionId];
-      const uniqueUnit = UNIT_DEFINITIONS[activeDef.uniqueUnit];
-      const perks = FACTION_PERKS[factionId];
-      const perksHtml = perks
-        .map(
-          (perk) => `
-            <li class="tt-perk-item">
-              <span class="tt-perk-icon" aria-hidden="true">${renderIcon(perk.icon, 'icon')}</span>
-              <span>${formatStars(perk.text)}</span>
-            </li>
-          `,
-        )
-        .join('');
-      const unitVisualHtml = renderUnitThumbOrIcon(
-        uniqueUnit.type,
-        factionId,
-        renderUnitIcon(uniqueUnit.type, 'icon icon-lg'),
-        'thumb-3d thumb-rail-unit',
-      );
-      return `
-        <div class="tt-champion-frame" title="${esc(uniqueUnit.name)} (HP ${uniqueUnit.maxHp} · ATK ${uniqueUnit.attack} · DEF ${uniqueUnit.defense} · MOV ${uniqueUnit.movement})">
-          ${unitVisualHtml}
-        </div>
-        <div class="tt-showcase-copy">
-          <div class="tt-showcase-realm">${esc(activeDef.realm)}</div>
-          <ul class="tt-perk-list" aria-label="${esc(activeDef.name)} advantages">
-            ${perksHtml}
-          </ul>
-        </div>
-      `;
-    };
-
     const diffLabel = formatDifficultyLabel(this.difficulty);
     const mapLabel = `${this.mapSize}×${this.mapSize}`;
 
@@ -328,11 +359,11 @@ export class TitleScreen {
         </div>
 
         <section
-          class="tt-faction-showcase"
+          class="tt-faction-showcase tt-summary-card"
           data-showcase-active="true"
           aria-live="polite"
         >
-          ${renderShowcaseInner(this.selectedFaction)}
+          ${renderStartSummaryInner(this.selectedFaction)}
         </section>
 
         <div class="tt-resume-slot hidden" data-resume-slot="true"></div>
@@ -437,36 +468,7 @@ export class TitleScreen {
     });
     const showcaseEl = this.root.querySelector<HTMLElement>('[data-showcase-active]');
     if (showcaseEl) {
-      const activeDef = FACTION_DEFINITIONS[this.selectedFaction];
-      const uniqueUnit = UNIT_DEFINITIONS[activeDef.uniqueUnit];
-      const perks = FACTION_PERKS[this.selectedFaction];
-      const perksHtml = perks
-        .map(
-          (perk) => `
-            <li class="tt-perk-item">
-              <span class="tt-perk-icon" aria-hidden="true">${renderIcon(perk.icon, 'icon')}</span>
-              <span>${formatStars(perk.text)}</span>
-            </li>
-          `,
-        )
-        .join('');
-      const unitVisualHtml = renderUnitThumbOrIcon(
-        uniqueUnit.type,
-        this.selectedFaction,
-        renderUnitIcon(uniqueUnit.type, 'icon icon-lg'),
-        'thumb-3d thumb-rail-unit',
-      );
-      showcaseEl.innerHTML = `
-        <div class="tt-champion-frame" title="${esc(uniqueUnit.name)} (HP ${uniqueUnit.maxHp} · ATK ${uniqueUnit.attack} · DEF ${uniqueUnit.defense} · MOV ${uniqueUnit.movement})">
-          ${unitVisualHtml}
-        </div>
-        <div class="tt-showcase-copy">
-          <div class="tt-showcase-realm">${esc(activeDef.realm)}</div>
-          <ul class="tt-perk-list" aria-label="${esc(activeDef.name)} advantages">
-            ${perksHtml}
-          </ul>
-        </div>
-      `;
+      showcaseEl.innerHTML = renderStartSummaryInner(this.selectedFaction);
     }
     const diffLabel = formatDifficultyLabel(this.difficulty);
     const diffEl = this.root.querySelector<HTMLElement>('[data-difficulty-label]');

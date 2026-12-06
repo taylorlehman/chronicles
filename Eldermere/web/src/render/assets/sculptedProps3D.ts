@@ -295,6 +295,9 @@ export function buildSculptedImprovement3D(
   smokePuffs: THREE.Object3D[],
 ): THREE.Object3D | null {
   switch (improvement) {
+    case 'homestead':
+      buildHomestead3D(group, tile, smokePuffs);
+      return null;
     case 'farm':
       buildFarm3D(group, tile);
       return null;
@@ -316,6 +319,114 @@ export function buildSculptedImprovement3D(
       buildGreatForge3D(group, tile, smokePuffs);
       return null;
   }
+}
+
+function buildHomestead3D(
+  group: THREE.Group,
+  tile: Tile,
+  smokePuffs: THREE.Object3D[],
+): void {
+  // Warm cobble courtyard & cozy low-poly timber-and-stone cottage set in back-left
+  // so units standing on the tile occupy the open front-right courtyard cleanly.
+  const cobbleMat = getTexturedMaterial('cobble', {
+    color: '#c9bfae',
+    roughness: 0.90,
+    bumpScale: 0.025,
+    flatShading: true,
+  });
+  const wallMat = getTexturedMaterial('marble_masonry', {
+    color: '#f3ebd8',
+    roughness: 0.88,
+    bumpScale: 0.020,
+    flatShading: true,
+  });
+  const timberMat = getTexturedMaterial('timber', {
+    color: '#7c4f2a',
+    roughness: 0.88,
+    bumpScale: 0.026,
+    flatShading: true,
+  });
+  const roofMat = getTexturedMaterial('roof_shingles', {
+    color: tile.biome === 'elves' ? '#2e6f56' : tile.biome === 'orcs' ? '#7c3228' : '#b8532a',
+    roughness: 0.82,
+    bumpScale: 0.028,
+    flatShading: true,
+  });
+  const stoneMat = getTexturedMaterial('stone_masonry', {
+    color: '#6b7280',
+    roughness: 0.90,
+    bumpScale: 0.030,
+    flatShading: true,
+  });
+  const hearthMat = new THREE.MeshStandardMaterial({
+    color: '#fde68a',
+    emissive: new THREE.Color('#f59e0b'),
+    emissiveIntensity: 0.55,
+    roughness: 0.5,
+    metalness: 0.0,
+    flatShading: true,
+  });
+  const gardenMat = getTexturedMaterial('farm_soil', {
+    color: '#785233',
+    roughness: 0.93,
+    bumpScale: 0.030,
+    flatShading: true,
+  });
+  const bushMat = new THREE.MeshStandardMaterial({
+    color: '#4d9a3e',
+    roughness: 0.86,
+    metalness: 0.0,
+    flatShading: true,
+  });
+
+  // Stone hearth foundation pad in back-left quadrant
+  addShadowMesh(group, new THREE.BoxGeometry(0.92, 0.06, 0.84), cobbleMat, -0.26, PROP_TILE_TOP_Y + 0.03, -0.26, false, true);
+
+  // Main cottage walls (compact secondary scale, total height ~0.68u)
+  addShadowMesh(group, new THREE.BoxGeometry(0.62, 0.34, 0.52), wallMat, -0.28, PROP_TILE_TOP_Y + 0.23, -0.28);
+
+  // Timber corner beams & front doorway
+  addShadowMesh(group, new THREE.BoxGeometry(0.65, 0.05, 0.55), timberMat, -0.28, PROP_TILE_TOP_Y + 0.08, -0.28);
+  addShadowMesh(group, new THREE.BoxGeometry(0.14, 0.20, 0.035), timberMat, -0.20, PROP_TILE_TOP_Y + 0.16, -0.015, false, false);
+
+  // Warm glowing cottage windows
+  addShadowMesh(group, new THREE.BoxGeometry(0.11, 0.10, 0.03), hearthMat, -0.44, PROP_TILE_TOP_Y + 0.24, -0.015, false, false);
+  addShadowMesh(group, new THREE.BoxGeometry(0.03, 0.10, 0.12), hearthMat, 0.035, PROP_TILE_TOP_Y + 0.24, -0.28, false, false);
+
+  // Pitched shingle roof
+  const roofL = addShadowMesh(group, new THREE.BoxGeometry(0.72, 0.07, 0.38), roofMat, -0.28, PROP_TILE_TOP_Y + 0.49, -0.42);
+  roofL.rotation.x = 0.58;
+  const roofR = addShadowMesh(group, new THREE.BoxGeometry(0.72, 0.07, 0.38), roofMat, -0.28, PROP_TILE_TOP_Y + 0.49, -0.14);
+  roofR.rotation.x = -0.58;
+  addShadowMesh(group, new THREE.BoxGeometry(0.73, 0.055, 0.07), timberMat, -0.28, PROP_TILE_TOP_Y + 0.59, -0.28);
+
+  // Stone chimney with subtle smoke puff
+  addShadowMesh(group, new THREE.BoxGeometry(0.14, 0.32, 0.14), stoneMat, -0.46, PROP_TILE_TOP_Y + 0.52, -0.42);
+  const puff = addShadowMesh(
+    group,
+    new THREE.DodecahedronGeometry(0.07, 0),
+    new THREE.MeshStandardMaterial({
+      color: '#e5e7eb',
+      roughness: 0.95,
+      transparent: true,
+      opacity: 0.72,
+      flatShading: true,
+    }),
+    -0.46,
+    PROP_TILE_TOP_Y + 0.76,
+    -0.42,
+    false,
+    false,
+  );
+  puff.userData.baseY = PROP_TILE_TOP_Y + 0.76;
+  puff.userData.phase = propHash(tile.x, tile.y, 412) * Math.PI * 2;
+  smokePuffs.push(puff);
+
+  // Small vegetable garden plot & stacked firewood beside the cottage
+  addShadowMesh(group, new THREE.BoxGeometry(0.46, 0.04, 0.32), gardenMat, -0.34, PROP_TILE_TOP_Y + 0.02, 0.42, false, true);
+  addShadowMesh(group, new THREE.DodecahedronGeometry(0.085, 0), bushMat, -0.46, PROP_TILE_TOP_Y + 0.08, 0.42);
+  addShadowMesh(group, new THREE.DodecahedronGeometry(0.075, 0), bushMat, -0.24, PROP_TILE_TOP_Y + 0.075, 0.44);
+  addShadowMesh(group, new THREE.BoxGeometry(0.24, 0.12, 0.16), timberMat, 0.30, PROP_TILE_TOP_Y + 0.06, -0.46);
 }
 
 function buildFarm3D(group: THREE.Group, tile: Tile): void {

@@ -76,6 +76,10 @@ export interface ActionBarViewModel {
   techCount?: number;
   canUseSuperpower?: boolean;
   superpowerUsed?: boolean;
+  superpowerUses?: number;
+  superpowerCost?: number;
+  superpowerCooldown?: number;
+  superpowerBlockReason?: string | null;
   superpowerName?: string;
   superpowerTargeting?: boolean;
   superpowerLabel?: string;
@@ -119,6 +123,7 @@ const ACTION_3D_THUMB_KEYS: Record<string, string> = {
   harvest_game: 'game',
   harvest_ore: 'ore',
   harvest_mithril: 'mithril',
+  build_homestead: 'homestead',
   build_farm: 'farm',
   build_windmill: 'windmill',
   build_slag_pit: 'slag_pit',
@@ -141,13 +146,10 @@ function shortSuperpowerLabel(faction: FactionId, name?: string): string {
 }
 
 const CODEX_RING_SEGMENTS: ReadonlyArray<readonly [number, number]> = [
-  [-82.0, -40.43],
-  [-32.43, 9.14],
-  [17.14, 58.71],
-  [71.71, 113.29],
-  [121.29, 162.86],
-  [170.86, 212.43],
-  [220.43, 262.0],
+  [-82.0, -8.0],
+  [8.0, 82.0],
+  [98.0, 172.0],
+  [188.0, 262.0],
 ];
 
 function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
@@ -160,10 +162,11 @@ function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: nu
 }
 
 function renderCodexRingSvg(clampedTechs: number, isNearAge3: boolean): string {
+  const totalSegs = CODEX_RING_SEGMENTS.length;
   const segments = CODEX_RING_SEGMENTS.map(([startDeg, endDeg], idx) => {
     const segNum = idx + 1;
     const isFilled = segNum <= clampedTechs;
-    const isNextPulse = !isFilled && isNearAge3 && segNum === 7;
+    const isNextPulse = !isFilled && isNearAge3 && segNum === totalSegs;
     const cls = [
       'codex-ring-seg',
       isFilled ? 'is-filled' : '',
@@ -174,7 +177,7 @@ function renderCodexRingSvg(clampedTechs: number, isNearAge3: boolean): string {
     return `<path class="${cls}" d="${arcPath(38, 38, 34.5, startDeg, endDeg)}" />`;
   }).join('');
 
-  const age2Rad = (65.21 * Math.PI) / 180;
+  const age2Rad = (90.0 * Math.PI) / 180;
   const age2X = (38 + 34.5 * Math.cos(age2Rad)).toFixed(2);
   const age2Y = (38 + 34.5 * Math.sin(age2Rad)).toFixed(2);
   const age2Reached = clampedTechs >= AGE_THRESHOLDS[2];
@@ -183,7 +186,7 @@ function renderCodexRingSvg(clampedTechs: number, isNearAge3: boolean): string {
   return `
     <svg class="codex-ring-svg" viewBox="0 0 76 76" aria-hidden="true">
       ${segments}
-      <circle class="codex-ring-notch ${age2Reached ? 'is-lit' : ''}" cx="${age2X}" cy="${age2Y}" r="1.7" />
+      <circle class="codex-ring-notch ${age2Reached ? 'is-lit' : ''}" cx="${age2X}" cy="${age2Y}" r="1.8" />
       <polygon class="codex-ring-diamond ${age3Reached ? 'is-lit' : ''}" points="38,0.8 41.2,4 38,7.2 34.8,4" />
     </svg>
   `;
@@ -210,7 +213,9 @@ function shortActionLabel(opt: ActionOption): string {
   }
   if (opt.id === 'explore-ruins') return 'Explore';
   if (opt.id === 'recover') return 'Heal';
-  if (opt.id === 'promote') return 'Promote';
+  if (opt.id === 'promote') return opt.cost && opt.cost > 0 ? 'Veteran' : 'Promote';
+  if (opt.id === 'host_festival') return 'Festival';
+  if (opt.id === 'build_homestead') return 'Homestead';
   if (opt.id === 'build_road') return 'Road';
   if (opt.id === 'chop_forest') return 'Chop';
   if (opt.id === 'plant_ancient_woods') return 'Woods';
@@ -410,10 +415,13 @@ export class ActionBar {
   }
 
   private renderSuperpowerButton(vm: ActionBarViewModel): string {
-    const superpowerUsed = Boolean(vm.superpowerUsed);
+    const { age } = this.resolveAgeState(vm);
     const superpowerTargeting = Boolean(vm.superpowerTargeting);
-    const canUseSuperpower = Boolean(vm.canUseSuperpower && !superpowerUsed);
-    const isVisible = (canUseSuperpower || superpowerTargeting) && !superpowerUsed;
+    const hasRepeatableState =
+      vm.superpowerCost !== undefined || vm.superpowerCooldown !== undefined;
+    const cost = vm.superpowerCost ?? 0;
+    const cooldown = vm.superpowerCooldown ?? 0;
+    const canUseSuperpower = Boolean(vm.canUseSuperpower);
     const spName = vm.superpowerName ?? vm.superpowerLabel;
     const spShort = shortSuperpowerLabel(vm.playerFaction, vm.superpowerLabel ?? spName);
 
@@ -421,16 +429,39 @@ export class ActionBar {
       typeof document !== 'undefined' &&
       document.documentElement?.classList?.contains('android-webview');
 
-    if (isVisible) {
+    // Repeatable Age III Superpower (shows Ready/Free, Ready/Cost, Cooldown, or Need Stars)
+    const showInAge3 = age >= 3 && (canUseSuperpower || superpowerTargeting || hasRepeatableState);
+
+    if (showInAge3) {
       const entering = !this.prevSuperpowerVisible && !isAndroidWebView;
       this.clearDissolvingTimer();
       this.prevSuperpowerVisible = true;
 
-      const btnStateClass = superpowerTargeting ? 'is-targeting' : 'is-ready';
-      const titleText = superpowerTargeting
-        ? `Cancel ${spName ?? spShort} targeting`
-        : `Activate ${spName ?? spShort} (Age III Superpower)`;
-      const badgeText = superpowerTargeting ? 'Cancel' : spShort;
+      const isReady = canUseSuperpower || superpowerTargeting;
+      const btnStateClass = superpowerTargeting
+        ? 'is-targeting'
+        : isReady
+          ? 'is-ready'
+          : 'is-recharging';
+
+      let badgeText: string;
+      let titleText: string;
+      if (superpowerTargeting) {
+        badgeText = 'Cancel';
+        titleText = `Cancel ${spName ?? spShort}`;
+      } else if (cooldown > 0) {
+        badgeText = `In ${cooldown}t`;
+        titleText = `${spName ?? spShort} — Ready in ${cooldown} ${cooldown === 1 ? 'turn' : 'turns'}`;
+      } else if (canUseSuperpower) {
+        badgeText = cost > 0 ? `${spShort} · ${cost}★` : `${spShort}`;
+        titleText =
+          cost > 0
+            ? `Unleash ${spName ?? spShort} for ${cost} stars`
+            : `Unleash ${spName ?? spShort} (Free first use!)`;
+      } else {
+        badgeText = cost > 0 ? `${cost}★` : spShort;
+        titleText = vm.superpowerBlockReason ?? `${spName ?? spShort} (Need ${cost} stars)`;
+      }
 
       return `
         <button
@@ -439,11 +470,12 @@ export class ActionBar {
           data-idle-action="superpower"
           title="${esc(titleText)}"
           aria-label="${esc(titleText)}"
+          ${isReady ? '' : 'disabled'}
         >
           <span class="sp-round-wrap ${btnStateClass}">
             <span class="sp-round-btn ${btnStateClass}" aria-hidden="true">
               <span class="sp-btn-gloss"></span>
-              ${!superpowerTargeting ? '<span class="sp-btn-sweep"></span>' : ''}
+              ${isReady && !superpowerTargeting ? '<span class="sp-btn-sweep"></span>' : ''}
               ${
                 superpowerTargeting
                   ? renderIcon('close', 'icon sp-round-icon')
@@ -456,6 +488,8 @@ export class ActionBar {
       `;
     }
 
+    // Legacy fallback if superpowerUsed=true without repeatable props
+    const superpowerUsed = Boolean(vm.superpowerUsed);
     if (this.prevSuperpowerVisible && superpowerUsed && !isAndroidWebView) {
       this.prevSuperpowerVisible = false;
       this.clearDissolvingTimer();

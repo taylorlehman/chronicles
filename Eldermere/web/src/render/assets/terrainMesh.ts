@@ -80,6 +80,7 @@ export function getUnitWorldPosition(
     pos.y += MOUNTAIN_LEDGE_Y;
     pos.z += MOUNTAIN_LEDGE_OFFSET_Z;
   } else if (
+    tile?.improvement === 'homestead' ||
     tile?.improvement === 'windmill' ||
     tile?.improvement === 'foundry' ||
     tile?.improvement === 'great_forge' ||

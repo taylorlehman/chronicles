@@ -34,6 +34,14 @@ export const ROAD_COST = 2;
 export const PLANT_WOODS_COST = 3;
 export const CHOP_FOREST_GOLD = 2;
 
+export const SUPERPOWER_COSTS = [0, 15, 25, 35] as const;
+export const SUPERPOWER_COOLDOWN_TURNS = 2;
+export const VETERAN_PROMOTION_BASE_COST = 7;
+export const VETERAN_PROMOTION_ELF_COST = 6;
+export const FESTIVAL_BASE_COST = 10;
+export const FESTIVAL_COST_STEP = 2;
+export const ORC_SCORCH_PLUNDER_PER_BUILDING = 2;
+
 export const RESOURCE_POP_GAIN: Record<ResourceType, number> = {
   berries: 1,
   game: 1,
@@ -89,7 +97,7 @@ export function getUnitEffectiveTraits(state: GameState, unit: Unit): UnitTrait[
     owner &&
     owner.faction === 'dwarves' &&
     unit.type === 'catapult' &&
-    hasTech(owner, 'dwarves_siegecraft') &&
+    hasTech(owner, 'dwarves_siege') &&
     !base.includes('fortify')
   ) {
     base.push('fortify');
@@ -101,27 +109,26 @@ export function unitHasTrait(state: GameState, unit: Unit, trait: UnitTrait): bo
   return getUnitEffectiveTraits(state, unit).includes(trait);
 }
 
-export function getUnitRange(state: GameState, unit: Unit): number {
-  const base = UNIT_DEFINITIONS[unit.type].range;
-  const owner = getPlayer(state, unit.ownerId);
-  if (owner && unit.type === 'archer' && hasTech(owner, 'orcs_fell_volley')) {
-    return Math.min(3, base + 1);
-  }
-  return base;
+export function getUnitRange(_state: GameState, unit: Unit): number {
+  return UNIT_DEFINITIONS[unit.type].range;
 }
 
 export function getUnitCost(state: GameState, playerId: PlayerId, unitType: UnitType): number {
   let cost = UNIT_DEFINITIONS[unitType].cost;
   const player = getPlayer(state, playerId);
   if (!player) return cost;
-  if (unitType === 'catapult' && hasTech(player, 'orcs_siege_works')) {
-    cost = Math.min(cost, 6);
+  // EL-09: Elves Starlight Wisdom discounts all trained units by -1★ (min 2★)
+  if (hasTech(player, 'elves_elven_lore')) {
+    cost = Math.max(2, cost - 1);
   }
-  if (unitType === 'catapult' && hasTech(player, 'dwarves_dragon_slayers')) {
-    cost = Math.max(1, cost - 1);
+  if (unitType === 'catapult' && hasTech(player, 'orcs_siege')) {
+    cost = Math.max(2, cost - 1);
   }
-  if (unitType === 'uruk_berserker' && hasTech(player, 'orcs_black_gate')) {
-    cost = Math.max(1, cost - 1);
+  if (unitType === 'catapult' && hasTech(player, 'dwarves_arsenal')) {
+    cost = Math.max(2, cost - 1);
+  }
+  if (unitType === 'uruk_berserker' && hasTech(player, 'orcs_ashen_horde')) {
+    cost = Math.max(2, cost - 1);
   }
   return cost;
 }
@@ -134,34 +141,31 @@ export function getUnitTrainMaxHp(
   let maxHp = UNIT_DEFINITIONS[unitType].maxHp;
   const player = getPlayer(state, playerId);
   if (!player) return maxHp;
-  if (unitType === 'defender' && hasTech(player, 'dwarves_shieldbearers')) {
+  if (unitType === 'defender' && hasTech(player, 'dwarves_shield_delving')) {
     maxHp += 2;
   }
-  if (unitType === 'catapult' && hasTech(player, 'dwarves_siegecraft')) {
+  if (unitType === 'catapult' && hasTech(player, 'dwarves_siege')) {
     maxHp += 5;
   }
   if (
     (unitType === 'rider' || unitType === 'rohirrim_knight') &&
-    hasTech(player, 'humans_ride_of_rohirrim')
+    hasTech(player, 'humans_sunmark_zenith')
   ) {
     maxHp += 3;
   }
-  if (unitType === 'rider' && hasTech(player, 'orcs_pack_tactics')) {
+  if (unitType === 'uruk_berserker' && hasTech(player, 'orcs_ashen_horde')) {
     maxHp += 3;
   }
-  if (unitType === 'uruk_berserker' && hasTech(player, 'orcs_black_gate')) {
-    maxHp += 3;
-  }
-  if (unitType === 'elven_sentinel' && hasTech(player, 'elves_galadhrim_precision')) {
+  if (unitType === 'elven_sentinel' && hasTech(player, 'elves_starlight_zenith')) {
     maxHp += 3;
   }
   if (
     (unitType === 'ironbreaker' || unitType === 'defender') &&
-    hasTech(player, 'dwarves_mithril_phalanx')
+    hasTech(player, 'dwarves_runic_phalanx')
   ) {
     maxHp += 4;
   }
-  if (unitType === 'catapult' && hasTech(player, 'dwarves_dragon_slayers')) {
+  if (unitType === 'catapult' && hasTech(player, 'dwarves_arsenal')) {
     maxHp += 5;
   }
   return maxHp;
@@ -170,16 +174,17 @@ export function getUnitTrainMaxHp(
 export function getCityUnitCap(state: GameState, city: City): number {
   const owner = getPlayer(state, city.ownerId);
   let cap = Math.min(4, city.level + 1) + city.parks;
-  if (owner && hasTech(owner, 'humans_granaries') && city.level >= 3) {
+  if (owner && hasTech(owner, 'orcs_spoils_mastery')) {
     cap += 1;
   }
-  if (owner && hasTech(owner, 'humans_stewards_citadel')) {
-    cap += 1;
-  }
-  if (owner && hasTech(owner, 'orcs_war_barracks')) {
-    cap += 1;
-  }
-  if (owner && hasTech(owner, 'dwarves_deep_vaults')) {
+  if (
+    owner &&
+    city.level >= 4 &&
+    (hasTech(owner, 'humans_arsenal') ||
+      hasTech(owner, 'orcs_arsenal') ||
+      hasTech(owner, 'elves_arsenal') ||
+      hasTech(owner, 'dwarves_arsenal'))
+  ) {
     cap += 1;
   }
   return cap;
@@ -230,7 +235,7 @@ export const SUPERPOWER_DEFINITIONS: Record<FactionId, SuperpowerDefinition> = {
     name: 'Starlit Eclipse',
     shortLabel: 'Eclipse',
     description:
-      'Plunges the realm into darkness for 3 turns. All Elven units gain +1 MOV and +1 ATK.',
+      'Calls down starlit twilight for 3 turns, making every Elven soldier faster and stronger.',
     requiresTarget: false,
   },
   orcs: {
@@ -238,22 +243,22 @@ export const SUPERPOWER_DEFINITIONS: Record<FactionId, SuperpowerDefinition> = {
     name: 'Volcanic Cataclysm',
     shortLabel: 'Volcano',
     description:
-      'Calls down volcano fire across a 3×3 area, destroying enemies and scorching the land into Wasteland.',
+      'Drops a fiery volcanic blast anywhere you can see, defeating enemies and turning nearby ground to Orc ash.',
     requiresTarget: true,
-    targetHint: 'Tap any revealed tile to unleash a 3×3 volcanic eruption',
+    targetHint: 'Tap any revealed tile to unleash a fiery volcanic blast',
   },
   dwarves: {
     faction: 'dwarves',
     name: 'Awaken Fire Drake',
     shortLabel: 'Fire Drake',
-    description: 'Summons a flying Fire Drake at the mountain closest to your capital.',
+    description: 'Summons a mighty flying Fire Drake from the mountain closest to your capital.',
     requiresTarget: false,
   },
   humans: {
     faction: 'humans',
     name: 'Raise Watchtower',
     shortLabel: 'Watchtower',
-    description: 'Constructs a fortified Watchtower (25 HP, Range 2) inside your territory.',
+    description: 'Builds a sturdy Watchtower inside your borders that shoots approaching enemies from afar.',
     requiresTarget: true,
     targetHint: 'Tap an empty tile inside your borders to build a Watchtower',
   },
@@ -295,19 +300,115 @@ export function getSuperpowerTargetCoords(state: GameState, playerId: PlayerId):
   return coords;
 }
 
-export function canUseSuperpower(state: GameState, playerId: PlayerId): boolean {
-  if (state.phase !== 'playing') return false;
-  const player = getPlayer(state, playerId);
-  if (!player || !player.alive) return false;
-  if (getPlayerAge(player) < 3) return false;
-  if (player.superpowerUsed ?? false) return false;
-  if (player.faction === 'humans') {
-    return getSuperpowerTargetCoords(state, playerId).length > 0;
-  }
-  return true;
+export function getSuperpowerUses(player: PlayerState): number {
+  if (typeof player.superpowerUses === 'number') return Math.max(0, player.superpowerUses);
+  return player.superpowerUsed ? 1 : 0;
 }
 
-export const AGE_THRESHOLDS: Record<PlayerAge, number> = { 1: 0, 2: 3, 3: 7 };
+export function getSuperpowerCost(player: PlayerState): number {
+  const uses = getSuperpowerUses(player);
+  return SUPERPOWER_COSTS[Math.min(uses, SUPERPOWER_COSTS.length - 1)];
+}
+
+export function getSuperpowerCooldownRemaining(state: GameState, player: PlayerState): number {
+  const until = player.superpowerCooldownUntilTurn ?? 0;
+  return Math.max(0, until - state.turn);
+}
+
+export function getSuperpowerBlockReason(state: GameState, playerId: PlayerId): string | null {
+  if (state.phase !== 'playing') return 'Match over';
+  const player = getPlayer(state, playerId);
+  if (!player || !player.alive) return 'Unavailable';
+  if (getPlayerAge(player) < 3) return 'Unlocks in Age III';
+  const cd = getSuperpowerCooldownRemaining(state, player);
+  if (cd > 0) return `Ready in ${cd} ${cd === 1 ? 'turn' : 'turns'}`;
+  const cost = getSuperpowerCost(player);
+  if (player.gold < cost) return `Need ${cost} ★ (have ${player.gold} ★)`;
+  if (player.faction === 'humans' && getSuperpowerTargetCoords(state, playerId).length === 0) {
+    return 'No open space inside your borders';
+  }
+  return null;
+}
+
+export function canUseSuperpower(state: GameState, playerId: PlayerId): boolean {
+  return getSuperpowerBlockReason(state, playerId) === null;
+}
+
+export function hasPaidVeteranUnlock(player: PlayerState): boolean {
+  return player.techs.some((t) => TECH_DEFINITIONS[t]?.unlocksVeteranPromotion === true);
+}
+
+export function getPromoteUnitCost(state: GameState, unitId: string): number {
+  const unit = state.units[unitId];
+  if (!unit) return VETERAN_PROMOTION_BASE_COST;
+  if (unit.canPromote || unit.kills >= 3) return 0;
+  const owner = getPlayer(state, unit.ownerId);
+  if (owner && hasTech(owner, 'elves_elven_lore')) {
+    return VETERAN_PROMOTION_ELF_COST;
+  }
+  return VETERAN_PROMOTION_BASE_COST;
+}
+
+export function canPromoteUnit(state: GameState, unitId: string): boolean {
+  const unit = state.units[unitId];
+  if (!unit || unit.isVeteran || unit.type === 'watchtower') return false;
+  const owner = getPlayer(state, unit.ownerId);
+  if (!owner || !owner.alive) return false;
+  if (unit.canPromote || unit.kills >= 3) return true;
+  if (!hasPaidVeteranUnlock(owner)) return false;
+  return owner.gold >= getPromoteUnitCost(state, unitId);
+}
+
+export function hasFestivalUnlock(player: PlayerState): boolean {
+  return player.techs.some((t) => TECH_DEFINITIONS[t]?.unlocksFestival === true);
+}
+
+export function getCityFestivalCost(city: City): number {
+  return FESTIVAL_BASE_COST + FESTIVAL_COST_STEP * (city.festivalsHosted ?? 0);
+}
+
+export function canHostFestival(state: GameState, cityId: string): boolean {
+  const city = state.cities[cityId];
+  if (!city) return false;
+  const owner = getPlayer(state, city.ownerId);
+  if (!owner || !owner.alive) return false;
+  if (isCityBesieged(state, city)) return false;
+  if (!hasFestivalUnlock(owner)) return false;
+  return owner.gold >= getCityFestivalCost(city);
+}
+
+export function getCityFestivalOption(state: GameState, cityId: string): ActionOption | null {
+  const city = state.cities[cityId];
+  if (!city) return null;
+  const owner = getPlayer(state, city.ownerId);
+  if (!owner || !owner.alive) return null;
+  const festivalTech = getFactionTechs(owner.faction).find((t) => t.unlocksFestival === true);
+  if (!festivalTech) return null;
+  const cost = getCityFestivalCost(city);
+  let disabledReason: string | undefined;
+  let requiredTechId: TechId | undefined;
+  if (!hasFestivalUnlock(owner)) {
+    disabledReason = `Learn ${festivalTech.name} in Age III`;
+    requiredTechId = festivalTech.id;
+  } else if (isCityBesieged(state, city)) {
+    disabledReason = 'City is under siege';
+  } else if (owner.gold < cost) {
+    disabledReason = `Need ${cost} ★ (have ${owner.gold} ★)`;
+  }
+  return {
+    id: 'host_festival',
+    label: 'Host Festival',
+    description: 'Helps this city grow right away',
+    cost,
+    icon: 'crown',
+    enabled: !disabledReason,
+    disabledReason,
+    ...(requiredTechId ? { requiredTechId } : {}),
+    action: !disabledReason ? { type: 'HOST_FESTIVAL', cityId: city.id } : undefined,
+  };
+}
+
+export const AGE_THRESHOLDS: Record<PlayerAge, number> = { 1: 0, 2: 2, 3: 4 };
 export const AGE_ROMAN: Record<PlayerAge, string> = { 1: 'I', 2: 'II', 3: 'III' };
 
 export function getPlayerAge(player: PlayerState): PlayerAge {
@@ -354,13 +455,13 @@ export function getTechCost(state: GameState, playerId: PlayerId, techId: TechId
   if (!player || !tech) return 999;
 
   const cityCount = Math.max(1, getPlayerCities(state, playerId).length);
-  const base = tech.tier === 1 ? 3 : tech.tier === 2 ? 5 : 8;
-  let cost = base + (cityCount - 1);
+  let cost = 3 + tech.tier * cityCount;
 
+  // EL-09: Elves Starlight Wisdom discounts all future Codex skills by -1★ (min 2★)
   if (hasTech(player, 'elves_elven_lore')) {
     cost = Math.max(2, cost - 1);
   }
-  return cost;
+  return Math.max(2, cost);
 }
 
 export function getTechResearchBlockReason(
@@ -374,19 +475,19 @@ export function getTechResearchBlockReason(
     return 'Unavailable';
   }
   if (hasTech(player, techId)) {
-    return 'Already researched';
+    return 'Already learned';
   }
   if (tech.tier > getPlayerAge(player)) {
     const needed = AGE_THRESHOLDS[tech.tier] - player.techs.length;
-    return `Requires Age ${AGE_ROMAN[tech.tier]} (research ${needed} more ${needed === 1 ? 'tech' : 'techs'})`;
+    return `Learn ${needed} more ${needed === 1 ? 'skill' : 'skills'} to open Age ${AGE_ROMAN[tech.tier]}`;
   }
   const missingPrereq = tech.prerequisites.find((prereq) => !hasTech(player, prereq));
   if (missingPrereq) {
-    return `Requires ${TECH_DEFINITIONS[missingPrereq].name}`;
+    return `Learn ${TECH_DEFINITIONS[missingPrereq].name} first`;
   }
   const cost = getTechCost(state, playerId, techId);
   if (player.gold < cost) {
-    return `Need ${cost}★ (have ${player.gold}★)`;
+    return `Need ${cost} ★ (have ${player.gold} ★)`;
   }
   return null;
 }
@@ -552,6 +653,8 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
     player.faction === 'humans' ? computeCapitalConnections(state, playerId) : null;
 
   const unbesiegedCityIds = new Set<string>();
+  let bastionWallBonus = 0;
+  let quarryBonus = 0;
 
   for (const city of ownedCities) {
     if (isCityBesieged(state, city)) continue;
@@ -566,45 +669,57 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
       income += 1;
     }
 
-    // Humans Royal Granaries: Lv 3+ cities grant +1★/turn
-    if (hasTech(player, 'humans_granaries') && city.level >= 3) {
-      income += 1;
+    // EL-08 Humans Bastion Walls: walled cities grant +1★/turn (capped at +4★ empire-wide)
+    if (hasTech(player, 'humans_bastion_walls') && city.hasWalls && bastionWallBonus < 4) {
+      bastionWallBonus += 1;
     }
 
-    // Humans Citadel Masonry: walled cities grant +1★/turn
-    if (hasTech(player, 'humans_citadel_masonry') && city.hasWalls) {
-      income += 1;
-    }
-
-    // Humans Stewards' Citadel (T3): all cities gain +1★/turn
-    if (hasTech(player, 'humans_stewards_citadel')) {
-      income += 1;
-    }
-
-    // Dwarves Deep Vaults (T3): all cities gain +1★/turn
-    if (hasTech(player, 'dwarves_deep_vaults')) {
-      income += 1;
+    // Dwarves Deep Quarries: Lv 2+ cities grant +1★/turn (capped at +3★ empire-wide)
+    if (hasTech(player, 'dwarves_quarry') && city.level >= 2 && quarryBonus < 3) {
+      quarryBonus += 1;
     }
   }
 
-  // Tile-based city income (single pass over map tiles): Elves Woodland Grace + Mines + T3 capstones
+  income += bastionWallBonus + quarryBonus;
+
+  // Tile-based city income with gentle late-game parity caps (~45–55★/turn across all 4 civs)
   if (unbesiegedCityIds.size > 0) {
     const isElves = player.faction === 'elves';
     const hasMilling = hasTech(player, 'humans_milling');
-    const hasMountDoom = hasTech(player, 'orcs_mount_doom');
-    const hasLothlorienSanctum = hasTech(player, 'elves_lothlorien_sanctum');
-    const hasHeartOfMountain = hasTech(player, 'dwarves_heart_of_mountain');
-    const untouchedWoodsByCity: Record<string, number> = {};
+    const hasOrcFurnaces = hasTech(player, 'orcs_furnaces');
+    const hasGoldenSanctum = hasTech(player, 'elves_golden_sanctum');
+    const hasHeartOfDeep = hasTech(player, 'dwarves_heart_of_deep');
+    const woodsByCity: Record<string, number> = {};
+    let foundryStars = 0;
+    let mineForgeStars = 0;
+    let sanctumStars = 0;
 
     for (const tile of state.tiles) {
       if (!tile.cityId || !unbesiegedCityIds.has(tile.cityId)) continue;
-      if (isElves && tile.terrain === 'ancient_woods' && tile.improvement === null) {
-        untouchedWoodsByCity[tile.cityId] = (untouchedWoodsByCity[tile.cityId] ?? 0) + 1;
-      }
-      if (tile.improvement !== null) {
-        income += IMPROVEMENT_DEFINITIONS[tile.improvement].goldPerTurn;
 
-        // Humans Windmills (T3): Windmills grant +1★/turn per adjacent Farm
+      // EL-08 Elves Sanctuary Fix: Sanctuaries on Ancient Woods preserve the +1★/turn bonus!
+      if (
+        isElves &&
+        tile.terrain === 'ancient_woods' &&
+        (tile.improvement === null || tile.improvement === 'sanctuary')
+      ) {
+        woodsByCity[tile.cityId] = (woodsByCity[tile.cityId] ?? 0) + 1;
+      }
+
+      if (tile.improvement !== null) {
+        const baseGold = IMPROVEMENT_DEFINITIONS[tile.improvement].goldPerTurn;
+
+        if (tile.improvement === 'foundry') {
+          foundryStars += baseGold + (hasOrcFurnaces ? 1 : 0);
+        } else if (tile.improvement === 'mine') {
+          mineForgeStars += baseGold + (hasHeartOfDeep ? 1 : 0);
+        } else if (tile.improvement === 'great_forge') {
+          if (hasHeartOfDeep) mineForgeStars += 1;
+        } else {
+          income += baseGold;
+        }
+
+        // Humans Windmills: +1★/turn per adjacent Farm (max 1 Windmill per city)
         if (tile.improvement === 'windmill' && hasMilling) {
           let adjFarms = 0;
           for (const n of getNeighbors8(state, tile.x, tile.y)) {
@@ -613,33 +728,26 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
           income += adjFarms;
         }
 
-        // Orcs Mount Doom Furnaces (T3): Foundries grant +1★/turn
-        if (tile.improvement === 'foundry' && hasMountDoom) {
-          income += 1;
-        }
-
-        // Elves Lothlórien Sanctum (T3): Sanctuaries grant +1★/turn
-        if (tile.improvement === 'sanctuary' && hasLothlorienSanctum) {
-          income += 1;
-        }
-
-        // Dwarves Heart of the Mountain (T3): Mines +2★/turn (+1 extra), Great Forges +1★/turn
-        if (hasHeartOfMountain) {
-          if (tile.improvement === 'mine' || tile.improvement === 'great_forge') {
-            income += 1;
-          }
+        // Elves Golden Sanctum (Age III): Sanctuaries grant +1★/turn
+        if (tile.improvement === 'sanctuary' && hasGoldenSanctum) {
+          sanctumStars += 1;
         }
       }
     }
 
+    income += Math.min(14, foundryStars);
+    income += Math.min(16, mineForgeStars);
+
     if (isElves) {
-      const woodsCap = hasLothlorienSanctum ? 5 : 3;
+      const woodsCapPerCity = hasGoldenSanctum ? 4 : 3;
+      let woodlandStars = 0;
       for (const cityId of unbesiegedCityIds) {
-        const count = untouchedWoodsByCity[cityId] ?? 0;
+        const count = woodsByCity[cityId] ?? 0;
         if (count > 0) {
-          income += Math.min(woodsCap, count);
+          woodlandStars += Math.min(woodsCapPerCity, count);
         }
       }
+      income += Math.min(16, woodlandStars + sanctumStars);
     }
   }
 
@@ -667,11 +775,6 @@ export function calculatePlayerScore(state: GameState, playerId: PlayerId): numb
     if (def) {
       score += def.tier === 1 ? 100 : def.tier === 2 ? 200 : 350;
     }
-  }
-
-  // Elves Rings of Preservation (T3): +100 Glory per researched tech
-  if (hasTech(player, 'elves_rings_preservation')) {
-    score += player.techs.length * 100;
   }
 
   const ownedUnits = getPlayerUnits(state, playerId);
@@ -750,13 +853,13 @@ export function getValidMoves(state: GameState, unitId: string): Coord[] {
   let maxMp = UNIT_DEFINITIONS[unit.type].movement;
   if (maxMp <= 0) return [];
 
-  // Humans Beacon Network: units starting on a Road get +1 MOV
+  // Humans Beacon Network: units starting on a Road travel 1 tile farther
   if (owner.faction === 'humans' && startTile.hasRoad) {
     maxMp += 1;
   }
-  // Humans Ride of the Rohirrim (T3): Riders & Rohirrim Knights gain +1 MOV
+  // Humans Crown Watchtowers (Age III): Riders & Sunmark Knights travel 1 tile farther
   if (
-    hasTech(owner, 'humans_ride_of_rohirrim') &&
+    hasTech(owner, 'humans_sunmark_zenith') &&
     (unit.type === 'rider' || unit.type === 'rohirrim_knight')
   ) {
     maxMp += 1;
@@ -900,6 +1003,14 @@ export function hasUnitRemainingActions(state: GameState, unitId: string): boole
   return false;
 }
 
+export function cityHasImprovement(
+  state: GameState,
+  cityId: string,
+  improvement: ImprovementType,
+): boolean {
+  return state.tiles.some((t) => t.cityId === cityId && t.improvement === improvement);
+}
+
 export function getImprovementPopGain(
   state: GameState,
   x: number,
@@ -969,6 +1080,9 @@ export function getAvailableTileActions(
     for (const imp of unlockedImps) {
       const def = IMPROVEMENT_DEFINITIONS[imp];
       if (!def.allowedTerrains.includes(tile.terrain)) continue;
+      if (def.maxPerCity && owningCity && cityHasImprovement(state, owningCity.id, imp)) {
+        continue;
+      }
       if (player.gold < def.cost) continue;
       actions.push({ type: 'BUILD_IMPROVEMENT', coord: { x, y }, improvement: imp });
     }
@@ -1028,10 +1142,11 @@ const RESOURCE_LABELS: Record<ResourceType, { label: string; icon: string }> = {
 };
 
 const IMPROVEMENT_ICONS: Record<ImprovementType, string> = {
+  homestead: '🏡',
   farm: '🌾',
   windmill: '🌬️',
-  slag_pit: '🕳️',
-  foundry: '🔥',
+  slag_pit: '🔥',
+  foundry: '⚒️',
   sanctuary: '🌿',
   mine: '⛏️',
   great_forge: '⚒️',
@@ -1079,17 +1194,20 @@ export function getTileActionOptions(
     const res = tile.resource;
     const unlockTech = factionTechs.find((t) => t.unlocksResources.includes(res));
     if (unlockTech) {
+      const hasResUnlock = player.techs.some((t) =>
+        TECH_DEFINITIONS[t]?.unlocksResources.includes(res),
+      );
       const meta = RESOURCE_LABELS[res];
       const pop = RESOURCE_POP_GAIN[res];
       let disabledReason: string | undefined;
       let requiredTechId: TechId | undefined;
       if (!isFriendlyBorder) {
         disabledReason = 'Outside your borders';
-      } else if (!hasTech(player, unlockTech.id)) {
-        disabledReason = `Requires ${unlockTech.name}`;
+      } else if (!hasResUnlock) {
+        disabledReason = `Learn ${unlockTech.name} first`;
         requiredTechId = unlockTech.id;
       } else if (player.gold < HARVEST_COST) {
-        disabledReason = `Need ${HARVEST_COST}★ (have ${player.gold}★)`;
+        disabledReason = `Need ${HARVEST_COST} ★ (have ${player.gold} ★)`;
       }
       options.push({
         id: `harvest_${res}`,
@@ -1115,33 +1233,42 @@ export function getTileActionOptions(
         if (!def.allowedTerrains.includes(tile.terrain)) continue;
         seenImps.add(imp);
 
+        const hasImpUnlock = player.techs.some((t) =>
+          TECH_DEFINITIONS[t]?.unlocksImprovements.includes(imp),
+        );
         const popGain = getImprovementPopGain(state, x, y, imp);
         let disabledReason: string | undefined;
         let requiredTechId: TechId | undefined;
         if (!isFriendlyBorder) {
           disabledReason = 'Outside your borders';
-        } else if (!hasTech(player, tech.id)) {
-          disabledReason = `Requires ${tech.name}`;
+        } else if (!hasImpUnlock) {
+          disabledReason = `Learn ${tech.name} first`;
           requiredTechId = tech.id;
+        } else if (
+          def.maxPerCity &&
+          owningCity &&
+          cityHasImprovement(state, owningCity.id, imp)
+        ) {
+          disabledReason = `One ${def.name} per city`;
         } else if (player.gold < def.cost) {
-          disabledReason = `Need ${def.cost}★ (have ${player.gold}★)`;
+          disabledReason = `Need ${def.cost} ★ (have ${player.gold} ★)`;
         }
 
         const adjFarmsForWindmill =
-          imp === 'windmill' && hasTech(player, 'humans_milling')
+          imp === 'windmill'
             ? getNeighbors8(state, x, y).filter((n) => n.improvement === 'farm').length
             : 0;
         const extraGold =
           def.goldPerTurn +
           adjFarmsForWindmill +
-          (imp === 'mine' && hasTech(player, 'dwarves_heart_of_mountain') ? 1 : 0) +
-          (imp === 'great_forge' && hasTech(player, 'dwarves_heart_of_mountain') ? 1 : 0) +
-          (imp === 'foundry' && hasTech(player, 'orcs_mount_doom') ? 1 : 0) +
-          (imp === 'sanctuary' && hasTech(player, 'elves_lothlorien_sanctum') ? 1 : 0);
+          (imp === 'mine' && hasTech(player, 'dwarves_heart_of_deep') ? 1 : 0) +
+          (imp === 'great_forge' && hasTech(player, 'dwarves_heart_of_deep') ? 1 : 0) +
+          (imp === 'foundry' && hasTech(player, 'orcs_furnaces') ? 1 : 0) +
+          (imp === 'sanctuary' && hasTech(player, 'elves_golden_sanctum') ? 1 : 0);
         const descParts: string[] = [];
-        if (popGain > 0) descParts.push(`+${popGain} Pop`);
-        if (extraGold > 0) descParts.push(`+${extraGold}★/turn`);
-        const description = descParts.length > 0 ? descParts.join(', ') : def.description;
+        if (popGain > 0) descParts.push(`+${popGain} city growth`);
+        if (extraGold > 0) descParts.push(`+${extraGold} ★/turn`);
+        const description = descParts.length > 0 ? descParts.join(' · ') : def.description;
 
         options.push({
           id: `build_${imp}`,
@@ -1365,18 +1492,27 @@ export function getUnitActionOptions(state: GameState, unitId: string): ActionOp
     recoverReason = 'Already acted';
   }
 
+  const promoteCost = getPromoteUnitCost(state, unit.id);
+  const canEarnedPromote = unit.canPromote || unit.kills >= 3;
+  const hasPaidUnlock = hasPaidVeteranUnlock(owner);
   let promoteReason: string | undefined;
   if (unit.isVeteran) {
-    promoteReason = 'Already Veteran';
-  } else if (!unit.canPromote && unit.kills < 3) {
-    promoteReason = `Kills: ${unit.kills}/3`;
+    promoteReason = 'Already a Veteran';
+  } else if (unit.type === 'watchtower') {
+    promoteReason = 'Towers cannot promote';
+  } else if (!canEarnedPromote) {
+    if (!hasPaidUnlock) {
+      promoteReason = `Win ${Math.max(1, 3 - unit.kills)} more fights or unlock in Age III`;
+    } else if (owner.gold < promoteCost) {
+      promoteReason = `Need ${promoteCost} ★ (have ${owner.gold} ★)`;
+    }
   }
 
   options.push(
     {
       id: 'recover',
-      label: 'Recover',
-      description: `Heal +${healAmount} HP (ends unit turn)`,
+      label: 'Rest & Heal',
+      description: `Heal +${healAmount} health (ends turn)`,
       icon: '💚',
       enabled: !recoverReason,
       disabledReason: recoverReason,
@@ -1385,7 +1521,8 @@ export function getUnitActionOptions(state: GameState, unitId: string): ActionOp
     {
       id: 'promote',
       label: 'Promote to Veteran',
-      description: '+5 maxHP & full heal',
+      description: 'Makes this soldier stronger and heals them fully',
+      ...(promoteCost > 0 ? { cost: promoteCost } : {}),
       icon: '⭐',
       enabled: !promoteReason,
       disabledReason: promoteReason,

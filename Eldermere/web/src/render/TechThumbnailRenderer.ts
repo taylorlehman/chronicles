@@ -31,6 +31,7 @@ const UNIT_TYPES = new Set<UnitType>([
 const RESOURCE_TYPES = new Set<ResourceType>(['berries', 'game', 'ore', 'mithril', 'ruins']);
 
 const IMPROVEMENT_TYPES = new Set<ImprovementType>([
+  'homestead',
   'farm',
   'windmill',
   'mine',

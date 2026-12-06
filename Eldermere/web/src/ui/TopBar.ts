@@ -28,6 +28,7 @@ export interface TopBarViewModel {
 
 export interface TopBarCallbacks {
   onCrownClick?: () => void;
+  onOpenGuide?: () => void;
   onToggleMute?: () => void;
   /** @deprecated Leaderboard button retired; falls back to onCrownClick if provided. */
   onOpenLeaderboard?: () => void;
@@ -218,9 +219,25 @@ export class TopBar {
       </button>
     `;
 
+    const guideBtnHtml = this.callbacks.onOpenGuide
+      ? `
+        <button
+          type="button"
+          class="top-pill top-pill-guide"
+          data-action="guide"
+          title="Realm Guide — How Your Civilization Plays"
+          aria-label="Open Realm Guide"
+        >
+          ${renderIcon('codex', 'icon icon-sm')}
+          <span class="top-guide-label">Guide</span>
+        </button>
+      `
+      : '';
+
     this.root.innerHTML = `
       <div class="top-cluster top-cluster-left">
         ${leftCrownHtml}
+        ${guideBtnHtml}
       </div>
 
       <div class="top-cluster top-cluster-right">
@@ -246,6 +263,12 @@ export class TopBar {
       .querySelector<HTMLButtonElement>('[data-action="crown"]')
       ?.addEventListener('click', () => {
         (this.callbacks.onCrownClick ?? this.callbacks.onOpenLeaderboard)?.();
+      });
+
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="guide"]')
+      ?.addEventListener('click', () => {
+        this.callbacks.onOpenGuide?.();
       });
 
     this.root

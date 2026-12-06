@@ -273,12 +273,9 @@ describe('AI tactics', () => {
       state.turn = 24;
       const dw = state.players[0];
       dw.techs.push(
-        'dwarves_mining',
-        'dwarves_khazad_forges',
-        'dwarves_shieldbearers',
-        'dwarves_runic_plate',
         'dwarves_foraging',
-        'dwarves_ram_riders',
+        'dwarves_mining',
+        'dwarves_great_forges',
       );
       const plan = planAITurn(state, dw.id, diff);
       expect(plan.some((a) => a.type === 'USE_SUPERPOWER')).toBe(true);

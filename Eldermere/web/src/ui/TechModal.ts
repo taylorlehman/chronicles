@@ -1,20 +1,27 @@
 import {
+  AGE_LABELS,
   FACTION_DEFINITIONS,
   TECH_DEFINITIONS,
-  getFactionTechs,
+  getFactionTechsByAge,
 } from '../game/data';
 import {
   AGE_ROMAN,
   AGE_THRESHOLDS,
-  SUPERPOWER_DEFINITIONS,
-  getNextAgeProgress,
   getPlayerAge,
+  getTechCost,
   getTechResearchBlockReason,
 } from '../game/rules';
-import type { GameState, PlayerAge, PlayerState, TechDefinition, TechId } from '../game/types';
+import type {
+  FactionId,
+  GameState,
+  PlayerAge,
+  PlayerState,
+  TechDefinition,
+  TechId,
+} from '../game/types';
 import { FACTION_HERALDRY } from './Screens';
-import { renderFactionCrest, renderIcon, renderUnitIcon } from './icons';
-import { getTechIconKey, render3DThumbImg } from './thumbs';
+import { renderFactionCrest, renderIcon, type IconName } from './icons';
+import { render3DThumbImg } from './thumbs';
 
 export interface TechModalViewModel {
   player: PlayerState;
@@ -33,20 +40,24 @@ export interface TechModalCallbacks {
   onClose: () => void;
 }
 
-type PillarIndex = 0 | 1 | 2 | 3;
-
-interface PillarGroup {
-  index: PillarIndex;
-  name: string;
-  shortName: string;
-  root: TechDefinition | null;
-  branchA: TechDefinition | null;
-  branchB: TechDefinition | null;
-  capstone: TechDefinition | null;
-  techs: TechDefinition[];
-  researchedCount: number;
-  hasAffordable: boolean;
-}
+const THUMB_3D_KEYS: ReadonlySet<string> = new Set([
+  'berries',
+  'game',
+  'ore',
+  'mithril',
+  'farm',
+  'windmill',
+  'slag_pit',
+  'foundry',
+  'sanctuary',
+  'mine',
+  'great_forge',
+  'road',
+  'ancient_woods',
+  'homestead',
+  'mountain',
+  'city_wall',
+]);
 
 function esc(value: string): string {
   return value
@@ -60,29 +71,64 @@ function formatStars(text: string): string {
   return esc(text).replace(/★/g, renderIcon('star', 'icon icon-xs icon-star'));
 }
 
-function defaultTechCost(tech: TechDefinition, player: PlayerState, cityCount: number): number {
-  const base = tech.tier === 1 ? 3 : tech.tier === 2 ? 5 : 8;
-  const cityPenalty = Math.max(0, cityCount - 1);
-  const elfDiscount = player.techs.includes('elves_elven_lore') ? 1 : 0;
-  return Math.max(2, base + cityPenalty - elfDiscount);
+function resolveAssetUrl(relativePath: string): string {
+  const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  const cleanRel = relativePath.startsWith('/') ? relativePath.slice(1) : relativePath;
+  return `${normalizedBase}${cleanRel}`;
 }
 
-function shortenPillarName(name: string): string {
-  const parts = name.split(/\s*&\s*/);
-  return parts[0] || name;
+function renderTechArtwork(tech: TechDefinition, faction: FactionId, large = false): string {
+  const cls = large ? 'codex-art-img is-large' : 'codex-art-img';
+  const va = tech.visualAsset;
+
+  if (va && (va.kind === 'sprite' || va.kind === 'city') && va.path) {
+    const url = resolveAssetUrl(va.path);
+    return `<img class="${cls} is-${va.kind}" src="${esc(url)}" alt="${esc(tech.name)}" draggable="false" />`;
+  }
+
+  // Prefer crisp sculpted 3D diorama thumbnails for buildings/resources when available
+  if (THUMB_3D_KEYS.has(tech.iconKey)) {
+    const thumb = render3DThumbImg(tech.iconKey, faction, cls, tech.name);
+    if (thumb) return thumb;
+  }
+
+  // Fallback to crisp heraldic inline SVG icon badge
+  const iconName: IconName =
+    va && va.kind === 'icon' && va.iconName ? (va.iconName as IconName) : 'codex';
+  const sizeCls = large ? 'icon icon-xl' : 'icon icon-lg';
+  return `<span class="codex-art-svg-badge${large ? ' is-large' : ''}" aria-hidden="true">${renderIcon(iconName, sizeCls)}</span>`;
 }
 
-function hasAllPrerequisites(tech: TechDefinition, researched: ReadonlySet<TechId>): boolean {
-  return tech.prerequisites.every((prereq) => researched.has(prereq));
+function getAgeRowStatus(
+  age: PlayerAge,
+  playerAge: PlayerAge,
+  ownedInAge: number,
+  totalOwned: number,
+): { label: string; isLocked: boolean; isComplete: boolean } {
+  if (ownedInAge >= 4) {
+    return { label: 'All 4 learned', isLocked: false, isComplete: true };
+  }
+  if (age <= playerAge) {
+    return {
+      label: ownedInAge > 0 ? `${ownedInAge} of 4 learned` : 'Now open',
+      isLocked: false,
+      isComplete: false,
+    };
+  }
+  const needed = Math.max(1, AGE_THRESHOLDS[age] - totalOwned);
+  return {
+    label: `Learn ${needed} more to open`,
+    isLocked: true,
+    isComplete: false,
+  };
 }
 
 export class TechModal {
   private readonly root: HTMLElement;
   private readonly callbacks: TechModalCallbacks;
   private openState = false;
-  private activePillarIndex: PillarIndex = 0;
-  private pendingTechId: TechId | null = null;
-  private blockedTechId: TechId | null = null;
+  private selectedTechId: TechId | null = null;
   private lastVm: TechModalViewModel | null = null;
   private readonly onKeyDown: (e: KeyboardEvent) => void;
 
@@ -92,13 +138,13 @@ export class TechModal {
     this.root.className = 'modal-backdrop tech-modal hidden';
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
-    this.root.setAttribute('aria-label', 'Tech Codex');
+    this.root.setAttribute('aria-label', 'The Codex');
     container.appendChild(this.root);
 
     this.root.addEventListener('click', (e) => {
       if (e.target === this.root) {
-        if (this.pendingTechId || this.blockedTechId) {
-          this.dismissSubDialog();
+        if (this.selectedTechId) {
+          this.dismissPreview();
         } else {
           this.close();
         }
@@ -107,9 +153,9 @@ export class TechModal {
 
     this.onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && this.openState) {
-        if (this.pendingTechId || this.blockedTechId) {
+        if (this.selectedTechId) {
           e.stopPropagation();
-          this.dismissSubDialog();
+          this.dismissPreview();
         } else {
           this.close();
         }
@@ -131,59 +177,30 @@ export class TechModal {
   public open(vm: TechModalViewModel): void {
     this.openState = true;
     this.syncOpenClass();
-    this.pendingTechId = null;
-    this.blockedTechId = null;
+    this.selectedTechId = null;
     this.lastVm = vm;
-    if (vm.tutorialTargetTechId) {
-      const targetTech = TECH_DEFINITIONS[vm.tutorialTargetTechId];
-      if (targetTech && targetTech.faction === vm.player.faction) {
-        this.activePillarIndex = targetTech.pillarIndex as PillarIndex;
-      }
-    }
     this.render(vm);
     this.root.classList.remove('hidden');
-    this.restoreCarouselPosition(false);
   }
 
   public openToTech(vm: TechModalViewModel, techId: TechId): void {
     this.openState = true;
     this.syncOpenClass();
-    this.pendingTechId = null;
-    this.blockedTechId = null;
+    const target = TECH_DEFINITIONS[techId];
+    this.selectedTechId = target && target.faction === vm.player.faction ? techId : null;
     this.lastVm = vm;
-
-    const targetTech = TECH_DEFINITIONS[techId];
-    if (targetTech && targetTech.faction === vm.player.faction) {
-      this.activePillarIndex = targetTech.pillarIndex as PillarIndex;
-      const researchedSet = new Set<TechId>(vm.player.techs);
-      const age = getPlayerAge(vm.player);
-      const cost = vm.techCosts?.[targetTech.id] ?? defaultTechCost(targetTech, vm.player, vm.cityCount);
-      const tutorialBlocked = Boolean(vm.tutorialTargetTechId && vm.tutorialTargetTechId !== targetTech.id);
-      const canResearchNow =
-        !tutorialBlocked &&
-        vm.isHumanTurn &&
-        !researchedSet.has(targetTech.id) &&
-        age >= targetTech.tier &&
-        hasAllPrerequisites(targetTech, researchedSet) &&
-        vm.player.gold >= cost;
-
-      if (canResearchNow) {
-        this.pendingTechId = techId;
-      } else {
-        this.blockedTechId = techId;
-      }
-    }
-
     this.render(vm);
     this.root.classList.remove('hidden');
-    this.restoreCarouselPosition(false);
   }
 
   public update(vm: TechModalViewModel): void {
     this.lastVm = vm;
     if (this.openState) {
+      // If the currently previewed tech was just learned, close preview smoothly
+      if (this.selectedTechId && vm.player.techs.includes(this.selectedTechId)) {
+        this.selectedTechId = null;
+      }
       this.render(vm);
-      this.restoreCarouselPosition(false);
     }
   }
 
@@ -191,8 +208,7 @@ export class TechModal {
     if (!this.openState) return;
     this.openState = false;
     this.syncOpenClass();
-    this.pendingTechId = null;
-    this.blockedTechId = null;
+    this.selectedTechId = null;
     this.root.classList.add('hidden');
     this.callbacks.onClose();
   }
@@ -204,1028 +220,295 @@ export class TechModal {
     this.root.remove();
   }
 
-  private dismissSubDialog(): void {
-    if (!this.pendingTechId && !this.blockedTechId) return;
-    this.pendingTechId = null;
-    this.blockedTechId = null;
+  private dismissPreview(): void {
+    if (!this.selectedTechId) return;
+    this.selectedTechId = null;
     if (this.openState && this.lastVm) {
       this.render(this.lastVm);
-      this.restoreCarouselPosition(false);
     }
+  }
+
+  private resolveCost(vm: TechModalViewModel, tech: TechDefinition): number {
+    if (vm.techCosts?.[tech.id] !== undefined) {
+      return vm.techCosts[tech.id]!;
+    }
+    if (vm.state) {
+      return getTechCost(vm.state, vm.player.id, tech.id);
+    }
+    const cities = Math.max(1, vm.cityCount);
+    const elfDiscount = vm.player.techs.includes('elves_elven_lore') ? 1 : 0;
+    return Math.max(2, 3 + tech.age * cities - elfDiscount);
   }
 
   private computeBlockReason(
     vm: TechModalViewModel,
     tech: TechDefinition,
     cost: number,
-    age: PlayerAge,
-    researchedSet: ReadonlySet<TechId>,
-  ): string {
-    const { player, isHumanTurn, state } = vm;
-    if (researchedSet.has(tech.id)) {
-      return 'Already researched.';
-    }
-    if (!isHumanTurn) {
-      return 'Wait for your turn to research technologies.';
-    }
+  ): string | null {
     if (vm.tutorialTargetTechId && vm.tutorialTargetTechId !== tech.id) {
-      const targetName = TECH_DEFINITIONS[vm.tutorialTargetTechId]?.name ?? 'the highlighted technology';
-      return `Complete the tutorial step by researching ${targetName} first.`;
+      const targetName = TECH_DEFINITIONS[vm.tutorialTargetTechId]?.name ?? 'the highlighted skill';
+      return `Learn ${targetName} first during the guide`;
     }
-    if (tech.tier > age) {
-      const needed = Math.max(1, AGE_THRESHOLDS[tech.tier] - player.techs.length);
-      if (tech.tier === 3) {
-        const spName = SUPERPOWER_DEFINITIONS[player.faction].name;
-        return `Requires Age III — research ${needed} more ${needed === 1 ? 'technology' : 'technologies'} to reach Age III and unlock ${spName}.`;
-      }
-      return `Requires Age ${AGE_ROMAN[tech.tier]} — research ${needed} more ${needed === 1 ? 'technology' : 'technologies'} to advance to Age ${AGE_ROMAN[tech.tier]}.`;
+    if (vm.player.techs.includes(tech.id)) {
+      return null;
     }
-    const missingPrereqs = tech.prerequisites.filter((id) => !researchedSet.has(id));
-    if (missingPrereqs.length > 0) {
-      const names = missingPrereqs.map((id) => TECH_DEFINITIONS[id]?.name ?? id);
-      return `Requires ${names.join(' & ')} first.`;
+    if (!vm.isHumanTurn) {
+      return 'Wait for your turn';
     }
-    if (player.gold < cost) {
-      return `Need ${cost}★ (you have ${player.gold}★).`;
+    if (vm.state) {
+      const reason = getTechResearchBlockReason(vm.state, vm.player.id, tech.id);
+      if (reason) return reason;
     }
-    if (state) {
-      const ruleReason = getTechResearchBlockReason(state, player.id, tech.id);
-      if (ruleReason) return ruleReason;
+    const playerAge = getPlayerAge(vm.player);
+    if (playerAge < tech.age) {
+      const need = Math.max(1, AGE_THRESHOLDS[tech.age] - vm.player.techs.length);
+      return `Learn ${need} more ${need === 1 ? 'skill' : 'skills'} to open Age ${AGE_ROMAN[tech.age]}`;
     }
-    return 'Cannot research right now.';
+    if (vm.player.gold < cost) {
+      const short = cost - vm.player.gold;
+      return `Need ${short} more ${short === 1 ? 'star' : 'stars'}`;
+    }
+    return null;
   }
 
   private render(vm: TechModalViewModel): void {
-    const { player, cityCount, isHumanTurn, techCosts } = vm;
-    const tutorialTargetTechId = vm.tutorialTargetTechId ?? null;
+    const { player } = vm;
     const factionDef = FACTION_DEFINITIONS[player.faction];
     const heraldry = FACTION_HERALDRY[player.faction];
-    const factionTechs = getFactionTechs(player.faction);
-    const totalTechs = factionTechs.length;
     const researchedSet = new Set<TechId>(player.techs);
-    const age = getPlayerAge(player);
-    const ageProgress = getNextAgeProgress(player);
+    const playerAge = getPlayerAge(player);
+    const totalOwned = player.techs.length;
 
-    const getCost = (tech: TechDefinition): number =>
-      techCosts?.[tech.id] ?? defaultTechCost(tech, player, cityCount);
+    const ageBadgeText =
+      playerAge === 3
+        ? 'Age III Open'
+        : playerAge === 2
+          ? 'Age II Open'
+          : 'Age I';
 
-    const pillarIndices: PillarIndex[] = [0, 1, 2, 3];
-    const pillars: PillarGroup[] = pillarIndices
-      .map((index): PillarGroup | null => {
-        const techs = factionTechs.filter((t) => t.pillarIndex === index);
-        if (techs.length === 0) return null;
+    const ages: readonly PlayerAge[] = [1, 2, 3];
+    const bandsHtml = ages
+      .map((age) => {
+        const ageTechs = getFactionTechsByAge(player.faction, age);
+        const ownedInAge = ageTechs.filter((t) => researchedSet.has(t.id)).length;
+        const status = getAgeRowStatus(age, playerAge, ownedInAge, totalOwned);
+        const ageLabel = AGE_LABELS[age]?.title ?? `Age ${AGE_ROMAN[age]}`;
 
-        const root = techs.find((t) => t.slot === 'root') ?? null;
-        const branchA = techs.find((t) => t.slot === 'a') ?? null;
-        const branchB = techs.find((t) => t.slot === 'b') ?? null;
-        const capstone = techs.find((t) => t.slot === 'capstone') ?? null;
+        const tilesHtml = ageTechs
+          .map((tech) => {
+            const isOwned = researchedSet.has(tech.id);
+            const isAgeLocked = !isOwned && playerAge < tech.age;
+            const cost = this.resolveCost(vm, tech);
+            const blockReason = this.computeBlockReason(vm, tech, cost);
+            const canResearchNow = !isOwned && blockReason === null;
+            const isSelected = this.selectedTechId === tech.id;
+            const isTutorialTarget = Boolean(
+              vm.tutorialTargetTechId && vm.tutorialTargetTechId === tech.id && !isOwned,
+            );
+            const isTutorialLocked = Boolean(
+              vm.tutorialTargetTechId && vm.tutorialTargetTechId !== tech.id && !isOwned,
+            );
 
-        const researchedCount = techs.filter((t) => researchedSet.has(t.id)).length;
-        const hasAffordable =
-          isHumanTurn &&
-          techs.some(
-            (t) =>
-              (!tutorialTargetTechId || t.id === tutorialTargetTechId) &&
-              !researchedSet.has(t.id) &&
-              t.tier <= age &&
-              hasAllPrerequisites(t, researchedSet) &&
-              player.gold >= getCost(t),
-          );
+            let badgeHtml = '';
+            if (isOwned) {
+              badgeHtml = `<span class="codex-tile-badge is-owned" aria-label="Learned">${renderIcon('check', 'icon icon-xs')}</span>`;
+            } else if (isAgeLocked || isTutorialLocked) {
+              badgeHtml = `<span class="codex-tile-badge is-locked" aria-label="Locked">${renderIcon('lock', 'icon icon-xs')}</span>`;
+            } else {
+              const affordCls = vm.player.gold >= cost ? 'is-affordable' : 'is-pricey';
+              badgeHtml = `<span class="codex-tile-badge is-cost ${affordCls}">${cost}${renderIcon('star', 'icon icon-xs icon-star')}</span>`;
+            }
 
-        return {
-          index,
-          name: techs[0].pillar,
-          shortName: shortenPillarName(techs[0].pillar),
-          root,
-          branchA,
-          branchB,
-          capstone,
-          techs,
-          researchedCount,
-          hasAffordable,
-        };
+            const classes = [
+              'codex-pic-tile',
+              isOwned ? 'is-owned' : '',
+              isAgeLocked ? 'is-locked' : '',
+              canResearchNow ? 'is-available' : '',
+              tech.isFactionSignature ? 'is-signature' : '',
+              isSelected ? 'is-selected' : '',
+              isTutorialTarget ? 'is-tutorial-target' : '',
+              isTutorialLocked ? 'is-tutorial-locked' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
+
+            return `
+              <button
+                type="button"
+                class="${classes}"
+                data-research-tech="${tech.id}"
+                data-can-research="${canResearchNow ? '1' : '0'}"
+                aria-pressed="${isSelected}"
+                aria-label="${esc(tech.name)}${isOwned ? ' (Learned)' : isAgeLocked ? ' (Locked)' : ` (${cost} stars)`}"
+              >
+                ${badgeHtml}
+                <span class="codex-tile-art" aria-hidden="true">
+                  ${renderTechArtwork(tech, player.faction, false)}
+                </span>
+                <span class="codex-tile-name">${esc(tech.shortName)}</span>
+              </button>
+            `;
+          })
+          .join('');
+
+        return `
+          <section class="codex-age-band${status.isLocked ? ' is-locked' : ''}" aria-label="${esc(ageLabel)}">
+            <div class="codex-age-row-head">
+              <span class="codex-age-row-title">${esc(ageLabel)}</span>
+              <span class="codex-age-row-status${status.isLocked ? ' is-locked' : ''}${status.isComplete ? ' is-complete' : ''}">${esc(status.label)}</span>
+            </div>
+            <div class="codex-pic-grid">
+              ${tilesHtml}
+            </div>
+          </section>
+        `;
       })
-      .filter((p): p is PillarGroup => p !== null);
-
-    if (this.activePillarIndex >= pillars.length) {
-      this.activePillarIndex = 0;
-    }
-
-    const pillarNavHtml = `
-      <div class="tech-pillar-nav" role="tablist" aria-label="Codex Pillars">
-        <button
-          type="button"
-          class="tech-carousel-arrow tech-carousel-prev"
-          data-carousel-prev
-          aria-label="Previous pillar"
-          title="Previous pillar"
-          ${this.activePillarIndex === 0 ? 'disabled' : ''}
-        >&lsaquo;</button>
-        <div class="tech-pillar-pills">
-          ${pillars
-            .map(
-              (p, i) => `
-                <button
-                  type="button"
-                  class="tech-pillar-pill ${i === this.activePillarIndex ? 'active' : ''} ${p.hasAffordable ? 'has-affordable' : ''}"
-                  data-pillar-jump="${i}"
-                  role="tab"
-                  aria-selected="${i === this.activePillarIndex}"
-                >
-                  <span class="tech-pillar-pill-label">${esc(p.shortName)}</span>
-                  ${p.hasAffordable ? '<span class="tech-pillar-dot" aria-hidden="true"></span>' : ''}
-                </button>
-              `,
-            )
-            .join('')}
-        </div>
-        <button
-          type="button"
-          class="tech-carousel-arrow tech-carousel-next"
-          data-carousel-next
-          aria-label="Next pillar"
-          title="Next pillar"
-          ${this.activePillarIndex >= pillars.length - 1 ? 'disabled' : ''}
-        >&rsaquo;</button>
-      </div>
-    `;
-
-    const pillarsHtml = pillars
-      .map((pillar) =>
-        this.renderPillar(
-          pillar,
-          getCost,
-          player,
-          age,
-          researchedSet,
-          isHumanTurn,
-          tutorialTargetTechId,
-        ),
-      )
       .join('');
 
-    // Validate pending confirmation tech is still researchable
-    let pendingTech: TechDefinition | null = null;
-    if (this.pendingTechId) {
-      const candidate = TECH_DEFINITIONS[this.pendingTechId];
-      if (
-        candidate &&
-        candidate.faction === player.faction &&
-        (!tutorialTargetTechId || candidate.id === tutorialTargetTechId) &&
-        !researchedSet.has(candidate.id) &&
-        candidate.tier <= age &&
-        hasAllPrerequisites(candidate, researchedSet) &&
-        isHumanTurn &&
-        player.gold >= getCost(candidate)
-      ) {
-        pendingTech = candidate;
-      } else {
-        this.pendingTechId = null;
-      }
-    }
+    const previewDrawerHtml = this.selectedTechId
+      ? this.renderSlideUpPreview(vm, this.selectedTechId, researchedSet, heraldry)
+      : '';
 
-    let blockedTech: TechDefinition | null = null;
-    if (!pendingTech && this.blockedTechId) {
-      const candidate = TECH_DEFINITIONS[this.blockedTechId];
-      if (candidate && candidate.faction === player.faction) {
-        blockedTech = candidate;
-      } else {
-        this.blockedTechId = null;
-      }
-    }
-
-    const overlayHtml = pendingTech
-      ? this.renderConfirmDialog(pendingTech, getCost(pendingTech), player)
-      : blockedTech
-        ? this.renderRequirementsDialog(
-            blockedTech,
-            getCost(blockedTech),
-            player,
-            this.computeBlockReason(vm, blockedTech, getCost(blockedTech), age, researchedSet),
-          )
-        : '';
-
-    const spDef = SUPERPOWER_DEFINITIONS[player.faction];
-    const clampedTechs = Math.min(AGE_THRESHOLDS[3], player.techs.length);
-    const ageProgressText =
-      age === 1 && ageProgress.requiredTechs !== null
-        ? `${ageProgress.currentTechs}/${ageProgress.requiredTechs} to Age II`
-        : age === 2 && ageProgress.requiredTechs !== null
-          ? `${ageProgress.currentTechs}/${ageProgress.requiredTechs} to Age III · ${spDef.shortLabel}`
-          : !player.superpowerUsed
-            ? `${spDef.shortLabel} Ready · ${player.techs.length}/${totalTechs} Lore`
-            : `${player.techs.length}/${totalTechs} Lore`;
-
-    const ageMiniBarHtml = `
-      <div class="tech-age-mini-bar" aria-hidden="true">
-        ${Array.from({ length: AGE_THRESHOLDS[3] }, (_, idx) => {
-          const filled = idx < clampedTechs ? ' is-filled' : '';
-          const age2End = idx === AGE_THRESHOLDS[2] - 1 ? ' is-age2-end' : '';
-          return `<span class="tech-age-mini-pip${filled}${age2End}"></span>`;
-        }).join('')}
-      </div>
-    `;
+    const hasPreview = Boolean(previewDrawerHtml);
 
     this.root.innerHTML = `
-      <div class="modal-panel tech-modal-panel">
+      <div class="modal-panel tech-modal-panel codex-v2-panel${hasPreview ? ' has-preview' : ''}" style="--codex-heraldry: ${heraldry};">
         <div class="sheet-handle" aria-hidden="true"></div>
-        <div class="modal-header">
-          <div class="modal-title-wrap">
-            <h2 class="modal-title">
-              <span class="faction-crest-badge" style="background: ${heraldry}; width: 28px; height: 28px;">
-                ${renderFactionCrest(player.faction, 'icon icon-crest-sm')}
-              </span>
-              <span>${esc(factionDef.name)} Codex</span>
-              <span class="tech-age-pill">${renderIcon('codex', 'icon icon-xs')}<span>Age ${AGE_ROMAN[age]}</span></span>
-            </h2>
-            <span class="modal-subtitle">
-              <strong class="gold-text">${player.gold}${renderIcon('star', 'icon icon-sm icon-star')}</strong>
-              <span>&middot;</span>
-              <span class="tech-age-progress">${esc(ageProgressText)}</span>
+        <div class="codex-v2-header">
+          <div class="codex-v2-title-group">
+            <span class="faction-crest-badge codex-v2-crest" style="background: ${heraldry};">
+              ${renderFactionCrest(player.faction, 'icon icon-crest-sm')}
             </span>
-            ${ageMiniBarHtml}
+            <h2 class="codex-v2-title">${esc(factionDef.name)} Codex</h2>
+            <span class="codex-v2-age-pill">${esc(ageBadgeText)}</span>
           </div>
-          <button type="button" class="btn btn-icon modal-close-btn" data-action="close" aria-label="Close Codex">
-            ${renderIcon('close', 'icon')}
-          </button>
-        </div>
-
-        ${pillarNavHtml}
-
-        <div class="tech-tree-grid tech-carousel" data-tech-carousel>
-          ${pillarsHtml}
-        </div>
-      </div>
-      ${overlayHtml}
-    `;
-
-    this.bindEvents();
-  }
-
-  private renderTechDialogIcon(tech: TechDefinition, player: PlayerState): string {
-    const iconKey = getTechIconKey(tech);
-    const thumbImg = render3DThumbImg(iconKey, player.faction, 'thumb-3d thumb-confirm', tech.name);
-    if (thumbImg) return thumbImg;
-    return tech.unlocksUnits.length > 0
-      ? renderUnitIcon(tech.unlocksUnits[0], 'icon icon-lg')
-      : tech.unlocksImprovements.length > 0
-        ? renderIcon('tower', 'icon icon-lg')
-        : tech.unlocksResources.length > 0
-          ? renderIcon('leaf', 'icon icon-lg')
-          : tech.tier === 3
-            ? renderIcon('crown', 'icon icon-lg')
-            : renderIcon('codex', 'icon icon-lg');
-  }
-
-  private renderConfirmDialog(
-    tech: TechDefinition,
-    cost: number,
-    player: PlayerState,
-  ): string {
-    const ageLabel =
-      tech.tier === 3 ? 'Age III · Capstone' : `Age ${AGE_ROMAN[tech.tier]}`;
-
-    return `
-      <div class="tech-confirm-scrim" data-confirm-scrim role="alertdialog" aria-modal="true" aria-label="Confirm Research">
-        <div class="tech-confirm-card">
-          <div class="tech-confirm-top">
-            <div class="tech-confirm-thumb" aria-hidden="true">${this.renderTechDialogIcon(tech, player)}</div>
-            <div class="tech-confirm-copy">
-              <div class="tech-confirm-kicker">${esc(tech.pillar)} &middot; ${ageLabel}</div>
-              <h3 class="tech-confirm-title">Research ${esc(tech.name)}?</h3>
-              <p class="tech-confirm-summary">${formatStars(tech.summary)}</p>
-            </div>
-          </div>
-          <div class="tech-confirm-actions">
-            <button type="button" class="btn btn-secondary tech-confirm-cancel" data-confirm-cancel>
-              Cancel
-            </button>
-            <button type="button" class="btn btn-primary tech-confirm-ok" data-confirm-research="${tech.id}">
-              <span>Research</span>
-              <span class="tech-confirm-btn-cost">${cost}${renderIcon('star', 'icon icon-xs icon-star')}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  private renderRequirementsDialog(
-    tech: TechDefinition,
-    cost: number,
-    player: PlayerState,
-    reason: string,
-  ): string {
-    const ageLabel =
-      tech.tier === 3 ? 'Age III · Capstone' : `Age ${AGE_ROMAN[tech.tier]}`;
-
-    return `
-      <div class="tech-confirm-scrim" data-confirm-scrim role="alertdialog" aria-modal="true" aria-label="Technology Requirements">
-        <div class="tech-confirm-card tech-requirements-card">
-          <div class="tech-confirm-top">
-            <div class="tech-confirm-thumb" aria-hidden="true">${this.renderTechDialogIcon(tech, player)}</div>
-            <div class="tech-confirm-copy">
-              <div class="tech-confirm-kicker">${esc(tech.pillar)} &middot; ${ageLabel}</div>
-              <h3 class="tech-confirm-title">${esc(tech.name)}</h3>
-              <p class="tech-confirm-summary">${formatStars(tech.summary)}</p>
-            </div>
-          </div>
-          <div class="tech-requirements-reason">
-            ${renderIcon('lock', 'icon icon-sm')}
-            <span>${formatStars(reason)}</span>
-          </div>
-          <div class="tech-confirm-cost-row">
-            <span class="tech-confirm-cost-label">Cost</span>
-            <span class="tech-confirm-cost-val">
-              <strong>${cost}${renderIcon('star', 'icon icon-sm icon-star')}</strong>
-              <span class="tech-confirm-balance">(You have ${player.gold}${renderIcon('star', 'icon icon-xs icon-star')})</span>
+          <div class="codex-v2-header-right">
+            <span class="codex-v2-stars-pill" aria-label="${player.gold} stars">
+              ${renderIcon('star', 'icon icon-xs icon-star')}
+              <span>${player.gold}</span>
             </span>
-          </div>
-          <div class="tech-confirm-actions is-single">
-            <button type="button" class="btn btn-primary tech-confirm-ok" data-confirm-cancel>
-              OK
+            <button type="button" class="btn btn-icon modal-close-btn codex-v2-close" data-action="close" aria-label="Close Codex">
+              ${renderIcon('close', 'icon')}
             </button>
           </div>
         </div>
-      </div>
-    `;
-  }
 
-  private renderPillar(
-    pillar: PillarGroup,
-    getCost: (tech: TechDefinition) => number,
-    player: PlayerState,
-    age: PlayerAge,
-    researchedSet: ReadonlySet<TechId>,
-    isHumanTurn: boolean,
-    tutorialTargetTechId: TechId | null,
-  ): string {
-    const { root, branchA, branchB, capstone } = pillar;
-
-    const rootHtml = root
-      ? `<div class="tech-tree-row-center">${this.renderTechCard(root, getCost(root), player, age, researchedSet, isHumanTurn, 'wide', tutorialTargetTechId)}</div>`
-      : '';
-
-    const forkConnectorHtml = this.renderForkConnector(root, branchA, branchB, researchedSet);
-
-    const branchRowHtml = `
-      <div class="tech-tree-row-split">
-        ${branchA ? this.renderTechCard(branchA, getCost(branchA), player, age, researchedSet, isHumanTurn, 'branch', tutorialTargetTechId) : '<div class="tech-slot-empty"></div>'}
-        ${branchB ? this.renderTechCard(branchB, getCost(branchB), player, age, researchedSet, isHumanTurn, 'branch', tutorialTargetTechId) : '<div class="tech-slot-empty"></div>'}
-      </div>
-    `;
-
-    const capstoneConnectorHtml = this.renderCapstoneConnector(branchA, branchB, capstone, researchedSet);
-
-    const capstoneHtml = capstone
-      ? `<div class="tech-tree-row-center">${this.renderTechCard(capstone, getCost(capstone), player, age, researchedSet, isHumanTurn, 'wide', tutorialTargetTechId)}</div>`
-      : '';
-
-    return `
-      <section class="tech-pillar${pillar.index === this.activePillarIndex ? ' pillar-active' : ''}" data-pillar-index="${pillar.index}" aria-label="${esc(pillar.name)} Pillar">
-        <header class="tech-pillar-header">
-          <span class="tech-branch-header">${esc(pillar.name)}</span>
-        </header>
-        <div class="tech-pillar-tree">
-          ${rootHtml}
-          ${forkConnectorHtml}
-          ${branchRowHtml}
-          ${capstoneConnectorHtml}
-          ${capstoneHtml}
+        <div class="codex-v2-body" data-codex-grid-body="true">
+          ${bandsHtml}
         </div>
-      </section>
+
+        ${
+          hasPreview
+            ? previewDrawerHtml
+            : `<div class="codex-v2-whisper">Tap any picture to see what it unlocks</div>`
+        }
+      </div>
     `;
+
+    this.bindEvents(vm);
   }
 
-  private renderForkConnector(
-    root: TechDefinition | null,
-    branchA: TechDefinition | null,
-    branchB: TechDefinition | null,
+  private renderSlideUpPreview(
+    vm: TechModalViewModel,
+    techId: TechId,
     researchedSet: ReadonlySet<TechId>,
+    heraldry: string,
   ): string {
-    const rootDone = Boolean(root && researchedSet.has(root.id));
-    const leftDone = Boolean(rootDone && branchA && researchedSet.has(branchA.id));
-    const rightDone = Boolean(rootDone && branchB && researchedSet.has(branchB.id));
+    const tech = TECH_DEFINITIONS[techId];
+    if (!tech) return '';
 
-    const leftState = leftDone ? 'done' : rootDone ? 'unlocked' : 'locked';
-    const rightState = rightDone ? 'done' : rootDone ? 'unlocked' : 'locked';
+    const isOwned = researchedSet.has(tech.id);
+    const cost = this.resolveCost(vm, tech);
+    const blockReason = this.computeBlockReason(vm, tech, cost);
+    const canResearchNow = !isOwned && blockReason === null;
+    const factionDef = FACTION_DEFINITIONS[vm.player.faction];
 
-    // Render higher-priority active arm second so it paints cleanly over the shared stem
-    const paths = [
-      { d: 'M 100 0 L 100 10 L 49 10 L 49 22', state: leftState, rank: leftDone ? 2 : rootDone ? 1 : 0 },
-      { d: 'M 100 0 L 100 10 L 151 10 L 151 22', state: rightState, rank: rightDone ? 2 : rootDone ? 1 : 0 },
-    ].sort((a, b) => a.rank - b.rank);
+    const kickerText = tech.isFactionSignature
+      ? `Age ${AGE_ROMAN[tech.age]} · ${factionDef.name} Special`
+      : AGE_LABELS[tech.age]?.title ?? `Age ${AGE_ROMAN[tech.age]}`;
 
-    const hubState = leftDone || rightDone ? 'done' : rootDone ? 'unlocked' : 'locked';
+    let actionHtml = '';
+    if (isOwned) {
+      actionHtml = `
+        <div class="codex-drawer-learned-pill">
+          ${renderIcon('check', 'icon icon-sm')}
+          <span>Already Learned</span>
+        </div>
+      `;
+    } else if (canResearchNow) {
+      actionHtml = `
+        <button
+          type="button"
+          class="codex-drawer-learn-btn"
+          data-confirm-research="${tech.id}"
+          style="--codex-heraldry: ${heraldry};"
+        >
+          <span>Learn for ${cost}</span>
+          ${renderIcon('star', 'icon icon-sm icon-star')}
+        </button>
+      `;
+    } else {
+      actionHtml = `
+        <button type="button" class="codex-drawer-learn-btn is-blocked" disabled>
+          ${renderIcon('lock', 'icon icon-sm')}
+          <span>${esc(blockReason ?? `Need ${cost} stars`)}</span>
+        </button>
+      `;
+    }
 
     return `
-      <div class="tech-svg-connector tech-fork-connector" aria-hidden="true">
-        <svg viewBox="0 0 200 22" preserveAspectRatio="none" focusable="false">
-          ${paths.map((p) => `<path class="tech-link ${p.state}" d="${p.d}" vector-effect="non-scaling-stroke" />`).join('')}
-          <circle class="tech-link-node ${hubState}" cx="100" cy="10" r="2.2" />
-        </svg>
+      <div class="codex-slide-drawer" role="region" aria-label="${esc(tech.name)} preview">
+        <button type="button" class="codex-drawer-handle" data-dismiss-preview="true" aria-label="Hide preview">
+          <span></span>
+        </button>
+        <div class="codex-drawer-main">
+          <div class="codex-drawer-art-frame${tech.isFactionSignature ? ' is-signature' : ''}">
+            ${renderTechArtwork(tech, vm.player.faction, true)}
+          </div>
+          <div class="codex-drawer-copy">
+            <div class="codex-drawer-kicker">${esc(kickerText)}</div>
+            <div class="codex-drawer-title">${esc(tech.name)}</div>
+            <p class="codex-drawer-desc">${formatStars(tech.summary)}</p>
+          </div>
+        </div>
+        ${actionHtml}
+        <div class="codex-drawer-hint">Tap another picture to compare &middot; Tap handle to close</div>
       </div>
     `;
   }
 
-  private renderCapstoneConnector(
-    branchA: TechDefinition | null,
-    branchB: TechDefinition | null,
-    capstone: TechDefinition | null,
-    researchedSet: ReadonlySet<TechId>,
-  ): string {
-    if (!capstone) return '';
-
-    const fromA = Boolean(branchA && capstone.prerequisites.includes(branchA.id));
-    const fromB = Boolean(branchB && capstone.prerequisites.includes(branchB.id));
-    const capstoneDone = researchedSet.has(capstone.id);
-
-    const segments: { d: string; state: string; rank: number; nodeX: number }[] = [];
-
-    if (fromA && branchA) {
-      const prereqDone = researchedSet.has(branchA.id);
-      const state = prereqDone && capstoneDone ? 'done' : prereqDone ? 'unlocked' : 'locked';
-      segments.push({
-        d: 'M 49 0 L 49 11 L 100 11 L 100 22',
-        state,
-        rank: state === 'done' ? 2 : state === 'unlocked' ? 1 : 0,
-        nodeX: 49,
+  private bindEvents(vm: TechModalViewModel): void {
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="close"]')
+      ?.addEventListener('click', () => {
+        this.close();
       });
-    }
 
-    if (fromB && branchB) {
-      const prereqDone = researchedSet.has(branchB.id);
-      const state = prereqDone && capstoneDone ? 'done' : prereqDone ? 'unlocked' : 'locked';
-      segments.push({
-        d: 'M 151 0 L 151 11 L 100 11 L 100 22',
-        state,
-        rank: state === 'done' ? 2 : state === 'unlocked' ? 1 : 0,
-        nodeX: 151,
+    this.root
+      .querySelector<HTMLButtonElement>('[data-dismiss-preview]')
+      ?.addEventListener('click', () => {
+        this.dismissPreview();
       });
-    }
 
-    if (segments.length === 0) {
-      const prereqsMet = hasAllPrerequisites(capstone, researchedSet);
-      const state = prereqsMet && capstoneDone ? 'done' : prereqsMet ? 'unlocked' : 'locked';
-      segments.push({
-        d: 'M 100 0 L 100 22',
-        state,
-        rank: state === 'done' ? 2 : state === 'unlocked' ? 1 : 0,
-        nodeX: 100,
-      });
-    }
-
-    segments.sort((a, b) => a.rank - b.rank);
-    const bestState = segments[segments.length - 1].state;
-
-    return `
-      <div class="tech-svg-connector tech-capstone-connector" aria-hidden="true">
-        <svg viewBox="0 0 200 22" preserveAspectRatio="none" focusable="false">
-          ${segments.map((s) => `<path class="tech-link ${s.state}" d="${s.d}" vector-effect="non-scaling-stroke" />`).join('')}
-          <circle class="tech-link-node ${bestState}" cx="100" cy="11" r="2.2" />
-        </svg>
-      </div>
-    `;
-  }
-
-  private renderTechCard(
-    tech: TechDefinition,
-    cost: number,
-    player: PlayerState,
-    age: PlayerAge,
-    researchedSet: ReadonlySet<TechId>,
-    isHumanTurn: boolean,
-    layout: 'wide' | 'branch',
-    tutorialTargetTechId: TechId | null,
-  ): string {
-    const isResearched = researchedSet.has(tech.id);
-    const isTutorialTarget = Boolean(tutorialTargetTechId && tech.id === tutorialTargetTechId);
-    const isTutorialLocked = Boolean(tutorialTargetTechId && tech.id !== tutorialTargetTechId);
-    const isAgeLocked = !isResearched && tech.tier > age;
-    const missingPrereqs = tech.prerequisites.filter((id) => !researchedSet.has(id));
-    const hasPrereq = missingPrereqs.length === 0;
-    const isAffordable = player.gold >= cost;
-    const canResearch =
-      !isResearched &&
-      !isTutorialLocked &&
-      !isAgeLocked &&
-      hasPrereq &&
-      isAffordable &&
-      isHumanTurn;
-    const shortfall = Math.max(0, cost - player.gold);
-    const missingPrereqNames = missingPrereqs.map((id) => TECH_DEFINITIONS[id]?.name ?? id);
-
-    let stateClass = 'locked';
-    let pillClass = 'locked';
-    let pillHtml = `${renderIcon('lock', 'icon icon-xs')}<span>${cost}</span>${renderIcon('star', 'icon icon-xs')}`;
-    let statusNoteHtml = '';
-
-    if (isResearched) {
-      stateClass = 'researched';
-      pillClass = 'researched';
-      pillHtml = `${renderIcon('check', 'icon icon-xs')}<span>Done</span>`;
-    } else if (isAgeLocked) {
-      stateClass = 'locked age-locked';
-      pillClass = 'locked';
-      const ageNeeded = Math.max(1, AGE_THRESHOLDS[tech.tier] - player.techs.length);
-      statusNoteHtml = `<div class="tech-status-note is-age-locked">${renderIcon('lock', 'icon icon-xs')}<span>Age ${AGE_ROMAN[tech.tier]} &middot; ${ageNeeded} more</span></div>`;
-    } else if (hasPrereq) {
-      if (isAffordable && isHumanTurn) {
-        stateClass = 'available affordable';
-        pillClass = 'affordable';
-        pillHtml = `<span>${cost}</span>${renderIcon('star', 'icon icon-xs')}`;
-      } else {
-        stateClass = 'available unaffordable';
-        pillClass = 'unaffordable';
-        pillHtml = `<span>${cost}</span>${renderIcon('star', 'icon icon-xs')}`;
-        statusNoteHtml = isHumanTurn
-          ? `<div class="tech-status-note">Need ${shortfall}${renderIcon('star', 'icon icon-xs icon-star')}</div>`
-          : `<div class="tech-status-note">Rival turn</div>`;
-      }
-    } else if (missingPrereqNames.length > 0) {
-      statusNoteHtml = `<div class="tech-status-note">${renderIcon('lock', 'icon icon-xs')}<span>${esc(missingPrereqNames.join(' + '))}</span></div>`;
-    }
-
-    const iconKey = getTechIconKey(tech);
-    const thumbImg = render3DThumbImg(iconKey, player.faction, 'thumb-3d thumb-tech', tech.name);
-    const fallbackIcon =
-      tech.unlocksUnits.length > 0
-        ? renderUnitIcon(tech.unlocksUnits[0], 'icon icon-lg')
-        : tech.unlocksImprovements.length > 0
-          ? renderIcon('tower', 'icon icon-lg')
-          : tech.unlocksResources.length > 0
-            ? renderIcon('leaf', 'icon icon-lg')
-            : tech.tier === 3
-              ? renderIcon('crown', 'icon icon-lg')
-              : renderIcon('codex', 'icon icon-lg');
-
-    const thumbHtml = `<div class="tech-thumb-box" aria-hidden="true">${thumbImg || fallbackIcon}</div>`;
-    const ageBadge =
-      tech.tier === 3
-        ? `${renderIcon('crown', 'icon icon-xs icon-star')}<span>Age III &middot; Capstone</span>`
-        : `<span>Age ${AGE_ROMAN[tech.tier]}</span>`;
-    const tutorialBadgeHtml = isTutorialTarget
-      ? '<span class="tech-tutorial-badge">TUTORIAL</span>'
-      : '';
-    const tutorialClass = isTutorialTarget
-      ? ' is-tutorial-target'
-      : isTutorialLocked
-        ? ' is-tutorial-locked'
-        : '';
-    const tierClass = `tier-${tech.tier}${tech.slot === 'capstone' ? ' is-capstone' : ''}`;
-    const layoutClass = `tech-card--${layout}`;
-
-    const innerHtml =
-      layout === 'wide'
-        ? `
-          <div class="tech-card-body">
-            ${thumbHtml}
-            <div class="tech-card-main">
-              <div class="tech-card-head">
-                <div class="tech-card-titles">
-                  <div class="tech-tier-tag">${ageBadge}${tutorialBadgeHtml}</div>
-                  <div class="tech-name">${esc(tech.name)}</div>
-                </div>
-                <span class="tech-status-pill ${pillClass}">${pillHtml}</span>
-              </div>
-              <p class="tech-summary">${formatStars(tech.summary)}</p>
-              ${statusNoteHtml}
-            </div>
-          </div>
-        `
-        : `
-          <div class="tech-card-branch-top">
-            ${thumbHtml}
-            <div class="tech-card-branch-meta">
-              <div class="tech-tier-tag">${ageBadge}${tutorialBadgeHtml}</div>
-              <span class="tech-status-pill ${pillClass}">${pillHtml}</span>
-            </div>
-          </div>
-          <div class="tech-name">${esc(tech.name)}</div>
-          <p class="tech-summary">${formatStars(tech.summary)}</p>
-          ${statusNoteHtml}
-        `;
-
-    if (isResearched) {
-      return `<div class="tech-card ${layoutClass} ${tierClass} ${stateClass}${tutorialClass}">${innerHtml}</div>`;
-    }
-
-    const isPending = this.pendingTechId === tech.id;
-    return `
-      <button
-        type="button"
-        class="tech-card ${layoutClass} ${tierClass} ${stateClass}${tutorialClass} ${isPending ? 'is-pending' : ''}"
-        data-research-tech="${tech.id}"
-        data-can-research="${canResearch ? '1' : '0'}"
-        ${canResearch ? '' : 'aria-disabled="true"'}
-      >
-        ${innerHtml}
-      </button>
-    `;
-  }
-
-  private bindEvents(): void {
-    this.root.querySelector<HTMLButtonElement>('[data-action="close"]')?.addEventListener('click', () => {
-      this.close();
+    const confirmBtn = this.root.querySelector<HTMLButtonElement>('[data-confirm-research]');
+    confirmBtn?.addEventListener('click', () => {
+      const techId = confirmBtn.dataset.confirmResearch as TechId | undefined;
+      if (!techId) return;
+      this.selectedTechId = null;
+      this.callbacks.onResearch(techId);
     });
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-research-tech]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const techId = btn.dataset.researchTech as TechId;
-        if (!techId || !this.lastVm) return;
-        if (btn.dataset.canResearch === '1') {
-          this.pendingTechId = techId;
-          this.blockedTechId = null;
+        const techId = btn.dataset.researchTech as TechId | undefined;
+        if (!techId) return;
+        if (this.selectedTechId === techId) {
+          this.dismissPreview();
         } else {
-          this.blockedTechId = techId;
-          this.pendingTechId = null;
-        }
-        this.render(this.lastVm);
-        this.restoreCarouselPosition(false);
-      });
-    });
-
-    this.root.querySelector<HTMLElement>('[data-confirm-scrim]')?.addEventListener('click', (e) => {
-      if (e.target === e.currentTarget) {
-        this.dismissSubDialog();
-      }
-    });
-
-    this.root.querySelector<HTMLButtonElement>('[data-confirm-cancel]')?.addEventListener('click', () => {
-      this.dismissSubDialog();
-    });
-
-    this.root.querySelector<HTMLButtonElement>('[data-confirm-research]')?.addEventListener('click', (e) => {
-      const btn = e.currentTarget as HTMLButtonElement;
-      const techId = btn.dataset.confirmResearch as TechId;
-      if (techId) {
-        this.pendingTechId = null;
-        this.blockedTechId = null;
-        this.callbacks.onResearch(techId);
-      }
-    });
-
-    const panel = this.root.querySelector<HTMLElement>('.tech-modal-panel');
-    const carousel = this.root.querySelector<HTMLElement>('.tech-carousel');
-    const pills = Array.from(this.root.querySelectorAll<HTMLButtonElement>('[data-pillar-jump]'));
-    const prevBtn = this.root.querySelector<HTMLButtonElement>('[data-carousel-prev]');
-    const nextBtn = this.root.querySelector<HTMLButtonElement>('[data-carousel-next]');
-
-    const updateNavActive = (idx: PillarIndex) => {
-      this.activePillarIndex = idx;
-      pills.forEach((pill, i) => {
-        const active = i === idx;
-        pill.classList.toggle('active', active);
-        pill.setAttribute('aria-selected', String(active));
-      });
-      if (prevBtn) {
-        prevBtn.disabled = idx <= 0;
-      }
-      if (nextBtn) {
-        nextBtn.disabled = idx >= Math.max(0, pills.length - 1);
-      }
-      // Tab-switched single-pillar view (used by html.android-webview mobile CSS instead of a scroll carousel)
-      this.root.querySelectorAll<HTMLElement>('.tech-pillar').forEach((el) => {
-        el.classList.toggle('pillar-active', Number(el.dataset.pillarIndex) === idx);
-      });
-    };
-
-    const jumpToPillar = (idx: number, smooth: boolean) => {
-      const maxIdx = Math.max(0, pills.length - 1);
-      const clamped = Math.max(0, Math.min(maxIdx, idx)) as PillarIndex;
-      updateNavActive(clamped);
-      this.restoreCarouselPosition(smooth);
-    };
-
-    pills.forEach((pill) => {
-      pill.addEventListener('click', () => {
-        const idx = Number(pill.dataset.pillarJump);
-        if (Number.isNaN(idx)) return;
-        jumpToPillar(idx, true);
-      });
-    });
-
-    prevBtn?.addEventListener('click', () => {
-      if (this.activePillarIndex > 0) {
-        jumpToPillar(this.activePillarIndex - 1, true);
-      }
-    });
-
-    nextBtn?.addEventListener('click', () => {
-      const maxIdx = Math.max(0, pills.length - 1);
-      if (this.activePillarIndex < maxIdx) {
-        jumpToPillar(this.activePillarIndex + 1, true);
-      }
-    });
-
-    if (carousel) {
-      // Explicit touch swipe handling for Android WebView & touch devices
-      let swipeStartX = 0;
-      let swipeStartY = 0;
-      let swipeLastX = 0;
-      let swipeLastY = 0;
-      let swipeStartTime = 0;
-      let swipeTracking = false;
-
-      carousel.addEventListener(
-        'touchstart',
-        (e: TouchEvent) => {
-          if (e.touches.length !== 1 || this.pendingTechId || this.blockedTechId) {
-            swipeTracking = false;
-            return;
-          }
-          const t = e.touches[0];
-          swipeStartX = t.clientX;
-          swipeStartY = t.clientY;
-          swipeLastX = t.clientX;
-          swipeLastY = t.clientY;
-          swipeStartTime = Date.now();
-          swipeTracking = true;
-        },
-        { passive: true },
-      );
-
-      carousel.addEventListener(
-        'touchmove',
-        (e: TouchEvent) => {
-          if (!swipeTracking || e.touches.length !== 1) return;
-          const t = e.touches[0];
-          swipeLastX = t.clientX;
-          swipeLastY = t.clientY;
-        },
-        { passive: true },
-      );
-
-      carousel.addEventListener(
-        'touchend',
-        () => {
-          if (!swipeTracking) return;
-          swipeTracking = false;
-          const dx = swipeLastX - swipeStartX;
-          const dy = swipeLastY - swipeStartY;
-          const elapsed = Date.now() - swipeStartTime;
-          if (
-            elapsed < 900 &&
-            Math.abs(dx) > 40 &&
-            Math.abs(dx) > Math.abs(dy) * 1.2
-          ) {
-            const delta = dx < 0 ? 1 : -1;
-            const maxIdx = Math.max(0, pills.length - 1);
-            const nextIdx = Math.max(0, Math.min(maxIdx, this.activePillarIndex + delta));
-            if (nextIdx !== this.activePillarIndex) {
-              jumpToPillar(nextIdx, true);
-            }
-          }
-        },
-        { passive: true },
-      );
-
-      carousel.addEventListener(
-        'touchcancel',
-        () => {
-          swipeTracking = false;
-        },
-        { passive: true },
-      );
-
-      carousel.addEventListener(
-        'wheel',
-        (e: WheelEvent) => {
-          if (carousel.scrollWidth <= carousel.clientWidth + 2) return;
-          if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
-            e.preventDefault();
-            carousel.scrollLeft += e.deltaY;
-          }
-        },
-        { passive: false },
-      );
-
-      let scrollRaf: number | null = null;
-      carousel.addEventListener(
-        'scroll',
-        () => {
-          if (scrollRaf !== null) return;
-          scrollRaf = window.requestAnimationFrame(() => {
-            scrollRaf = null;
-            const slideEls = Array.from(carousel.querySelectorAll<HTMLElement>('.tech-pillar'));
-            if (slideEls.length === 0) return;
-            const center = carousel.scrollLeft + carousel.clientWidth * 0.5;
-            let bestIdx = 0;
-            let bestDist = Infinity;
-            slideEls.forEach((el, i) => {
-              const elCenter = el.offsetLeft + el.offsetWidth * 0.5;
-              const dist = Math.abs(elCenter - center);
-              if (dist < bestDist) {
-                bestDist = dist;
-                bestIdx = i;
-              }
-            });
-            if (bestIdx !== this.activePillarIndex) {
-              updateNavActive(bestIdx as PillarIndex);
-            }
-          });
-        },
-        { passive: true },
-      );
-    }
-
-    if (panel) {
-      // Swipe / drag down on Codex sheet to close
-      let dragStartX = 0;
-      let dragStartY = 0;
-      let dragCurrentY = 0;
-      let dragStartTime = 0;
-      let dragEligible = false;
-      let dragActive = false;
-      let dragAxis: 'none' | 'vertical' | 'horizontal' = 'none';
-
-      const canStartSheetDrag = (target: EventTarget | null): boolean => {
-        if (this.pendingTechId || this.blockedTechId) return false;
-        const el = target instanceof HTMLElement ? target : null;
-        if (el?.closest('.sheet-handle, .modal-header')) {
-          return true;
-        }
-        const panelAtTop = panel.scrollTop <= 0;
-        const carouselAtTop = !carousel || carousel.scrollTop <= 0;
-        return panelAtTop && carouselAtTop;
-      };
-
-      const applyDragOffset = (dy: number) => {
-        const clamped = Math.max(0, Math.round(dy));
-        dragCurrentY = clamped;
-        panel.classList.add('is-dragging');
-        panel.style.setProperty('--sheet-drag-y', `${clamped}px`);
-        panel.style.transform = `translateY(${clamped}px)`;
-      };
-
-      const resetDragStyles = (snapBack: boolean) => {
-        panel.classList.remove('is-dragging');
-        panel.style.removeProperty('--sheet-drag-y');
-        if (snapBack) {
-          panel.classList.add('is-snapping-back');
-          panel.style.transform = 'translateY(0px)';
-          window.setTimeout(() => {
-            panel.classList.remove('is-snapping-back');
-            panel.style.transform = '';
-          }, 200);
-        } else {
-          panel.classList.remove('is-snapping-back');
-          panel.style.transform = '';
-        }
-      };
-
-      const finishSheetDrag = () => {
-        if (!dragActive) {
-          dragEligible = false;
-          dragAxis = 'none';
-          return;
-        }
-        const dy = dragCurrentY;
-        const elapsed = Math.max(1, Date.now() - dragStartTime);
-        const velocity = dy / elapsed;
-        dragActive = false;
-        dragEligible = false;
-        dragAxis = 'none';
-        dragCurrentY = 0;
-
-        if (dy > 85 || (dy > 36 && velocity > 0.55)) {
-          resetDragStyles(false);
-          this.close();
-        } else {
-          resetDragStyles(true);
-        }
-      };
-
-      panel.addEventListener(
-        'touchstart',
-        (e: TouchEvent) => {
-          if (e.touches.length !== 1 || !canStartSheetDrag(e.target)) {
-            dragEligible = false;
-            return;
-          }
-          const t = e.touches[0];
-          dragStartX = t.clientX;
-          dragStartY = t.clientY;
-          dragCurrentY = 0;
-          dragStartTime = Date.now();
-          dragEligible = true;
-          dragActive = false;
-          dragAxis = 'none';
-        },
-        { passive: true },
-      );
-
-      panel.addEventListener(
-        'touchmove',
-        (e: TouchEvent) => {
-          if (!dragEligible || e.touches.length !== 1) return;
-          const t = e.touches[0];
-          const dx = t.clientX - dragStartX;
-          const dy = t.clientY - dragStartY;
-
-          if (dragAxis === 'none') {
-            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-            if (dy > 0 && Math.abs(dy) > Math.abs(dx) * 1.25) {
-              dragAxis = 'vertical';
-              dragActive = true;
-            } else {
-              dragAxis = 'horizontal';
-              dragEligible = false;
-              return;
-            }
-          }
-
-          if (dragActive) {
-            e.preventDefault();
-            applyDragOffset(Math.max(0, dy));
-          }
-        },
-        { passive: false },
-      );
-
-      panel.addEventListener('touchend', finishSheetDrag, { passive: true });
-      panel.addEventListener('touchcancel', () => {
-        if (dragActive) {
-          dragActive = false;
-          dragEligible = false;
-          dragAxis = 'none';
-          dragCurrentY = 0;
-          resetDragStyles(true);
-        } else {
-          dragEligible = false;
-          dragAxis = 'none';
+          this.selectedTechId = techId;
+          this.render(vm);
         }
       });
-
-      // Desktop mouse drag-down on sheet handle / header
-      let mouseDragId: number | null = null;
-      panel.addEventListener('pointerdown', (e: PointerEvent) => {
-        if (e.pointerType !== 'mouse' || e.button !== 0) return;
-        const targetEl = e.target instanceof HTMLElement ? e.target : null;
-        if (!targetEl?.closest('.sheet-handle, .modal-header') || targetEl.closest('button')) return;
-        if (this.pendingTechId || this.blockedTechId) return;
-        mouseDragId = e.pointerId;
-        dragStartX = e.clientX;
-        dragStartY = e.clientY;
-        dragCurrentY = 0;
-        dragStartTime = Date.now();
-        dragEligible = true;
-        dragActive = false;
-        dragAxis = 'none';
-        try {
-          panel.setPointerCapture(e.pointerId);
-        } catch {
-          // ignore if capture unavailable
-        }
-      });
-
-      panel.addEventListener('pointermove', (e: PointerEvent) => {
-        if (mouseDragId === null || e.pointerId !== mouseDragId) return;
-        const dx = e.clientX - dragStartX;
-        const dy = e.clientY - dragStartY;
-        if (dragAxis === 'none') {
-          if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
-          if (dy > 0 && Math.abs(dy) > Math.abs(dx) * 1.25) {
-            dragAxis = 'vertical';
-            dragActive = true;
-          } else {
-            dragAxis = 'horizontal';
-            mouseDragId = null;
-            dragEligible = false;
-            return;
-          }
-        }
-        if (dragActive) {
-          applyDragOffset(Math.max(0, dy));
-        }
-      });
-
-      const endMouseDrag = (e: PointerEvent) => {
-        if (mouseDragId === null || e.pointerId !== mouseDragId) return;
-        mouseDragId = null;
-        try {
-          panel.releasePointerCapture(e.pointerId);
-        } catch {
-          // ignore
-        }
-        finishSheetDrag();
-      };
-
-      panel.addEventListener('pointerup', endMouseDrag);
-      panel.addEventListener('pointercancel', endMouseDrag);
-    }
-  }
-
-  private restoreCarouselPosition(smooth: boolean): void {
-    const carousel = this.root.querySelector<HTMLElement>('[data-tech-carousel]');
-    if (!carousel || carousel.scrollWidth <= carousel.clientWidth + 2) return;
-    const target = carousel.querySelector<HTMLElement>(
-      `.tech-pillar[data-pillar-index="${this.activePillarIndex}"]`,
-    );
-    if (!target) return;
-    carousel.scrollTo({
-      left: Math.max(0, target.offsetLeft - carousel.offsetLeft),
-      behavior: smooth ? 'smooth' : 'auto',
     });
   }
 }
