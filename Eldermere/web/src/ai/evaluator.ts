@@ -8,6 +8,7 @@ import {
   getEffectiveAttack,
   getEffectiveDefense,
   getFactionTechs,
+  getImprovementPopGain,
   getTile,
   getUnitCost,
   getUnitRange,
@@ -367,7 +368,7 @@ export function scoreTileAction(
     const city = state.cities[tile.cityId];
     if (!city) return -1;
     const def = IMPROVEMENT_DEFINITIONS[action.improvement];
-    let popGain = def.basePop;
+    const popGain = getImprovementPopGain(state, tile.x, tile.y, action.improvement);
     let adjMatches = 0;
     if (def.adjacentBonusTo && def.adjacentPopPerMatch) {
       for (let dy = -1; dy <= 1; dy++) {
@@ -377,7 +378,6 @@ export function scoreTileAction(
           if (nb && nb.improvement === def.adjacentBonusTo) adjMatches++;
         }
       }
-      popGain += adjMatches * def.adjacentPopPerMatch;
     }
     let impGold = def.goldPerTurn;
     if (action.improvement === 'windmill' && ctx.player.techs.includes('humans_milling')) {
@@ -415,11 +415,8 @@ export function scoreTileAction(
   }
 
   if (action.type === 'PLANT_ANCIENT_WOODS') {
-    const tile = getTile(state, action.coord.x, action.coord.y);
-    const city = tile?.cityId ? state.cities[tile.cityId] : null;
-    let score = 30 * profile.economyWeight;
-    if (city && city.population + 1 >= city.level + 1) score += 42;
-    return score;
+    const hasSanctuaries = ctx.player.techs.includes('elves_sanctuaries');
+    return (20 + (hasSanctuaries ? 10 : 0)) * profile.economyWeight;
   }
 
   return -1;

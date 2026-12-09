@@ -127,9 +127,16 @@ export const HUMANS_TUTORIAL_STEP_ORDER: readonly TutorialStepId[] = [
   'end_turn',
 ];
 
+/** True for factions whose tutorial unlocks Foraging in Step 3 before harvesting berries/game in Step 4. */
+export function tutorialLearnsForagingFirst(faction?: FactionId): boolean {
+  return faction === 'humans' || faction === 'orcs' || faction === 'elves';
+}
+
 /** Returns the faction-specific 9-step tutorial progression order. */
 export function getTutorialStepOrder(faction?: FactionId): readonly TutorialStepId[] {
-  return faction === 'humans' ? HUMANS_TUTORIAL_STEP_ORDER : DEFAULT_TUTORIAL_STEP_ORDER;
+  return tutorialLearnsForagingFirst(faction)
+    ? HUMANS_TUTORIAL_STEP_ORDER
+    : DEFAULT_TUTORIAL_STEP_ORDER;
 }
 
 /** Which full-body Alderwick pose accompanies each scripted step. */
@@ -213,9 +220,10 @@ export class TutorialController {
       if (this.stage === 'crown') {
         this.nudge('Tap “Got It!” above so we can inspect your Stars next.');
       } else if (this.stage === 'stars') {
+        const foragingName = this.context.targetTechName ?? 'Foraging';
         this.nudge(
-          this.context.faction === 'humans'
-            ? 'Tap “Got It!” above so we can unlock Field Foraging in your Codex first.'
+          tutorialLearnsForagingFirst(this.context.faction)
+            ? `Tap “Got It!” above so we can unlock ${foragingName} in your Codex first.`
             : 'Tap “Got It!” above so we can grow your capital first.',
         );
       }
@@ -550,11 +558,11 @@ export class TutorialController {
         return 'Splendidly struck! Tap the glowing <strong>Claim</strong> button below to raise your banner over your second city.';
       case 'codex': {
         const techName = this.context.targetTechName;
-        if (this.context.faction === 'humans') {
+        if (tutorialLearnsForagingFirst(this.context.faction)) {
           if (techName) {
             return `Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong> to harvest berries and advance toward Age II.`;
           }
-          return 'Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and learn <strong>Field Foraging</strong> to harvest berries and advance toward Age II.';
+          return 'Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and learn <strong>Foraging</strong> to harvest berries and advance toward Age II.';
         }
         if (techName) {
           return `Knowledge unlocks new Ages! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong> to advance toward Age II.`;
@@ -664,8 +672,9 @@ export class TutorialController {
         .querySelector<HTMLButtonElement>('[data-tutorial-next]')
         ?.addEventListener('click', () => {
           if (this.stage !== 'stars') return;
-          const nextStage: TutorialStage =
-            this.context.faction === 'humans' ? 'codex' : 'upgrade';
+          const nextStage: TutorialStage = tutorialLearnsForagingFirst(this.context.faction)
+            ? 'codex'
+            : 'upgrade';
           this.setStage(nextStage);
           this.callbacks.onAdvanceFromStars?.();
         });

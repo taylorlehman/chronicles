@@ -57,7 +57,7 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
     uniqueUnit: 'uruk_berserker',
     uniqueMechanicName: 'Spoils of War',
     uniqueMechanicDescription:
-      'Win battles and capture towns for instant bonus stars, scorch captured lands for plunder, and grow towns from every two battle wins.',
+      'Win battles and capture towns for instant bonus stars, scorch captured lands for plunder, and grow towns from every three battle wins.',
     summaryCard: {
       tagline:
         'Fuel your empire through bold raids, scorch captured towns to ash, and overwhelm rivals with fierce warriors.',
@@ -65,7 +65,7 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
       howYouEarnStars:
         'Win battles and capture towns for instant bonus stars, burn enemy farms when you take cities, and run Dark Foundries.',
       howCitiesGrow:
-        'Every two enemies you defeat help your nearest city grow — plus Ash Kilns and Foundries work on ash or flat land.',
+        'Every three enemies you defeat help your nearest city grow — plus Ash Kilns on Orc ash and Dark Foundries fuel steady growth.',
       howYouFight:
         'Ironblood Berserkers strike at full fury even when badly wounded, backed by fast Direwolf Riders.',
       watchOutFor:
@@ -110,7 +110,7 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
       howYouEarnStars:
         'Untouched Ancient Woods inside your borders produce stars every turn — and Sanctuaries keep that bonus alive.',
       howCitiesGrow:
-        'Weave Sanctuaries in forests and sing new Ancient Woods onto flat meadows — and retaking Orc towns heals ash back to green.',
+        'Weave Sanctuaries in forests and Ancient Woods — stronger inside Ancient Woods — and heal Orc ash back to green when retaking towns.',
       howYouFight:
         'Move freely through forests without slowing down, shoot farther from trees, and dart away with Elven Sentinels.',
       watchOutFor:

@@ -295,10 +295,16 @@ describe('Eldermere Do Next: EL-03, EL-13, EL-14', () => {
         expect(initialMesh.userData.cityArtTier).toBe(1);
         expect(initialMesh.getObjectByName(`city_card_pivot_${faction}_t1`)).toBeDefined();
 
-        // Humans research Foraging before harvesting tutorial berries
+        // Humans, Orcs, and Elves research Foraging before harvesting tutorial berries/game
         let state = initState;
-        if (faction === 'humans') {
-          state = applyAction(state, { type: 'RESEARCH_TECH', techId: 'humans_foraging' }).state;
+        const foragingTechByFaction: Partial<Record<FactionId, 'humans_foraging' | 'orcs_foraging' | 'elves_foraging'>> = {
+          humans: 'humans_foraging',
+          orcs: 'orcs_foraging',
+          elves: 'elves_foraging',
+        };
+        const foragingTech = foragingTechByFaction[faction];
+        if (foragingTech) {
+          state = applyAction(state, { type: 'RESEARCH_TECH', techId: foragingTech }).state;
         }
         state = applyAction(state, { type: 'HARVEST_TILE', coord: scenario.resourceCoords[0] }).state;
         state = applyAction(state, { type: 'HARVEST_TILE', coord: scenario.resourceCoords[1] }).state;

@@ -428,10 +428,11 @@ export type GameEvent =
       type: 'RUINS_CLAIMED';
       coord: Coord;
       playerId: PlayerId;
-      rewardKind: 'gold' | 'tech' | 'population';
+      rewardKind: 'gold' | 'tech' | 'map' | 'warrior';
       amount?: number;
       techId?: TechId;
-      cityId?: string;
+      unitId?: string;
+      revealedCount?: number;
     }
   | {
       type: 'CITY_CAPTURED';

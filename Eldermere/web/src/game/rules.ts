@@ -31,7 +31,7 @@ import {
 
 export const HARVEST_COST = 2;
 export const ROAD_COST = 2;
-export const PLANT_WOODS_COST = 3;
+export const PLANT_WOODS_COST = 4;
 export const CHOP_FOREST_GOLD = 2;
 
 export const SUPERPOWER_COSTS = [0, 15, 25, 35] as const;
@@ -1003,12 +1003,24 @@ export function hasUnitRemainingActions(state: GameState, unitId: string): boole
   return false;
 }
 
+export function countCityImprovement(
+  state: GameState,
+  cityId: string,
+  improvement: ImprovementType,
+): number {
+  let count = 0;
+  for (const t of state.tiles) {
+    if (t.cityId === cityId && t.improvement === improvement) count++;
+  }
+  return count;
+}
+
 export function cityHasImprovement(
   state: GameState,
   cityId: string,
   improvement: ImprovementType,
 ): boolean {
-  return state.tiles.some((t) => t.cityId === cityId && t.improvement === improvement);
+  return countCityImprovement(state, cityId, improvement) > 0;
 }
 
 export function getImprovementPopGain(
@@ -1018,6 +1030,10 @@ export function getImprovementPopGain(
   improvement: ImprovementType,
 ): number {
   const def = IMPROVEMENT_DEFINITIONS[improvement];
+  if (improvement === 'sanctuary') {
+    const tile = getTile(state, x, y);
+    return tile?.terrain === 'ancient_woods' ? 2 : 1;
+  }
   let pop = def.basePop;
   if (def.adjacentBonusTo && def.adjacentPopPerMatch) {
     let matches = 0;
@@ -1080,7 +1096,11 @@ export function getAvailableTileActions(
     for (const imp of unlockedImps) {
       const def = IMPROVEMENT_DEFINITIONS[imp];
       if (!def.allowedTerrains.includes(tile.terrain)) continue;
-      if (def.maxPerCity && owningCity && cityHasImprovement(state, owningCity.id, imp)) {
+      if (
+        def.maxPerCity &&
+        owningCity &&
+        countCityImprovement(state, owningCity.id, imp) >= def.maxPerCity
+      ) {
         continue;
       }
       if (player.gold < def.cost) continue;
@@ -1247,9 +1267,10 @@ export function getTileActionOptions(
         } else if (
           def.maxPerCity &&
           owningCity &&
-          cityHasImprovement(state, owningCity.id, imp)
+          countCityImprovement(state, owningCity.id, imp) >= def.maxPerCity
         ) {
-          disabledReason = `One ${def.name} per city`;
+          disabledReason =
+            def.maxPerCity === 1 ? `One ${def.name} per city` : `Max ${def.maxPerCity} per city`;
         } else if (player.gold < def.cost) {
           disabledReason = `Need ${def.cost} ★ (have ${player.gold} ★)`;
         }
@@ -1369,7 +1390,7 @@ export function getTileActionOptions(
     options.push({
       id: 'plant_ancient_woods',
       label: 'Plant Ancient Woods',
-      description: '+1 Pop & +1★/turn Woodland Grace',
+      description: '+1★/turn Woodland Grace & prime Sanctuary spot',
       cost: PLANT_WOODS_COST,
       icon: '🌳',
       enabled: !disabledReason,

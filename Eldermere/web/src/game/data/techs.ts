@@ -25,16 +25,17 @@ export const IMPROVEMENT_DEFINITIONS: Record<ImprovementType, ImprovementDefinit
   homestead: {
     type: 'homestead',
     name: 'Homestead',
-    cost: 3,
+    cost: 5,
     basePop: 1,
     allowedTerrains: ['plains', 'forest', 'ancient_woods', 'wasteland'],
     goldPerTurn: 0,
-    description: 'Cozy outpost that helps nearby towns grow on any open land.',
+    maxPerCity: 2,
+    description: 'Cozy outpost on open land that helps nearby towns grow — up to two per city.',
   },
   farm: {
     type: 'farm',
     name: 'Farm',
-    cost: 4,
+    cost: 5,
     basePop: 2,
     allowedTerrains: ['plains'],
     goldPerTurn: 0,
@@ -55,11 +56,12 @@ export const IMPROVEMENT_DEFINITIONS: Record<ImprovementType, ImprovementDefinit
   slag_pit: {
     type: 'slag_pit',
     name: 'Ash Kiln',
-    cost: 3,
+    cost: 4,
     basePop: 1,
-    allowedTerrains: ['wasteland', 'plains'],
+    allowedTerrains: ['wasteland'],
     goldPerTurn: 0,
-    description: 'Smoldering kiln on ash or flat land that helps Orc strongholds grow.',
+    maxPerCity: 2,
+    description: 'Smoldering kiln built on Orc ash that helps strongholds grow — up to two per city.',
   },
   foundry: {
     type: 'foundry',
@@ -73,16 +75,17 @@ export const IMPROVEMENT_DEFINITIONS: Record<ImprovementType, ImprovementDefinit
   sanctuary: {
     type: 'sanctuary',
     name: 'Sanctuary',
-    cost: 4,
-    basePop: 2,
+    cost: 5,
+    basePop: 1,
     allowedTerrains: ['forest', 'ancient_woods'],
     goldPerTurn: 0,
-    description: 'Peaceful woodland grove that grows cities while keeping Ancient Woods stars.',
+    description:
+      'Peaceful woodland grove that grows cities twice as fast in Ancient Woods while keeping star bonuses.',
   },
   mine: {
     type: 'mine',
     name: 'Mine',
-    cost: 4,
+    cost: 5,
     basePop: 2,
     allowedTerrains: ['mountain'],
     goldPerTurn: 1,
@@ -131,7 +134,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     shortName: 'Foraging',
     name: 'Field Foraging',
     summary:
-      'Gather wild berries, forest game, and mountain ore, and build cozy Homesteads on open land to grow new towns.',
+      'Gather wild berries, forest game, and mountain ore, and build up to two cozy Homesteads per city on open land.',
     iconKey: 'homestead',
     visualAsset: { kind: 'icon', iconName: 'wheat' },
     unlocksUnits: [],
@@ -402,7 +405,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     shortName: 'Foraging',
     name: 'Raider Foraging',
     summary:
-      'Gather wild berries, game, and mountain ore, and build rough Homesteads on open land to grow newly claimed towns.',
+      'Gather wild berries, game, and mountain ore, and build up to two rough Homesteads per city on open land.',
     iconKey: 'homestead',
     visualAsset: { kind: 'icon', iconName: 'wheat' },
     unlocksUnits: [],
@@ -424,7 +427,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     shortName: 'Ash Kilns',
     name: 'Ash Kilns & Logging',
     summary:
-      'Chop forests for instant stars and build Ash Kilns on ash or flat land to help your cities grow steadily.',
+      'Chop forests for instant stars and build up to two Ash Kilns per city on scorched Orc ash to grow strongholds steadily.',
     iconKey: 'slag_pit',
     visualAsset: { kind: 'icon', iconName: 'axe' },
     unlocksUnits: [],
@@ -447,11 +450,11 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     shortName: 'War-Pillage',
     name: 'War-Pillage',
     summary:
-      'Your starting skill. Earn bonus stars whenever you defeat enemies or take towns, gather berries and game, and every two victories help your nearest city grow.',
+      'Your starting skill. Earn bonus stars whenever you defeat enemies or take towns, and every three victories help your nearest city grow.',
     iconKey: 'warrior',
     visualAsset: { kind: 'sprite', path: 'sprites/orcs_warrior.webp' },
     unlocksUnits: ['warrior'],
-    unlocksResources: ['berries', 'game'],
+    unlocksResources: [],
     unlocksImprovements: [],
   },
   orcs_wargs: {
@@ -673,7 +676,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     shortName: 'Foraging',
     name: 'Meadow Foraging',
     summary:
-      'Gather wild berries, forest game, and mountain ore, and build gentle Homesteads when expanding into unfamiliar land.',
+      'Gather wild berries, forest game, and mountain ore, and build up to two gentle Homesteads per city on open land.',
     iconKey: 'homestead',
     visualAsset: { kind: 'icon', iconName: 'leaf' },
     unlocksUnits: [],
@@ -695,7 +698,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     shortName: 'Tree-Song',
     name: 'Tree-Singing',
     summary:
-      'Sing luminous Ancient Woods onto open meadows, growing your nearby city and bringing new starlight trees into bloom.',
+      'Sing luminous Ancient Woods onto open meadows for steady starlight income and prime spots for future Sanctuaries.',
     iconKey: 'ancient_woods',
     visualAsset: { kind: 'icon', iconName: 'tree' },
     unlocksUnits: [],
@@ -718,11 +721,11 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     shortName: 'Starlight',
     name: 'Starlight Lore',
     summary:
-      'Your starting skill. Unlocks Elven Archers, gathers woodland berries and game, lets soldiers glide through forests freely, and draws stars from Ancient Woods.',
+      'Your starting skill. Unlocks Elven Archers, lets soldiers glide through forests freely, and draws stars from Ancient Woods.',
     iconKey: 'archer',
     visualAsset: { kind: 'sprite', path: 'sprites/elves_archer.webp' },
     unlocksUnits: ['archer'],
-    unlocksResources: ['berries', 'game'],
+    unlocksResources: [],
     unlocksImprovements: [],
   },
   elves_wardens: {
@@ -762,7 +765,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     shortName: 'Sanctuaries',
     name: 'Sylvan Sanctuaries',
     summary:
-      'Weave peaceful Sanctuaries inside forests and Ancient Woods to grow cities rapidly while keeping every Ancient Woods star bonus.',
+      'Weave peaceful Sanctuaries in forests — growing cities twice as fast in Ancient Woods while keeping every Ancient Woods star bonus.',
     iconKey: 'sanctuary',
     visualAsset: { kind: 'city', path: 'assets/cities/elves_t3.webp' },
     unlocksUnits: [],
@@ -944,11 +947,11 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     shortName: 'Foraging',
     name: 'Highland Foraging',
     summary:
-      'Gather berries, forest game, and rocky ore, and build sturdy Homesteads on open land to grow distant towns.',
+      'Gather wild berries and forest game, and build up to two sturdy Homesteads per city on open land to grow distant towns.',
     iconKey: 'homestead',
     visualAsset: { kind: 'icon', iconName: 'wheat' },
     unlocksUnits: [],
-    unlocksResources: ['berries', 'game', 'ore', 'mithril'],
+    unlocksResources: ['berries', 'game'],
     unlocksImprovements: ['homestead'],
   },
   dwarves_quarry: {

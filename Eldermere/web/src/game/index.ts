@@ -45,6 +45,7 @@ export {
   chebyshevDist,
   cityHasImprovement,
   computeCapitalConnections,
+  countCityImprovement,
   getActivePlayer,
   getAvailableTileActions,
   getCityFestivalCost,

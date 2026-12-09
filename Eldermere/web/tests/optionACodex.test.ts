@@ -4,6 +4,7 @@ import {
   ALL_FACTIONS,
   FACTION_DEFINITIONS,
   IMPROVEMENT_DEFINITIONS,
+  PLANT_WOODS_COST,
   SUPERPOWER_COOLDOWN_TURNS,
   SUPERPOWER_COSTS,
   TECH_DEFINITIONS,
@@ -17,6 +18,7 @@ import {
   getCityFestivalOption,
   getFactionTechs,
   getFactionTechsByAge,
+  getImprovementPopGain,
   getPlayer,
   getPlayerAge,
   getPlayerCities,
@@ -146,42 +148,66 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     expect(webpMiniatureCount + live3DCount).toBe(48);
   });
 
-  it('EL-07: universal Homestead improvement and Orc Combat-Pop (+1 Pop every 2 kills)', () => {
-    expect(IMPROVEMENT_DEFINITIONS.homestead.cost).toBe(3);
+  it('EL-07: universal Homestead improvement (5★, max 2/city) and Orc Combat-Pop (+1 Pop every 3 kills)', () => {
+    expect(IMPROVEMENT_DEFINITIONS.homestead.cost).toBe(5);
     expect(IMPROVEMENT_DEFINITIONS.homestead.basePop).toBe(1);
+    expect(IMPROVEMENT_DEFINITIONS.homestead.maxPerCity).toBe(2);
 
-    // Universal Homestead buildable by Humans on plains after Field Foraging
+    // Universal Homestead buildable by Humans on plains after Field Foraging (capped at 2 per city)
     let hState = createGame(makeConfig({ humanFaction: 'humans' }));
     const hPlayer = getPlayer(hState, 'player_humans')!;
     const hCap = getPlayerCities(hState, hPlayer.id)[0];
-    hPlayer.gold = 20;
+    hPlayer.gold = 30;
     hPlayer.techs.push('humans_foraging');
-    const openTile = hState.tiles.find((t) => t.cityId === hCap.id && !t.isCityCenter)!;
-    openTile.terrain = 'plains';
-    openTile.resource = null;
-    openTile.improvement = null;
-    const buildRes = applyAction(hState, {
+    const openTiles = hState.tiles.filter((t) => t.cityId === hCap.id && !t.isCityCenter).slice(0, 3);
+    for (const t of openTiles) {
+      t.terrain = 'plains';
+      t.resource = null;
+      t.improvement = null;
+    }
+    const build1 = applyAction(hState, {
       type: 'BUILD_IMPROVEMENT',
-      coord: { x: openTile.x, y: openTile.y },
+      coord: { x: openTiles[0].x, y: openTiles[0].y },
       improvement: 'homestead',
     });
-    expect(getTile(buildRes.state, openTile.x, openTile.y)?.improvement).toBe('homestead');
-    expect(buildRes.state.cities[hCap.id].population).toBe(1);
+    expect(getTile(build1.state, openTiles[0].x, openTiles[0].y)?.improvement).toBe('homestead');
+    expect(build1.state.cities[hCap.id].population).toBe(1);
 
-    // Orc Combat-Pop: 2 enemy kills -> +1 Pop to nearest Orc city!
+    const build2 = applyAction(build1.state, {
+      type: 'BUILD_IMPROVEMENT',
+      coord: { x: openTiles[1].x, y: openTiles[1].y },
+      improvement: 'homestead',
+    });
+    expect(getTile(build2.state, openTiles[1].x, openTiles[1].y)?.improvement).toBe('homestead');
+
+    // 3rd Homestead in the same city must be blocked with "Max 2 per city"
+    const thirdOpts = getTileActionOptions(build2.state, hPlayer.id, openTiles[2].x, openTiles[2].y);
+    const thirdHomestead = thirdOpts.find((o) => o.id === 'build_homestead');
+    expect(thirdHomestead?.enabled).toBe(false);
+    expect(thirdHomestead?.disabledReason).toBe('Max 2 per city');
+    const build3 = applyAction(build2.state, {
+      type: 'BUILD_IMPROVEMENT',
+      coord: { x: openTiles[2].x, y: openTiles[2].y },
+      improvement: 'homestead',
+    });
+    expect(getTile(build3.state, openTiles[2].x, openTiles[2].y)?.improvement).toBeNull();
+
+    // Orc Combat-Pop: 3 enemy kills -> +1 Pop to nearest Orc city (NOT 2 kills!)
     let oState = createGame(makeConfig({ humanFaction: 'orcs' }));
     const oPlayer = getPlayer(oState, 'player_orcs')!;
     const oCap = getPlayerCities(oState, oPlayer.id)[0];
     clearUnits(oState);
-    for (let x = 3; x <= 8; x++) {
+    for (let x = 2; x <= 10; x++) {
       const t = getTile(oState, x, 5)!;
       t.terrain = 'plains';
       oPlayer.revealedTiles[tileIndex(x, 5, oState.mapSize)] = true;
     }
-    const orc1 = spawnUnit(oState, oPlayer.id, 'warrior', 4, 5, { maxHp: 15, hp: 15 });
-    const orc2 = spawnUnit(oState, oPlayer.id, 'warrior', 6, 5, { maxHp: 15, hp: 15 });
-    const foe1 = spawnUnit(oState, 'player_humans', 'warrior', 5, 5, { maxHp: 10, hp: 1 });
-    const foe2 = spawnUnit(oState, 'player_elves', 'warrior', 7, 5, { maxHp: 10, hp: 1 });
+    const orc1 = spawnUnit(oState, oPlayer.id, 'warrior', 3, 5, { maxHp: 15, hp: 15 });
+    const orc2 = spawnUnit(oState, oPlayer.id, 'warrior', 5, 5, { maxHp: 15, hp: 15 });
+    const orc3 = spawnUnit(oState, oPlayer.id, 'warrior', 7, 5, { maxHp: 15, hp: 15 });
+    const foe1 = spawnUnit(oState, 'player_humans', 'warrior', 4, 5, { maxHp: 10, hp: 1 });
+    const foe2 = spawnUnit(oState, 'player_elves', 'warrior', 6, 5, { maxHp: 10, hp: 1 });
+    const foe3 = spawnUnit(oState, 'player_dwarves', 'warrior', 8, 5, { maxHp: 10, hp: 1 });
 
     const k1 = applyAction(oState, { type: 'ATTACK_UNIT', attackerId: orc1.id, defenderId: foe1.id });
     expect(getPlayer(k1.state, oPlayer.id)?.orcKillCounter).toBe(1);
@@ -189,8 +215,13 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
 
     const k2 = applyAction(k1.state, { type: 'ATTACK_UNIT', attackerId: orc2.id, defenderId: foe2.id });
     expect(getPlayer(k2.state, oPlayer.id)?.orcKillCounter).toBe(2);
-    expect(k2.state.cities[oCap.id].population).toBe(1);
-    expect(k2.events.some((e) => e.type === 'COMBAT_POP_GAINED')).toBe(true);
+    expect(k2.state.cities[oCap.id].population).toBe(0);
+    expect(k2.events.some((e) => e.type === 'COMBAT_POP_GAINED')).toBe(false);
+
+    const k3 = applyAction(k2.state, { type: 'ATTACK_UNIT', attackerId: orc3.id, defenderId: foe3.id });
+    expect(getPlayer(k3.state, oPlayer.id)?.orcKillCounter).toBe(3);
+    expect(k3.state.cities[oCap.id].population).toBe(1);
+    expect(k3.events.some((e) => e.type === 'COMBAT_POP_GAINED')).toBe(true);
   });
 
   it('Taylor Pick #1 & EL-11: Orc capture scorches 3x3 to ash, keeps Mountains/Roads, burns enemy buildings for +2★, never shrinks city, and Elf recapture heals ash to green', () => {
@@ -268,7 +299,7 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     expect(elfRes.events.some((e) => e.type === 'LAND_PURIFIED')).toBe(true);
   });
 
-  it('EL-08 & EL-09: Windmill 1/city cap, Bastion Walls free Lv2+ walls & cap 4, Ash Kiln on plains, Elves Starlight Wisdom -1★ on techs & units', () => {
+  it('EL-08 & EL-09: Windmill 1/city cap, Bastion Walls free Lv2+ walls & cap 4, Ash Kiln Wasteland-only & max 2/city, Elves Starlight Wisdom -1★ on techs & units', () => {
     // Windmill max 1 per city
     const hState = createGame(makeConfig({ humanFaction: 'humans' }));
     const hPlayer = getPlayer(hState, 'player_humans')!;
@@ -293,22 +324,56 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     const wallRes = applyAction(hState, { type: 'RESEARCH_TECH', techId: 'humans_bastion_walls' });
     expect(wallRes.state.cities[hCap.id].hasWalls).toBe(true);
 
-    // Orc Ash Kiln (slag_pit) allowed on plains AND wasteland
+    // Orc Ash Kiln (slag_pit): 4★, Wasteland-only (rejected on plains), max 2 per city
+    expect(IMPROVEMENT_DEFINITIONS.slag_pit.cost).toBe(4);
+    expect(IMPROVEMENT_DEFINITIONS.slag_pit.allowedTerrains).toEqual(['wasteland']);
+    expect(IMPROVEMENT_DEFINITIONS.slag_pit.maxPerCity).toBe(2);
+
     const oState = createGame(makeConfig({ humanFaction: 'orcs' }));
     const oPlayer = getPlayer(oState, 'player_orcs')!;
     const oCap = getPlayerCities(oState, oPlayer.id)[0];
-    oPlayer.gold = 20;
+    oPlayer.gold = 30;
     oPlayer.techs.push('orcs_ash_kilns');
-    const oPlain = oState.tiles.find((t) => t.cityId === oCap.id && !t.isCityCenter)!;
-    oPlain.terrain = 'plains';
-    oPlain.improvement = null;
-    oPlain.resource = null;
-    const kilnRes = applyAction(oState, {
+    const oTiles = oState.tiles.filter((t) => t.cityId === oCap.id && !t.isCityCenter).slice(0, 4);
+    oTiles[0].terrain = 'plains';
+    oTiles[0].improvement = null;
+    oTiles[0].resource = null;
+    const plainKilnAttempt = applyAction(oState, {
       type: 'BUILD_IMPROVEMENT',
-      coord: { x: oPlain.x, y: oPlain.y },
+      coord: { x: oTiles[0].x, y: oTiles[0].y },
       improvement: 'slag_pit',
     });
-    expect(getTile(kilnRes.state, oPlain.x, oPlain.y)?.improvement).toBe('slag_pit');
+    expect(getTile(plainKilnAttempt.state, oTiles[0].x, oTiles[0].y)?.improvement).toBeNull();
+
+    for (let i = 1; i <= 3; i++) {
+      oTiles[i].terrain = 'wasteland';
+      oTiles[i].improvement = null;
+      oTiles[i].resource = null;
+    }
+    const kiln1 = applyAction(oState, {
+      type: 'BUILD_IMPROVEMENT',
+      coord: { x: oTiles[1].x, y: oTiles[1].y },
+      improvement: 'slag_pit',
+    });
+    expect(getTile(kiln1.state, oTiles[1].x, oTiles[1].y)?.improvement).toBe('slag_pit');
+    const kiln2 = applyAction(kiln1.state, {
+      type: 'BUILD_IMPROVEMENT',
+      coord: { x: oTiles[2].x, y: oTiles[2].y },
+      improvement: 'slag_pit',
+    });
+    expect(getTile(kiln2.state, oTiles[2].x, oTiles[2].y)?.improvement).toBe('slag_pit');
+
+    const thirdKilnOpt = getTileActionOptions(kiln2.state, oPlayer.id, oTiles[3].x, oTiles[3].y).find(
+      (o) => o.id === 'build_slag_pit',
+    );
+    expect(thirdKilnOpt?.enabled).toBe(false);
+    expect(thirdKilnOpt?.disabledReason).toBe('Max 2 per city');
+    const kiln3 = applyAction(kiln2.state, {
+      type: 'BUILD_IMPROVEMENT',
+      coord: { x: oTiles[3].x, y: oTiles[3].y },
+      improvement: 'slag_pit',
+    });
+    expect(getTile(kiln3.state, oTiles[3].x, oTiles[3].y)?.improvement).toBeNull();
 
     // EL-09: Elves Starlight Wisdom discounts both techs & units by -1★ (min 2★)
     const eState = createGame(makeConfig({ humanFaction: 'elves' }));
@@ -381,5 +446,214 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     expect(getPlayer(state, player.id)!.gold).toBe(36); // 48 - 12
     expect(state.cities[cap.id].level).toBe(2); // leveled up from 2/2 pop!
     expect(fest2.events.some((e) => e.type === 'CITY_FESTIVAL_HOSTED')).toBe(true);
+  });
+
+  it('Dogfood Fix #1: Ancient Ruins NEVER add city population or upgrade cities across 100 seeded trials and grant gold/tech/map/warrior cleanly', () => {
+    const seenRewards = new Set<string>();
+    for (let trial = 0; trial < 100; trial++) {
+      const faction = ALL_FACTIONS[trial % ALL_FACTIONS.length];
+      const state = createGame(makeConfig({ humanFaction: faction, seed: 9000 + trial }));
+      const player = getPlayer(state, `player_${faction}`)!;
+      const cap = getPlayerCities(state, player.id)[0];
+      const popBefore = cap.population;
+      const levelBefore = cap.level;
+      const goldBefore = player.gold;
+      const unitsBefore = Object.values(state.units).filter((u) => u.ownerId === player.id).length;
+
+      // Place explorer on a central ruins tile with open adjacent plains and nearby fog
+      clearUnits(state);
+      const rx = 8;
+      const ry = 8;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const t = getTile(state, rx + dx, ry + dy)!;
+          t.terrain = 'plains';
+          t.resource = null;
+          t.unitId = null;
+          player.revealedTiles[tileIndex(rx + dx, ry + dy, state.mapSize)] = true;
+        }
+      }
+      // Guarantee at least one hidden tile within radius 3 so 'map' is eligible
+      player.revealedTiles[tileIndex(rx + 3, ry + 3, state.mapSize)] = false;
+      getTile(state, rx, ry)!.resource = 'ruins';
+
+      const explorer = spawnUnit(state, player.id, 'warrior', rx, ry, { canExploreRuins: true });
+      state.rngState = 101 + trial * 17;
+
+      const res = applyAction(state, { type: 'EXPLORE_RUINS', unitId: explorer.id });
+      const ruinEv = res.events.find((e) => e.type === 'RUINS_CLAIMED');
+      expect(ruinEv).toBeDefined();
+      expect(res.events.some((e) => e.type === 'CITY_LEVELED')).toBe(false);
+
+      // City population & level MUST be strictly untouched!
+      expect(res.state.cities[cap.id].population).toBe(popBefore);
+      expect(res.state.cities[cap.id].level).toBe(levelBefore);
+
+      if (ruinEv && ruinEv.type === 'RUINS_CLAIMED') {
+        seenRewards.add(ruinEv.rewardKind);
+        if (ruinEv.rewardKind === 'gold') {
+          const expectedGold = faction === 'humans' ? 7 : 5;
+          expect(ruinEv.amount).toBe(expectedGold);
+          expect(getPlayer(res.state, player.id)!.gold).toBe(goldBefore + expectedGold);
+        } else if (ruinEv.rewardKind === 'tech') {
+          expect(ruinEv.techId).toBeDefined();
+          expect(getPlayer(res.state, player.id)!.techs).toContain(ruinEv.techId!);
+        } else if (ruinEv.rewardKind === 'map') {
+          expect(ruinEv.revealedCount).toBeGreaterThan(0);
+          expect(
+            getPlayer(res.state, player.id)!.revealedTiles[
+              tileIndex(rx + 3, ry + 3, res.state.mapSize)
+            ],
+          ).toBe(true);
+        } else if (ruinEv.rewardKind === 'warrior') {
+          expect(ruinEv.unitId).toBeDefined();
+          const spawned = res.state.units[ruinEv.unitId!];
+          expect(spawned).toBeDefined();
+          expect(spawned.type).toBe('warrior');
+          expect(spawned.ownerId).toBe(player.id);
+          const unitsAfter = Object.values(res.state.units).filter(
+            (u) => u.ownerId === player.id,
+          ).length;
+          expect(unitsAfter).toBe(unitsBefore + 1);
+        }
+      }
+    }
+    expect(seenRewards).toEqual(new Set(['gold', 'tech', 'map', 'warrior']));
+  });
+
+  it('Dogfood Fix #2: Rebalanced building costs (Farm 5★, Mine 5★, Sanctuary 5★, Tree-Singing 4★ & 0 instant pop, Sanctuary +2 in Ancient Woods vs +1 in Forest)', () => {
+    expect(IMPROVEMENT_DEFINITIONS.farm.cost).toBe(5);
+    expect(IMPROVEMENT_DEFINITIONS.mine.cost).toBe(5);
+    expect(IMPROVEMENT_DEFINITIONS.sanctuary.cost).toBe(5);
+    expect(PLANT_WOODS_COST).toBe(4);
+
+    // Elves Tree-Singing: costs 4★, plants ancient_woods, adds 0 instant Pop
+    const eState = createGame(makeConfig({ humanFaction: 'elves' }));
+    const ePlayer = getPlayer(eState, 'player_elves')!;
+    const eCap = getPlayerCities(eState, ePlayer.id)[0];
+    ePlayer.gold = 30;
+    ePlayer.techs.push('elves_tree_singing', 'elves_sanctuaries');
+
+    const cityTiles = eState.tiles.filter((t) => t.cityId === eCap.id && !t.isCityCenter);
+    const plainTile = cityTiles[0];
+    plainTile.terrain = 'plains';
+    plainTile.resource = null;
+    plainTile.improvement = null;
+
+    const forestTile = cityTiles[1];
+    forestTile.terrain = 'forest';
+    forestTile.resource = null;
+    forestTile.improvement = null;
+
+    const popBefore = eCap.population;
+    const plantRes = applyAction(eState, {
+      type: 'PLANT_ANCIENT_WOODS',
+      coord: { x: plainTile.x, y: plainTile.y },
+    });
+    expect(getPlayer(plantRes.state, ePlayer.id)!.gold).toBe(26); // 30 - 4★
+    expect(getTile(plantRes.state, plainTile.x, plainTile.y)!.terrain).toBe('ancient_woods');
+    expect(plantRes.state.cities[eCap.id].population).toBe(popBefore); // 0 instant Pop!
+    const woodsEv = plantRes.events.find((e) => e.type === 'WOODS_PLANTED');
+    expect(woodsEv && woodsEv.type === 'WOODS_PLANTED' ? woodsEv.popGained : -1).toBe(0);
+
+    // Sanctuary: +2 Pop on ancient_woods vs +1 Pop on regular forest, preserving Ancient Woods star bonus!
+    expect(getImprovementPopGain(plantRes.state, plainTile.x, plainTile.y, 'sanctuary')).toBe(2);
+    expect(getImprovementPopGain(plantRes.state, forestTile.x, forestTile.y, 'sanctuary')).toBe(1);
+
+    const incomeBeforeSanctuary = calculatePlayerIncome(plantRes.state, ePlayer.id);
+    const sancAncient = applyAction(plantRes.state, {
+      type: 'BUILD_IMPROVEMENT',
+      coord: { x: plainTile.x, y: plainTile.y },
+      improvement: 'sanctuary',
+    });
+    expect(getPlayer(sancAncient.state, ePlayer.id)!.gold).toBe(21); // 26 - 5★
+    expect(sancAncient.state.cities[eCap.id].level).toBe(2); // 0 + 2 Pop -> Level 2!
+    // Preserves Ancient Woods star bonus (income increased by +1 from Lv2 city, NOT reduced by losing Ancient Woods)
+    expect(calculatePlayerIncome(sancAncient.state, ePlayer.id)).toBe(incomeBeforeSanctuary + 1);
+
+    const popAfterLv2 = sancAncient.state.cities[eCap.id].population;
+    const sancForest = applyAction(sancAncient.state, {
+      type: 'BUILD_IMPROVEMENT',
+      coord: { x: forestTile.x, y: forestTile.y },
+      improvement: 'sanctuary',
+    });
+    expect(getPlayer(sancForest.state, ePlayer.id)!.gold).toBe(16); // 21 - 5★
+    expect(sancForest.state.cities[eCap.id].population).toBe(popAfterLv2 + 1); // +1 Pop on regular forest!
+  });
+
+  it('Dogfood Fix #3: Orcs and Elves CANNOT harvest Berries/Game on Turn 1 until Foraging; Dwarves have zero resource overlap between Shield-Delving and Foraging', () => {
+    expect(TECH_DEFINITIONS.orcs_pillage.unlocksResources).toEqual([]);
+    expect(TECH_DEFINITIONS.elves_starlight_lore.unlocksResources).toEqual([]);
+    expect(TECH_DEFINITIONS.dwarves_shield_delving.unlocksResources).toEqual(['ore', 'mithril']);
+    expect(TECH_DEFINITIONS.dwarves_foraging.unlocksResources).toEqual(['berries', 'game']);
+    expect(TECH_DEFINITIONS.dwarves_foraging.unlocksImprovements).toEqual(['homestead']);
+
+    // Orcs & Elves blocked from harvesting Berries & Game on Turn 1
+    for (const [faction, foragingTech] of [
+      ['orcs', 'orcs_foraging'],
+      ['elves', 'elves_foraging'],
+    ] as const) {
+      const state = createGame(makeConfig({ humanFaction: faction }));
+      const player = getPlayer(state, `player_${faction}`)!;
+      const cap = getPlayerCities(state, player.id)[0];
+      player.gold = 20;
+      const tiles = state.tiles.filter((t) => t.cityId === cap.id && !t.isCityCenter);
+      tiles[0].terrain = 'plains';
+      tiles[0].resource = 'berries';
+      tiles[1].terrain = 'forest';
+      tiles[1].resource = 'game';
+
+      const berryOpt = getTileActionOptions(state, player.id, tiles[0].x, tiles[0].y).find(
+        (o) => o.id === 'harvest_berries',
+      );
+      expect(berryOpt?.enabled).toBe(false);
+      expect(berryOpt?.requiredTechId).toBe(foragingTech);
+
+      const gameOpt = getTileActionOptions(state, player.id, tiles[1].x, tiles[1].y).find(
+        (o) => o.id === 'harvest_game',
+      );
+      expect(gameOpt?.enabled).toBe(false);
+      expect(gameOpt?.requiredTechId).toBe(foragingTech);
+
+      // Attempting direct HARVEST_TILE before Foraging is a no-op
+      const blockedRes = applyAction(state, {
+        type: 'HARVEST_TILE',
+        coord: { x: tiles[0].x, y: tiles[0].y },
+      });
+      expect(getTile(blockedRes.state, tiles[0].x, tiles[0].y)!.resource).toBe('berries');
+
+      // After researching Foraging, both Berries and Game become harvestable!
+      const researched = applyAction(state, { type: 'RESEARCH_TECH', techId: foragingTech }).state;
+      const berryAfter = getTileActionOptions(researched, player.id, tiles[0].x, tiles[0].y).find(
+        (o) => o.id === 'harvest_berries',
+      );
+      const gameAfter = getTileActionOptions(researched, player.id, tiles[1].x, tiles[1].y).find(
+        (o) => o.id === 'harvest_game',
+      );
+      expect(berryAfter?.enabled).toBe(true);
+      expect(gameAfter?.enabled).toBe(true);
+    }
+
+    // Dwarves CAN harvest Ore on Turn 1, CANNOT harvest Berries until dwarves_foraging
+    const dState = createGame(makeConfig({ humanFaction: 'dwarves' }));
+    const dPlayer = getPlayer(dState, 'player_dwarves')!;
+    const dCap = getPlayerCities(dState, dPlayer.id)[0];
+    dPlayer.gold = 20;
+    const dTiles = dState.tiles.filter((t) => t.cityId === dCap.id && !t.isCityCenter);
+    dTiles[0].terrain = 'mountain';
+    dTiles[0].resource = 'ore';
+    dTiles[1].terrain = 'plains';
+    dTiles[1].resource = 'berries';
+
+    expect(
+      getTileActionOptions(dState, dPlayer.id, dTiles[0].x, dTiles[0].y).find(
+        (o) => o.id === 'harvest_ore',
+      )?.enabled,
+    ).toBe(true);
+    const dBerry = getTileActionOptions(dState, dPlayer.id, dTiles[1].x, dTiles[1].y).find(
+      (o) => o.id === 'harvest_berries',
+    );
+    expect(dBerry?.enabled).toBe(false);
+    expect(dBerry?.requiredTechId).toBe('dwarves_foraging');
   });
 });

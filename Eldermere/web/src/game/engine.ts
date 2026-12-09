@@ -35,6 +35,7 @@ import {
   getImprovementPopGain,
   getNeighbors8,
   getPlayer,
+  getPlayerAge,
   getPlayerCities,
   getPromoteUnitCost,
   getSuperpowerCost,
@@ -211,9 +212,9 @@ function awardOrcCombatKill(
     amount: killSpoils,
   });
 
-  // EL-07 Orc Combat-Pop: every 2 enemy kills grants +1 Pop to nearest owned Orc city
+  // Orc Combat-Pop: every 3 enemy kills grants +1 Pop to nearest owned Orc city
   orcPlayer.orcKillCounter = (orcPlayer.orcKillCounter ?? 0) + 1;
-  if (orcPlayer.orcKillCounter % 2 === 0) {
+  if (orcPlayer.orcKillCounter % 3 === 0) {
     const ownedCities = getPlayerCities(state, orcPlayer.id);
     if (ownedCities.length > 0) {
       let nearest = ownedCities[0];
@@ -336,68 +337,134 @@ function claimRuinsIfPresent(
 
   tile.resource = null;
 
-  const unresearchedT1: TechId[] = getFactionTechs(player.faction)
-    .filter((t) => t.tier === 1 && !hasTech(player, t.id))
+  const playerAge = getPlayerAge(player);
+  const eligibleTechs: TechId[] = getFactionTechs(player.faction)
+    .filter((t) => t.tier <= playerAge && !hasTech(player, t.id))
     .map((t) => t.id);
 
-  const ownedCities = getPlayerCities(state, player.id);
+  // Check if a Scout Map Reveal (radius 3) would uncover any hidden fog tiles
+  let hasUnrevealedNearby = false;
+  for (let dy = -3; dy <= 3 && !hasUnrevealedNearby; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= state.mapSize || ny >= state.mapSize) continue;
+      if (!player.revealedTiles[tileIndex(nx, ny, state.mapSize)]) {
+        hasUnrevealedNearby = true;
+        break;
+      }
+    }
+  }
 
-  const options: ('gold' | 'tech' | 'population')[] = ['gold'];
-  if (unresearchedT1.length > 0) options.push('tech');
-  if (ownedCities.length > 0) options.push('population');
+  // Check if an adjacent open passable tile can welcome a Lost Warrior
+  const allowMountains = canPassMountains(player);
+  const openSpawnTiles = getNeighbors8(state, x, y).filter(
+    (n) =>
+      n.terrain !== 'water' &&
+      (n.terrain !== 'mountain' || allowMountains) &&
+      n.unitId === null,
+  );
+
+  // Ancient Ruins NEVER add city population or upgrade cities — only exploration rewards!
+  const options: ('gold' | 'tech' | 'map' | 'warrior')[] = ['gold'];
+  if (eligibleTechs.length > 0) options.push('tech');
+  if (hasUnrevealedNearby) options.push('map');
+  if (openSpawnTiles.length > 0) options.push('warrior');
 
   const roll = nextInt(state.rngState, 0, options.length - 1);
   state.rngState = roll.nextState;
   const choice = options[roll.value];
 
   if (choice === 'gold') {
-    const baseGold = 5;
-    player.gold += baseGold;
+    const cacheGold = player.faction === 'humans' ? 7 : 5;
+    player.gold += cacheGold;
     events.push({
       type: 'RUINS_CLAIMED',
       coord: { x, y },
       playerId: player.id,
       rewardKind: 'gold',
-      amount: baseGold,
+      amount: cacheGold,
     });
   } else if (choice === 'tech') {
-    const tRoll = nextInt(state.rngState, 0, unresearchedT1.length - 1);
-    state.rngState = tRoll.nextState;
-    const techId = unresearchedT1[tRoll.value];
-    player.techs.push(techId);
-    events.push({
-      type: 'RUINS_CLAIMED',
-      coord: { x, y },
-      playerId: player.id,
-      rewardKind: 'tech',
-      techId,
-    });
-    events.push({
-      type: 'TECH_RESEARCHED',
-      playerId: player.id,
-      techId,
-      cost: 0,
-    });
-  } else {
-    // Nearest owned city gets +3 Pop
-    let nearest = ownedCities[0];
-    let bestDist = chebyshevDist({ x, y }, nearest);
-    for (let i = 1; i < ownedCities.length; i++) {
-      const d = chebyshevDist({ x, y }, ownedCities[i]);
-      if (d < bestDist) {
-        bestDist = d;
-        nearest = ownedCities[i];
-      }
+    if (eligibleTechs.length > 0) {
+      const tRoll = nextInt(state.rngState, 0, eligibleTechs.length - 1);
+      state.rngState = tRoll.nextState;
+      const techId = eligibleTechs[tRoll.value];
+      player.techs.push(techId);
+      events.push({
+        type: 'RUINS_CLAIMED',
+        coord: { x, y },
+        playerId: player.id,
+        rewardKind: 'tech',
+        techId,
+      });
+      events.push({
+        type: 'TECH_RESEARCHED',
+        playerId: player.id,
+        techId,
+        cost: 0,
+      });
+    } else {
+      const fallbackGold = 6;
+      player.gold += fallbackGold;
+      events.push({
+        type: 'RUINS_CLAIMED',
+        coord: { x, y },
+        playerId: player.id,
+        rewardKind: 'gold',
+        amount: fallbackGold,
+      });
+    }
+  } else if (choice === 'map') {
+    const revealed = revealRadius(state, player, x, y, 3);
+    if (revealed.length > 0) {
+      events.push({
+        type: 'TILES_REVEALED',
+        playerId: player.id,
+        coords: revealed,
+      });
     }
     events.push({
       type: 'RUINS_CLAIMED',
       coord: { x, y },
       playerId: player.id,
-      rewardKind: 'population',
-      amount: 3,
-      cityId: nearest.id,
+      rewardKind: 'map',
+      revealedCount: revealed.length,
     });
-    addCityPopulation(state, nearest, 3, events);
+  } else {
+    const sRoll = nextInt(state.rngState, 0, openSpawnTiles.length - 1);
+    state.rngState = sRoll.nextState;
+    const spawnTile = openSpawnTiles[sRoll.value];
+    const lostWarrior = createUnitEntity(
+      state,
+      player.id,
+      'warrior',
+      spawnTile.x,
+      spawnTile.y,
+      null,
+      { ready: false },
+    );
+    const vis = revealRadius(
+      state,
+      player,
+      spawnTile.x,
+      spawnTile.y,
+      getUnitVisionRadius(state, player, spawnTile.x, spawnTile.y),
+    );
+    if (vis.length > 0) {
+      events.push({
+        type: 'TILES_REVEALED',
+        playerId: player.id,
+        coords: vis,
+      });
+    }
+    events.push({
+      type: 'RUINS_CLAIMED',
+      coord: { x, y },
+      playerId: player.id,
+      rewardKind: 'warrior',
+      unitId: lostWarrior.id,
+    });
   }
 }
 
@@ -1342,11 +1409,9 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         type: 'WOODS_PLANTED',
         coord: { ...action.coord },
         cityId: city.id,
-        popGained: 1,
+        popGained: 0,
         playerId: activePlayer.id,
       });
-
-      addCityPopulation(next, city, 1, events);
       break;
     }
 

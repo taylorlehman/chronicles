@@ -127,32 +127,41 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         expect(enemyUnit.ownerId).not.toBe(human.id);
         expect(enemyUnit.hp).toBe(6);
 
-        // Humans start with Riding (not Foraging), so Step 3 (Codex) unlocks Foraging before Step 4 (Upgrade)
-        if (faction === 'humans') {
-          expect(human.techs).toEqual(['humans_riding']);
-          expect(state.units[scenario.starterUnitId].type).toBe('rider');
+        // Humans, Orcs, and Elves start without Berry/Game harvesting, so Step 3 (Codex) unlocks Foraging before Step 4 (Upgrade)
+        const foragingByFaction: Partial<
+          Record<FactionId, 'humans_foraging' | 'orcs_foraging' | 'elves_foraging'>
+        > = {
+          humans: 'humans_foraging',
+          orcs: 'orcs_foraging',
+          elves: 'elves_foraging',
+        };
+        const foragingTech = foragingByFaction[faction];
+        if (foragingTech) {
           for (const resCoord of scenario.resourceCoords) {
             const tile = getTile(state, resCoord.x, resCoord.y)!;
             expect(tile.cityId).toBe(capital!.id);
             const options = getTileActionOptions(state, human.id, resCoord.x, resCoord.y);
-            const harvestOpt = options.find((o) => o.id === 'harvest_berries');
+            const harvestOpt = options.find((o) => o.id.startsWith('harvest_'));
             expect(harvestOpt).toBeDefined();
             expect(harvestOpt!.enabled).toBe(false);
-            expect(harvestOpt!.requiredTechId).toBe('humans_foraging');
+            expect(harvestOpt!.requiredTechId).toBe(foragingTech);
           }
 
-          expect(canResearchTech(state, human.id, 'humans_foraging')).toBe(true);
+          expect(canResearchTech(state, human.id, foragingTech)).toBe(true);
           const gatheringRes = applyAction(state, {
             type: 'RESEARCH_TECH',
-            techId: 'humans_foraging',
+            techId: foragingTech,
           });
           expect(
             gatheringRes.events.some(
-              (e) => e.type === 'TECH_RESEARCHED' && e.techId === 'humans_foraging',
+              (e) => e.type === 'TECH_RESEARCHED' && e.techId === foragingTech,
             ),
           ).toBe(true);
           state = gatheringRes.state;
-          expect(state.players[0].techs).toEqual(['humans_riding', 'humans_foraging']);
+          expect(state.players[0].techs).toEqual([
+            FACTION_DEFINITIONS[faction].startingTech,
+            foragingTech,
+          ]);
           expect(getPlayerAge(state.players[0])).toBe(2);
           expect(state.players[0].gold).toBe(7);
         }
@@ -262,8 +271,8 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         state = captureRes.state;
         expect(getPlayerCities(state, human.id)).toHaveLength(2);
 
-        // Non-human factions unlock their first Codex tech after capturing the Village
-        if (faction !== 'humans') {
+        // Dwarves harvest Ore on Turn 1 and unlock their first Codex tech after capturing the Village
+        if (faction === 'dwarves') {
           const targetTech = getFactionTechs(faction).find(
             (t) => t.tier === 1 && canResearchTech(state, human.id, t.id),
           );
@@ -441,8 +450,10 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
       };
     }
 
-    it('orders Humans steps with codex at 3/9 before upgrade at 4/9 while preserving default order for other factions', () => {
-      expect(getTutorialStepOrder('humans')).toEqual(HUMANS_TUTORIAL_STEP_ORDER);
+    it('orders Humans, Orcs, and Elves steps with codex at 3/9 before upgrade at 4/9 while Dwarves keep default order', () => {
+      for (const faction of ['humans', 'orcs', 'elves'] as const) {
+        expect(getTutorialStepOrder(faction)).toEqual(HUMANS_TUTORIAL_STEP_ORDER);
+      }
       expect(HUMANS_TUTORIAL_STEP_ORDER).toEqual([
         'crown',
         'stars',
@@ -455,9 +466,7 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         'end_turn',
       ]);
 
-      for (const faction of ['orcs', 'elves', 'dwarves'] as const) {
-        expect(getTutorialStepOrder(faction)).toEqual(DEFAULT_TUTORIAL_STEP_ORDER);
-      }
+      expect(getTutorialStepOrder('dwarves')).toEqual(DEFAULT_TUTORIAL_STEP_ORDER);
 
       const dom = installMockDom();
       try {
@@ -492,10 +501,10 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         expect(tutorial.getStepIndex()).toBe(3);
         expect(bannerEl.innerHTML).toContain('4 / 9');
 
-        tutorial.setContext({ faction: 'elves', resourceThumbKey: 'berries', resourceLabel: 'Berries' });
+        tutorial.setContext({ faction: 'dwarves', resourceThumbKey: 'ore', resourceLabel: 'Ore Vein' });
         tutorial.start('stars');
-        const elfNextBtn = bannerEl.querySelector('[data-tutorial-next]')!;
-        elfNextBtn.dispatch('click');
+        const dwarfNextBtn = bannerEl.querySelector('[data-tutorial-next]')!;
+        dwarfNextBtn.dispatch('click');
         expect(tutorial.getStage()).toBe('upgrade');
         expect(tutorial.getStepIndex()).toBe(2);
         expect(bannerEl.innerHTML).toContain('3 / 9');

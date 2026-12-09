@@ -116,6 +116,7 @@ import { TechModal, type TechModalViewModel } from './TechModal';
 import { TopBar } from './TopBar';
 import {
   TutorialController,
+  tutorialLearnsForagingFirst,
   type TutorialBannerContext,
   type TutorialStage,
 } from './TutorialController';
@@ -1847,7 +1848,7 @@ export class AppController {
       stage === 'stars' ||
       stage === 'upgrade' ||
       stage === 'train' ||
-      (stage === 'codex' && human?.faction === 'humans')
+      (stage === 'codex' && tutorialLearnsForagingFirst(human?.faction))
     ) {
       target = scenario.capitalCoord;
     } else if (stage === 'move') {
@@ -1931,8 +1932,10 @@ export class AppController {
         return 'Not so fast, Commander! Tap “Got It!” above so we can inspect your Stars next.';
       case 'stars': {
         const human = this.state ? getPlayer(this.state, this.humanPlayerId) : null;
-        return human?.faction === 'humans'
-          ? 'Not so fast, Commander! Tap “Got It!” above so we can unlock Field Foraging in your Codex first.'
+        const targetTechId = this.getTutorialTargetTechId();
+        const targetTechName = targetTechId ? TECH_DEFINITIONS[targetTechId]?.name : 'Foraging';
+        return tutorialLearnsForagingFirst(human?.faction)
+          ? `Not so fast, Commander! Tap “Got It!” above so we can unlock ${targetTechName} in your Codex first.`
           : 'Not so fast, Commander! Tap “Got It!” above so we can grow your capital first.';
       }
       case 'upgrade': {
@@ -1950,7 +1953,7 @@ export class AppController {
         const targetTechId = this.getTutorialTargetTechId();
         const targetTechName = targetTechId ? TECH_DEFINITIONS[targetTechId]?.name : null;
         const human = this.state ? getPlayer(this.state, this.humanPlayerId) : null;
-        if (human?.faction === 'humans' && targetTechName) {
+        if (tutorialLearnsForagingFirst(human?.faction) && targetTechName) {
           return `Crack open the Codex medallion in the bottom-left and research ${targetTechName} so you can harvest berries!`;
         }
         return targetTechName
@@ -2002,8 +2005,14 @@ export class AppController {
     const human = getPlayer(this.state, this.humanPlayerId);
     if (!human) return null;
 
-    if (human.faction === 'humans' && canResearchTech(this.state, human.id, 'humans_foraging')) {
-      return 'humans_foraging';
+    const foragingByFaction: Partial<Record<FactionId, TechId>> = {
+      humans: 'humans_foraging',
+      orcs: 'orcs_foraging',
+      elves: 'elves_foraging',
+    };
+    const foragingTech = foragingByFaction[human.faction];
+    if (foragingTech && canResearchTech(this.state, human.id, foragingTech)) {
+      return foragingTech;
     }
     const factionTechs = getFactionTechs(human.faction);
     const target =
@@ -2114,7 +2123,9 @@ export class AppController {
         this.clearSelection();
         this.syncTutorialContext();
         const human = getPlayer(nextState, this.humanPlayerId);
-        const nextStage: TutorialStage = human?.faction === 'humans' ? 'train' : 'codex';
+        const nextStage: TutorialStage = tutorialLearnsForagingFirst(human?.faction)
+          ? 'train'
+          : 'codex';
         this.tutorial.setStage(nextStage, null);
         if (nextStage === 'train') {
           this.focusTutorialCameraForStage('train');
@@ -2131,7 +2142,9 @@ export class AppController {
         this.clearSelection();
         this.syncTutorialContext();
         const human = getPlayer(nextState, this.humanPlayerId);
-        const nextStage: TutorialStage = human?.faction === 'humans' ? 'upgrade' : 'train';
+        const nextStage: TutorialStage = tutorialLearnsForagingFirst(human?.faction)
+          ? 'upgrade'
+          : 'train';
         this.tutorial.setStage(nextStage, null);
         this.focusTutorialCameraForStage(nextStage);
         this.syncTutorialHighlights();
@@ -2928,26 +2941,25 @@ export class AppController {
 
   private showRuinsRewardToast(
     ev: Extract<GameEvent, { type: 'RUINS_CLAIMED' }>,
-    state: GameState,
+    _state: GameState,
   ): void {
     let rewardHtml = '';
     if (ev.rewardKind === 'gold') {
       const amount = ev.amount ?? 5;
-      rewardHtml = `<strong class="toast-reward-highlight">+${amount}${renderIcon('star', 'icon icon-sm icon-star')}</strong><span>Treasury Found</span>`;
+      rewardHtml = `<strong class="toast-reward-highlight">+${amount}${renderIcon('star', 'icon icon-sm icon-star')}</strong><span>Starlight Cache</span>`;
     } else if (ev.rewardKind === 'tech') {
       const techName = ev.techId ? (TECH_DEFINITIONS[ev.techId]?.name ?? ev.techId) : 'Ancient Lore';
       const safeName = techName
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
-      rewardHtml = `<strong class="toast-reward-highlight">${safeName}</strong><span>Lore Unlocked</span>`;
+      rewardHtml = `<strong class="toast-reward-highlight">${safeName}</strong><span>Ancient Knowledge</span>`;
+    } else if (ev.rewardKind === 'map') {
+      const count = ev.revealedCount ?? 0;
+      const tileWord = count === 1 ? 'Tile' : 'Tiles';
+      rewardHtml = `<strong class="toast-reward-highlight">Scout Map</strong><span>${count} ${tileWord} Revealed</span>`;
     } else {
-      const amount = ev.amount ?? 3;
-      const cityName = ev.cityId ? state.cities[ev.cityId]?.name : undefined;
-      const safeCity = cityName
-        ? cityName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        : 'Nearest City';
-      rewardHtml = `<strong class="toast-reward-highlight">+${amount} Pop</strong><span>to ${safeCity}</span>`;
+      rewardHtml = `<strong class="toast-reward-highlight">Lost Warrior</strong><span>Joined Your Ranks</span>`;
     }
 
     this.rewardToastEl.innerHTML = `

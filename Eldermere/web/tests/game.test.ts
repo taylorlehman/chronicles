@@ -1356,7 +1356,7 @@ describe('Disabled-State Action Queries (ActionOption)', () => {
     // Unlock Farming & Roadcraft, still only 1★ -> shows gold disabled reasons!
     player.techs.push('humans_farming', 'humans_roads');
     const brokeOpts = getTileActionOptions(state, player.id, tile.x, tile.y);
-    expect(brokeOpts.find((o) => o.id === 'build_farm')?.disabledReason).toContain('4');
+    expect(brokeOpts.find((o) => o.id === 'build_farm')?.disabledReason).toContain('5');
     expect(brokeOpts.find((o) => o.id === 'build_road')?.disabledReason).toContain('2');
 
     // Give gold & Foraging -> options become enabled!
