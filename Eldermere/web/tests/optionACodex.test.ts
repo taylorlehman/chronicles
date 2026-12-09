@@ -656,4 +656,113 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     expect(dBerry?.enabled).toBe(false);
     expect(dBerry?.requiredTechId).toBe('dwarves_foraging');
   });
+
+  it('Dogfood Enhancement: Orc Level 4 border_growth (5x5) scorches newly claimed outer territory to Orc ash, keeps Mountains/Roads/Orc buildings, plunders non-Orc buildings for +2★, and does NOT scorch for other civs', () => {
+    const state = createGame(makeConfig({ humanFaction: 'orcs', seed: 4242 }));
+    const orcPlayer = getPlayer(state, 'player_orcs')!;
+    const cap = getPlayerCities(state, orcPlayer.id)[0];
+    cap.level = 4;
+    cap.population = 1;
+    cap.pendingLevelRewards = [4];
+
+    const cx = cap.x;
+    const cy = cap.y;
+
+    // Pick valid outer-ring tiles (distance 2 from cap) inside map bounds & unclaimed
+    const outerTiles: { x: number; y: number }[] = [];
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
+        const t = getTile(state, cx + dx, cy + dy);
+        if (t && t.cityId === null) {
+          t.terrain = 'plains';
+          t.resource = null;
+          t.improvement = null;
+          t.hasRoad = false;
+          outerTiles.push({ x: t.x, y: t.y });
+        }
+      }
+    }
+    expect(outerTiles.length).toBeGreaterThanOrEqual(5);
+
+    // Stage specific outer-ring tiles: plain+farm, forest+road, mountain+ore, water, plain+sanctuary
+    const tFarm = getTile(state, outerTiles[0].x, outerTiles[0].y)!;
+    tFarm.terrain = 'plains';
+    tFarm.improvement = 'farm';
+
+    const tRoad = getTile(state, outerTiles[1].x, outerTiles[1].y)!;
+    tRoad.terrain = 'forest';
+    tRoad.hasRoad = true;
+
+    const tMountain = getTile(state, outerTiles[2].x, outerTiles[2].y)!;
+    tMountain.terrain = 'mountain';
+    tMountain.resource = 'ore';
+
+    const tWater = getTile(state, outerTiles[3].x, outerTiles[3].y)!;
+    tWater.terrain = 'water';
+
+    const tSanctuary = getTile(state, outerTiles[4].x, outerTiles[4].y)!;
+    tSanctuary.terrain = 'ancient_woods';
+    tSanctuary.improvement = 'sanctuary';
+
+    // Stage inner-ring Orc buildings (slag_pit & homestead) — must remain untouched!
+    const innerTiles = state.tiles.filter((t) => t.cityId === cap.id && !t.isCityCenter);
+    innerTiles[0].terrain = 'wasteland';
+    innerTiles[0].improvement = 'slag_pit';
+    innerTiles[1].terrain = 'wasteland';
+    innerTiles[1].improvement = 'homestead';
+
+    const goldBefore = orcPlayer.gold;
+    const res = applyAction(state, {
+      type: 'CHOOSE_CITY_REWARD',
+      cityId: cap.id,
+      reward: 'border_growth',
+    });
+    const after = res.state;
+
+    expect(after.cities[cap.id].borderRadius).toBe(2);
+    expect(after.cities[cap.id].population).toBe(1); // never shrinks!
+
+    // Outer non-water, non-mountain tiles turned to wasteland; Roads preserved; non-Orc buildings plundered for +2★ each
+    expect(getTile(after, tFarm.x, tFarm.y)!.terrain).toBe('wasteland');
+    expect(getTile(after, tFarm.x, tFarm.y)!.improvement).toBeNull();
+    expect(getTile(after, tRoad.x, tRoad.y)!.terrain).toBe('wasteland');
+    expect(getTile(after, tRoad.x, tRoad.y)!.hasRoad).toBe(true);
+    expect(getTile(after, tSanctuary.x, tSanctuary.y)!.terrain).toBe('wasteland');
+    expect(getTile(after, tSanctuary.x, tSanctuary.y)!.improvement).toBeNull();
+
+    // Mountain+Ore & Water untouched
+    expect(getTile(after, tMountain.x, tMountain.y)!.terrain).toBe('mountain');
+    expect(getTile(after, tMountain.x, tMountain.y)!.resource).toBe('ore');
+    expect(getTile(after, tWater.x, tWater.y)!.terrain).toBe('water');
+
+    // Inner Orc Ash Kiln & Homestead untouched
+    expect(getTile(after, innerTiles[0].x, innerTiles[0].y)!.improvement).toBe('slag_pit');
+    expect(getTile(after, innerTiles[1].x, innerTiles[1].y)!.improvement).toBe('homestead');
+
+    // +4★ plunder (farm + sanctuary) and SCORCHED_EARTH emitted
+    expect(getPlayer(after, orcPlayer.id)!.gold).toBe(goldBefore + 4);
+    const scorchEv = res.events.find((e) => e.type === 'SCORCHED_EARTH');
+    expect(scorchEv).toBeDefined();
+    if (scorchEv && scorchEv.type === 'SCORCHED_EARTH') {
+      expect(scorchEv.razedCount).toBe(2);
+      expect(scorchEv.plunderGold).toBe(4);
+      expect(scorchEv.scorchedCoords.length).toBeGreaterThanOrEqual(3);
+    }
+
+    // Non-Orc civs (Humans, Elves, Dwarves) do NOT scorch on border_growth
+    for (const faction of ['humans', 'elves', 'dwarves'] as const) {
+      const fState = createGame(makeConfig({ humanFaction: faction, seed: 4242 }));
+      const fPlayer = getPlayer(fState, `player_${faction}`)!;
+      const fCap = getPlayerCities(fState, fPlayer.id)[0];
+      fCap.level = 4;
+      fCap.pendingLevelRewards = [4];
+      const fRes = applyAction(fState, {
+        type: 'CHOOSE_CITY_REWARD',
+        cityId: fCap.id,
+        reward: 'border_growth',
+      });
+      expect(fRes.events.some((e) => e.type === 'SCORCHED_EARTH')).toBe(false);
+    }
+  });
 });

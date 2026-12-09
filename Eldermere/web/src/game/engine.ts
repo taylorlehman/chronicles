@@ -238,6 +238,73 @@ function awardOrcCombatKill(
   }
 }
 
+function applyOrcScorchedEarth(
+  state: GameState,
+  city: City,
+  orcPlayer: PlayerState,
+  radius: number,
+  events: GameEvent[],
+  options?: { onlyCityTiles?: boolean; preserveInnerHomesteads?: boolean },
+): void {
+  // Taylor Pick #1 (Option 1 — Burn for Bonus Stars):
+  // Ring turns to Orc ash ('wasteland'), keeping Mountains/Ore, Roads & Orc buildings untouched;
+  // non-Orc non-mountain buildings burn for +2★ instant plunder each; city.population never shrinks!
+  const scorchedCoords: Coord[] = [];
+  let razedCount = 0;
+  let plunderGold = 0;
+  const onlyCityTiles = options?.onlyCityTiles ?? false;
+  const preserveInnerHomesteads = options?.preserveInnerHomesteads ?? false;
+
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      const t = getTile(state, city.x + dx, city.y + dy);
+      if (!t) continue;
+      if (onlyCityTiles && t.cityId !== city.id) continue;
+      if (t.terrain === 'water' || t.terrain === 'mountain') continue;
+
+      if (t.terrain !== 'wasteland') {
+        t.terrain = 'wasteland';
+        scorchedCoords.push({ x: t.x, y: t.y });
+      }
+
+      const isInnerTile = Math.max(Math.abs(dx), Math.abs(dy)) <= 1;
+      const shouldBurnHomestead = !(preserveInnerHomesteads && isInnerTile);
+      if (
+        t.improvement === 'farm' ||
+        t.improvement === 'windmill' ||
+        t.improvement === 'sanctuary' ||
+        (t.improvement === 'homestead' && shouldBurnHomestead)
+      ) {
+        t.improvement = null;
+        razedCount += 1;
+        plunderGold += ORC_SCORCH_PLUNDER_PER_BUILDING;
+      }
+    }
+  }
+
+  if (plunderGold > 0) {
+    orcPlayer.gold += plunderGold;
+    events.push({
+      type: 'SPOILS_GAINED',
+      playerId: orcPlayer.id,
+      coord: { x: city.x, y: city.y },
+      amount: plunderGold,
+    });
+  }
+
+  if (scorchedCoords.length > 0 || razedCount > 0) {
+    events.push({
+      type: 'SCORCHED_EARTH',
+      cityId: city.id,
+      coord: { x: city.x, y: city.y },
+      playerId: orcPlayer.id,
+      scorchedCoords,
+      razedCount,
+      plunderGold,
+    });
+  }
+}
+
 function applyCaptureTerrainEffect(
   state: GameState,
   city: City,
@@ -245,58 +312,7 @@ function applyCaptureTerrainEffect(
   events: GameEvent[],
 ): void {
   if (capturer.faction === 'orcs') {
-    // Taylor Pick #1 (Option 1 — Burn for Bonus Stars):
-    // 3x3 ring turns to Orc ash ('wasteland'), keeping Mountains/Ore & Roads untouched;
-    // enemy non-mountain buildings burn for +2★ instant plunder each; city.population never shrinks!
-    const scorchedCoords: Coord[] = [];
-    let razedCount = 0;
-    let plunderGold = 0;
-
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const t = getTile(state, city.x + dx, city.y + dy);
-        if (!t) continue;
-        if (t.terrain === 'water' || t.terrain === 'mountain') continue;
-
-        if (t.terrain !== 'wasteland') {
-          t.terrain = 'wasteland';
-          scorchedCoords.push({ x: t.x, y: t.y });
-        }
-
-        if (
-          t.improvement === 'farm' ||
-          t.improvement === 'windmill' ||
-          t.improvement === 'sanctuary' ||
-          t.improvement === 'homestead'
-        ) {
-          t.improvement = null;
-          razedCount += 1;
-          plunderGold += ORC_SCORCH_PLUNDER_PER_BUILDING;
-        }
-      }
-    }
-
-    if (plunderGold > 0) {
-      capturer.gold += plunderGold;
-      events.push({
-        type: 'SPOILS_GAINED',
-        playerId: capturer.id,
-        coord: { x: city.x, y: city.y },
-        amount: plunderGold,
-      });
-    }
-
-    if (scorchedCoords.length > 0 || razedCount > 0) {
-      events.push({
-        type: 'SCORCHED_EARTH',
-        cityId: city.id,
-        coord: { x: city.x, y: city.y },
-        playerId: capturer.id,
-        scorchedCoords,
-        razedCount,
-        plunderGold,
-      });
-    }
+    applyOrcScorchedEarth(state, city, capturer, 1, events);
   } else if (capturer.faction === 'elves') {
     // EL-11 Elf Capture Purification: heals Orc ash in the 3x3 ring back to green plains!
     const purifiedCoords: Coord[] = [];
@@ -1572,6 +1588,12 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       } else if (action.reward === 'border_growth') {
         city.borderRadius = 2;
         assignCityBorders(next, city);
+        if (activePlayer.faction === 'orcs') {
+          applyOrcScorchedEarth(next, city, activePlayer, city.borderRadius, events, {
+            onlyCityTiles: true,
+            preserveInnerHomesteads: true,
+          });
+        }
       } else if (action.reward === 'pop_growth') {
         addCityPopulation(next, city, 3, events);
       } else if (action.reward === 'champion') {
