@@ -1,7 +1,6 @@
 import {
   ALL_FACTIONS,
   FACTION_DEFINITIONS,
-  IMPROVEMENT_DEFINITIONS,
   UNIT_DEFINITIONS,
   getFactionTechs,
 } from './data';
@@ -10,11 +9,8 @@ import { generateMap } from './mapGen';
 import { nextInt, normalizeSeed } from './rng';
 import {
   CHOP_FOREST_GOLD,
-  HARVEST_COST,
   ORC_SCORCH_PLUNDER_PER_BUILDING,
-  PLANT_WOODS_COST,
   RESOURCE_POP_GAIN,
-  ROAD_COST,
   SUPERPOWER_COOLDOWN_TURNS,
   calculatePlayerIncome,
   calculatePlayerScore,
@@ -32,12 +28,16 @@ import {
   getCityFestivalCost,
   getCityUnitCap,
   getCityUnitCount,
+  getHarvestCost,
+  getImprovementCost,
   getImprovementPopGain,
   getNeighbors8,
+  getPlantWoodsCost,
   getPlayer,
   getPlayerAge,
   getPlayerCities,
   getPromoteUnitCost,
+  getRoadCost,
   getSuperpowerCost,
   getSuperpowerTargetCoords,
   getSuperpowerUses,
@@ -181,7 +181,7 @@ function addCityPopulation(
     // Free City Walls on Lv 2+ cities for Humans Bastion Walls or Dwarves Great Forges & Walls
     if (
       owner &&
-      (hasTech(owner, 'humans_bastion_walls') || hasTech(owner, 'dwarves_great_forges')) &&
+      (hasTech(owner, 'humans_bastion_walls') || hasTech(owner, 'dwarves_stone_walls')) &&
       city.level >= 2
     ) {
       city.hasWalls = true;
@@ -277,7 +277,9 @@ function applyOrcScorchedEarth(
       ) {
         t.improvement = null;
         razedCount += 1;
-        plunderGold += ORC_SCORCH_PLUNDER_PER_BUILDING;
+        plunderGold += hasTech(orcPlayer, 'orcs_tribute_pits')
+          ? ORC_SCORCH_PLUNDER_PER_BUILDING + 1
+          : ORC_SCORCH_PLUNDER_PER_BUILDING;
       }
     }
   }
@@ -355,7 +357,12 @@ function claimRuinsIfPresent(
 
   const playerAge = getPlayerAge(player);
   const eligibleTechs: TechId[] = getFactionTechs(player.faction)
-    .filter((t) => t.tier <= playerAge && !hasTech(player, t.id))
+    .filter(
+      (t) =>
+        t.tier <= playerAge &&
+        !hasTech(player, t.id) &&
+        t.prerequisites.every((prereq) => hasTech(player, prereq)),
+    )
     .map((t) => t.id);
 
   // Check if a Scout Map Reveal (radius 3) would uncover any hidden fog tiles
@@ -688,9 +695,13 @@ function handleStartOfTurn(state: GameState, player: PlayerState, events: GameEv
   const ownedCities = getPlayerCities(state, player.id);
   const healedUnitIds = new Set<string>();
 
-  // Humans Bastion Walls (EL-08): walled cities heal garrison +2 HP/turn
-  if (hasTech(player, 'humans_bastion_walls')) {
-    const wallHeal = 2;
+  // Humans Bastion Walls (+2 HP/turn) & Dwarves Stone Walls (+1 HP/turn): walled cities heal garrison
+  const wallHeal = hasTech(player, 'humans_bastion_walls')
+    ? 2
+    : hasTech(player, 'dwarves_stone_walls')
+      ? 1
+      : 0;
+  if (wallHeal > 0) {
     for (const city of ownedCities) {
       if (!city.hasWalls) continue;
       const tile = getTile(state, city.x, city.y);
@@ -1053,7 +1064,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         // Free City Walls on Lv 2+ cities for Humans Bastion Walls or Dwarves Great Forges & Walls
         if (
           (hasTech(activePlayer, 'humans_bastion_walls') ||
-            hasTech(activePlayer, 'dwarves_great_forges')) &&
+            hasTech(activePlayer, 'dwarves_stone_walls')) &&
           city.level >= 2
         ) {
           city.hasWalls = true;
@@ -1280,7 +1291,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
 
       const resource = tile.resource;
       const popGained = RESOURCE_POP_GAIN[resource];
-      activePlayer.gold -= HARVEST_COST;
+      activePlayer.gold -= getHarvestCost(next, activePlayer.id, resource);
       tile.resource = null;
 
       events.push({
@@ -1316,7 +1327,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       const city = next.cities[tile.cityId];
       if (!city || city.ownerId !== activePlayer.id) break;
 
-      const def = IMPROVEMENT_DEFINITIONS[action.improvement];
+      const impCost = getImprovementCost(next, activePlayer.id, action.improvement);
       const popGained = getImprovementPopGain(
         next,
         action.coord.x,
@@ -1324,7 +1335,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         action.improvement,
       );
 
-      activePlayer.gold -= def.cost;
+      activePlayer.gold -= impCost;
       tile.improvement = action.improvement;
 
       events.push({
@@ -1366,7 +1377,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       const tile = getTile(next, action.coord.x, action.coord.y);
       if (!tile) break;
 
-      activePlayer.gold -= ROAD_COST;
+      activePlayer.gold -= getRoadCost(next, activePlayer.id);
       tile.hasRoad = true;
 
       events.push({
@@ -1418,7 +1429,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       const city = next.cities[tile.cityId];
       if (!city || city.ownerId !== activePlayer.id) break;
 
-      activePlayer.gold -= PLANT_WOODS_COST;
+      activePlayer.gold -= getPlantWoodsCost(next, activePlayer.id);
       tile.terrain = 'ancient_woods';
 
       events.push({
@@ -1483,7 +1494,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       });
 
       // Immediate tech effects
-      if (action.techId === 'humans_bastion_walls' || action.techId === 'dwarves_great_forges') {
+      if (action.techId === 'humans_bastion_walls' || action.techId === 'dwarves_stone_walls') {
         for (const city of getPlayerCities(next, activePlayer.id)) {
           if (city.level >= 2) {
             city.hasWalls = true;

@@ -1,5 +1,11 @@
-import { getPlayer, getPlayerCities, type TutorialScenarioCoords } from '../game';
-import type { Difficulty, FactionId, GameState, MapSize, PlayerId } from '../game/types';
+import {
+  FACTION_DEFINITIONS,
+  TECH_DEFINITIONS,
+  getPlayer,
+  getPlayerCities,
+  type TutorialScenarioCoords,
+} from '../game';
+import type { Difficulty, FactionId, GameState, MapSize, PlayerId, TechId } from '../game/types';
 import type { TutorialStage } from './TutorialController';
 
 export const SAVED_CAMPAIGN_KEY = 'eldermere_saved_campaign_v1';
@@ -21,6 +27,59 @@ const VALID_TUTORIAL_STAGES: readonly string[] = [
   'end_turn',
   'complete',
 ];
+
+const LEGACY_TECH_MIGRATIONS: Record<string, TechId> = {
+  humans_gathering: 'humans_foraging',
+  humans_stewards_citadel: 'humans_stewards_charter',
+  humans_citadel_masonry: 'humans_bastion_walls',
+  humans_shield_wall: 'humans_arms',
+  humans_archery: 'humans_arms',
+  humans_siegecraft: 'humans_siege',
+  humans_ride_of_rohirrim: 'humans_sunmark_zenith',
+  orcs_clear_cutting: 'orcs_ash_kilns',
+  orcs_warg_riders: 'orcs_wargs',
+  orcs_siege_works: 'orcs_siege',
+  orcs_mount_doom: 'orcs_furnaces',
+  orcs_black_gate: 'orcs_ashen_horde',
+  elves_woodland_lore: 'elves_starlight_lore',
+  elves_lothlorien_sanctum: 'elves_golden_sanctum',
+  elves_mallorn_siege: 'elves_siege',
+  elves_rings_preservation: 'elves_starlight_wards',
+  elves_galadhrim_precision: 'elves_starlight_zenith',
+  dwarves_delving: 'dwarves_shield_delving',
+  dwarves_khazad_forges: 'dwarves_great_forges',
+  dwarves_heart_of_mountain: 'dwarves_heart_of_deep',
+  dwarves_mithril_smithing: 'dwarves_ironbreakers',
+  dwarves_mithril_phalanx: 'dwarves_runic_phalanx',
+  dwarves_deep_vaults: 'dwarves_hall_vaults',
+  dwarves_siegecraft: 'dwarves_siege',
+  dwarves_dragon_slayers: 'dwarves_arsenal',
+};
+
+export function normalizePlayerTechs(techs: unknown, faction: FactionId): TechId[] {
+  const startTech = FACTION_DEFINITIONS[faction].startingTech;
+  const result: TechId[] = [];
+  const seen = new Set<TechId>();
+
+  const addIfValid = (raw: unknown) => {
+    if (typeof raw !== 'string') return;
+    const mapped = (LEGACY_TECH_MIGRATIONS[raw] ?? raw) as TechId;
+    const def = TECH_DEFINITIONS[mapped];
+    if (!def || def.faction !== faction || seen.has(mapped)) return;
+    seen.add(mapped);
+    result.push(mapped);
+  };
+
+  if (Array.isArray(techs)) {
+    for (const item of techs) {
+      addIfValid(item);
+    }
+  }
+  if (!seen.has(startTech)) {
+    result.unshift(startTech);
+  }
+  return result;
+}
 
 function normalizeCrownShards(shards: unknown, faction: FactionId, alive: boolean): FactionId[] {
   if (!Array.isArray(shards)) {
@@ -170,14 +229,29 @@ export function loadSavedCampaign(): SavedCampaignRecord | null {
         ...parsed.state.config,
         difficulty: normalizeDifficulty(parsed.state.config.difficulty),
       },
-      players: parsed.state.players.map((p) => ({
-        ...p,
-        crownShards: normalizeCrownShards(
-          (p as { crownShards?: unknown }).crownShards,
-          p.faction,
-          p.alive,
-        ),
-      })),
+      players: parsed.state.players.map((p) => {
+        const rawUses = (p as { superpowerUses?: unknown }).superpowerUses;
+        const rawCd = (p as { superpowerCooldownUntilTurn?: unknown }).superpowerCooldownUntilTurn;
+        const superpowerUsed = Boolean(p.superpowerUsed);
+        return {
+          ...p,
+          techs: normalizePlayerTechs(p.techs, p.faction),
+          superpowerUsed,
+          superpowerUses:
+            typeof rawUses === 'number' && Number.isFinite(rawUses) && rawUses >= 0
+              ? rawUses
+              : superpowerUsed
+                ? 1
+                : 0,
+          superpowerCooldownUntilTurn:
+            typeof rawCd === 'number' && Number.isFinite(rawCd) && rawCd >= 0 ? rawCd : 0,
+          crownShards: normalizeCrownShards(
+            (p as { crownShards?: unknown }).crownShards,
+            p.faction,
+            p.alive,
+          ),
+        };
+      }),
     };
 
     return {

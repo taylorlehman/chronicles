@@ -284,7 +284,7 @@ export class FactionDossierModal {
             <div class="dossier-unit-row">
               <div class="dossier-unit-thumb-frame">${champThumbHtml}</div>
               <div class="dossier-unit-info">
-                <div class="dossier-kicker">Signature Hero &amp; Late-Game Power</div>
+                <div class="dossier-kicker">Signature Hero &amp; Age III Superpower</div>
                 <div class="dossier-unit-head">
                   <span class="dossier-unit-name">${esc(uniqueUnit.name)}</span>
                   <span class="cost-tag">${uniqueUnit.cost}${renderIcon('star', 'icon icon-sm icon-star')}</span>

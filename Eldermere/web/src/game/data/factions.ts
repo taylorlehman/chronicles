@@ -26,7 +26,7 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
         'Fast horsemen ride farther along roads, and Sunmark Knights can attack again right after winning a fight.',
       watchOutFor: 'Needs open flat land for Farms and steady roads to reach full strength.',
       lateGamePower:
-        'Raise Watchtower — builds a sturdy lookout tower that shoots approaching enemies from afar.',
+        'Raise Watchtower — builds a sturdy lookout tower that shoots approaching enemies from afar (Age III Codex, 5-turn cooldown).',
     },
     palette: {
       primary: '#2563eb',
@@ -71,7 +71,7 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
       watchOutFor:
         'Slows down if you play too peacefully — stay on the attack to keep stars and growth flowing.',
       lateGamePower:
-        'Volcanic Cataclysm — drops a fiery volcanic blast anywhere you can see, scorching enemies and land alike.',
+        'Volcanic Cataclysm — drops a fiery volcanic blast anywhere you can see, scorching enemies and land alike (Age III Codex, 5-turn cooldown).',
     },
     palette: {
       primary: '#dc2626',
@@ -116,7 +116,7 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
       watchOutFor:
         'Lighter armor in open battles — stay near trees and use Starlight Wisdom to outpace rivals.',
       lateGamePower:
-        'Starlit Eclipse — calls down starlit twilight for 3 turns, making every Elven soldier faster and stronger.',
+        'Starlit Eclipse — calls down starlit twilight for 3 turns, making every Elven soldier faster and stronger (Age III Codex, 5-turn cooldown).',
     },
     palette: {
       primary: '#10b981',
@@ -155,13 +155,13 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
       howYouEarnStars:
         'Carve Mines into mountain peaks and link them to Great Forges for steady star wealth every turn.',
       howCitiesGrow:
-        'Harvest rich ore and Starsteel from peaks, build Mountain Mines, and place Deep Quarries on flat or rocky ground.',
+        'Harvest rich ore and Starsteel from peaks, build Homesteads and Mountain Mines, and fortify holds with Stone Walls.',
       howYouFight:
         'Climb mountains right away with heavy armor, and field Ironbreakers who stop enemy knight charges cold.',
       watchOutFor:
         'Starts with a slower shield guard — unlock Ram Riders early to explore and claim distant villages.',
       lateGamePower:
-        'Awaken Fire Drake — summons a mighty flying dragon from your mountain peaks to rule the skies.',
+        'Awaken Fire Drake — summons a mighty flying dragon from your mountain peaks to rule the skies (Age III Codex, 5-turn cooldown).',
     },
     palette: {
       primary: '#d97706',

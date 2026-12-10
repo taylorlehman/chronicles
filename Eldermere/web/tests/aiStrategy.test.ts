@@ -95,7 +95,12 @@ describe('AI strategy & production (regressions for "civs stop producing units")
         // No early tech-greed starvation: a real standing army by turns 11-20
         // (the pre-overhaul AI averaged < 2 units here for Humans and Dwarves).
         const b2 = p.buckets[1];
-        if (b2 && b2.samples >= 10) expect(b2.unitsSum / b2.samples).toBeGreaterThanOrEqual(3);
+        if (b2 && b2.samples >= 10) {
+          expect(
+            b2.unitsSum / b2.samples,
+            `seed=${seed} ${p.faction} avg units T11-20 (cities=${(b2.citiesSum / b2.samples).toFixed(1)}, techs=${(b2.techsSum / b2.samples).toFixed(1)}, trained=${b2.trained})`,
+          ).toBeGreaterThanOrEqual(3);
+        }
         // Never ends a turn rich (>= 8★) with an affordable unit and a free city slot unused.
         const idleCouldTrain = p.buckets.reduce((a, x) => a + x.idleGoldCouldTrain, 0);
         const samples = p.buckets.reduce((a, x) => a + x.samples, 0);
@@ -267,16 +272,25 @@ describe('AI tactics', () => {
     expect(chooseCityReward(state, city, 5, ctx, FACTION_AI_PROFILES.humans)).toBe('park');
   });
 
-  it('uses its Age III superpower once available (Dwarves summon the Fire Drake)', () => {
+  it('uses its Age III superpower once unlocked in the Codex (Dwarves summon the Fire Drake)', () => {
     for (const diff of ['normal', 'hard'] as const) {
       const state = createGame({ humanFaction: 'dwarves', difficulty: diff, mapSize: 16, maxTurns: 0, seed: 13 });
       state.turn = 24;
       const dw = state.players[0];
+      // Age III WITHOUT dwarves_runic_phalanx must NOT cast USE_SUPERPOWER
       dw.techs.push(
         'dwarves_foraging',
+        'dwarves_quarry',
         'dwarves_mining',
         'dwarves_great_forges',
+        'dwarves_ironbreakers',
       );
+      dw.gold = 0; // prevent buying superpower tech during this turn check
+      const lockedPlan = planAITurn(state, dw.id, diff);
+      expect(lockedPlan.some((a) => a.type === 'USE_SUPERPOWER')).toBe(false);
+
+      // Once dwarves_runic_phalanx is owned -> AI casts USE_SUPERPOWER for 0★
+      dw.techs.push('dwarves_runic_phalanx');
       const plan = planAITurn(state, dw.id, diff);
       expect(plan.some((a) => a.type === 'USE_SUPERPOWER')).toBe(true);
     }

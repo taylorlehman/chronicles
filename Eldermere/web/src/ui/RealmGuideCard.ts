@@ -107,7 +107,7 @@ export function renderRealmGuideSections(factionId: FactionId): string {
       <div class="rgc-card-row is-hero">
         <span class="rgc-hero-frame" aria-hidden="true">${heroThumbHtml}</span>
         <div class="rgc-row-copy">
-          <div class="rgc-row-title">Signature Hero &amp; Late-Game Power</div>
+          <div class="rgc-row-title">Signature Hero &amp; Age III Superpower</div>
           <p class="rgc-row-desc">
             <strong>${esc(uniqueUnit.name)}</strong> (${uniqueUnit.cost}${renderIcon('star', 'icon icon-xs icon-star')}) &mdash;
             <span class="rgc-power-inline-icon" aria-hidden="true">${renderFactionSuperpowerIcon(factionId, 'icon icon-xs')}</span>

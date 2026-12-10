@@ -12,23 +12,36 @@ import {
   calculatePlayerIncome,
   canHostFestival,
   canPromoteUnit,
+  canResearchTech,
   canUseSuperpower,
   createGame,
   getCityFestivalCost,
   getCityFestivalOption,
+  getEffectiveAttack,
+  getFactionSuperpowerTech,
+  getFactionTechTrees,
   getFactionTechs,
   getFactionTechsByAge,
+  getFactionTechsByTab,
+  getHarvestCost,
+  getImprovementCost,
   getImprovementPopGain,
+  getPlantWoodsCost,
   getPlayer,
   getPlayerAge,
   getPlayerCities,
   getPromoteUnitCost,
+  getRoadCost,
   getSuperpowerBlockReason,
   getSuperpowerCost,
   getTechCost,
+  getTechResearchBlockReason,
+  getTerrainDefenseBonus,
   getTile,
   getTileActionOptions,
   getUnitCost,
+  getUnitTrainMaxHp,
+  hasSuperpowerUnlock,
   tileIndex,
   type GameConfig,
   type GameState,
@@ -88,9 +101,9 @@ function spawnUnit(
 }
 
 describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
-  it('EL-05 & EL-06: defines 48 plain-English techs (12 per civ, 3 Ages × 4 slots) with exact starting units/techs and Age thresholds {0, 2, 4}', () => {
-    expect(AGE_THRESHOLDS).toEqual({ 1: 0, 2: 2, 3: 4 });
-    expect(Object.keys(TECH_DEFINITIONS)).toHaveLength(48);
+  it('EL-05 & EL-06: defines 56 plain-English techs (14 per civ: 8 Economy across 2×4 parallel trees + 6 Warfare across 2×3 parallel trees) with exact starting kits and Age thresholds {0, 3, 6}', () => {
+    expect(AGE_THRESHOLDS).toEqual({ 1: 0, 2: 3, 3: 6 });
+    expect(Object.keys(TECH_DEFINITIONS)).toHaveLength(56);
 
     expect(FACTION_DEFINITIONS.humans.startingTech).toBe('humans_riding');
     expect(FACTION_DEFINITIONS.humans.startingUnit).toBe('rider');
@@ -113,6 +126,8 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
       'sanctuary',
       'foundry',
       'great_forge',
+      'city_wall',
+      'ore',
     ]);
 
     let webpMiniatureCount = 0;
@@ -124,28 +139,151 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
       expect(cardText).not.toMatch(bannedJargon);
 
       const techs = getFactionTechs(faction);
-      expect(techs).toHaveLength(12);
-      for (const age of [1, 2, 3] as const) {
-        const band = getFactionTechsByAge(faction, age);
-        expect(band).toHaveLength(4);
-        for (const tech of band) {
-          expect(tech.prerequisites).toEqual([]);
-          expect(tech.shortName.length).toBeGreaterThan(0);
-          expect(tech.summary).not.toMatch(bannedJargon);
-          // Every single one of the 48 Codex tiles must render a 3D miniature (.webp) or live Three.js 3D tile
-          if (tech.visualAsset.kind === 'sprite' || tech.visualAsset.kind === 'city') {
-            expect(tech.visualAsset.path.endsWith('.webp')).toBe(true);
-            webpMiniatureCount++;
-          } else {
-            expect(live3DThumbKeys.has(tech.iconKey)).toBe(true);
-            live3DCount++;
-          }
+      expect(techs).toHaveLength(14);
+      expect(getFactionTechsByTab(faction, 'economy')).toHaveLength(8);
+      expect(getFactionTechsByTab(faction, 'warfare')).toHaveLength(6);
+
+      // Economy: 2 parallel 4-node vertical trees (Age I -> Age II -> Age II -> Age III)
+      const econTrees = getFactionTechTrees(faction, 'economy');
+      expect(econTrees).toHaveLength(2);
+      for (const tree of econTrees) {
+        expect(tree.techs).toHaveLength(4);
+        expect(tree.techs.map((t) => t.age)).toEqual([1, 2, 2, 3]);
+        expect(tree.techs.map((t) => t.treeOrder)).toEqual([0, 1, 2, 3]);
+        expect(tree.techs[0].prerequisites).toEqual([]);
+        expect(tree.techs[1].prerequisites).toEqual([tree.techs[0].id]);
+        expect(tree.techs[2].prerequisites).toEqual([tree.techs[1].id]);
+        expect(tree.techs[3].prerequisites).toEqual([tree.techs[2].id]);
+      }
+
+      // Warfare: 2 parallel 3-node vertical trees (Age I -> Age II -> Age III)
+      const warTrees = getFactionTechTrees(faction, 'warfare');
+      expect(warTrees).toHaveLength(2);
+      for (const tree of warTrees) {
+        expect(tree.techs).toHaveLength(3);
+        expect(tree.techs.map((t) => t.age)).toEqual([1, 2, 3]);
+        expect(tree.techs.map((t) => t.treeOrder)).toEqual([0, 1, 2]);
+        expect(tree.techs[0].prerequisites).toEqual([]);
+        expect(tree.techs[1].prerequisites).toEqual([tree.techs[0].id]);
+        expect(tree.techs[2].prerequisites).toEqual([tree.techs[1].id]);
+      }
+
+      // Exactly 1 Age III superpower tech per faction
+      const spTech = getFactionSuperpowerTech(faction);
+      expect(spTech).toBeDefined();
+      expect(spTech!.age).toBe(3);
+      expect(spTech!.tab).toBe('warfare');
+
+      // Age band sizes: 4 in Age I, 6 in Age II, 4 in Age III
+      expect(getFactionTechsByAge(faction, 1)).toHaveLength(4);
+      expect(getFactionTechsByAge(faction, 2)).toHaveLength(6);
+      expect(getFactionTechsByAge(faction, 3)).toHaveLength(4);
+
+      for (const tech of techs) {
+        expect(tech.shortName.length).toBeGreaterThan(0);
+        expect(tech.summary).not.toMatch(bannedJargon);
+        if (tech.visualAsset.kind === 'sprite' || tech.visualAsset.kind === 'city') {
+          expect(tech.visualAsset.path.endsWith('.webp')).toBe(true);
+          webpMiniatureCount++;
+        } else {
+          expect(live3DThumbKeys.has(tech.iconKey)).toBe(true);
+          live3DCount++;
         }
       }
     }
-    expect(webpMiniatureCount).toBe(37); // 16 units + 3 cities + 18 bespoke 3D Codex miniatures
-    expect(live3DCount).toBe(11); // 11 live Three.js 3D board diorama tiles (incl. Orc Dark Foundry)
-    expect(webpMiniatureCount + live3DCount).toBe(48);
+    expect(webpMiniatureCount + live3DCount).toBe(56);
+  });
+
+  it('Parallel Economy Trees: enforces prerequisites across both trees, separates Food from Ore/Starsteel, unbundles Dwarves Stone Walls vs Great Forges, and removes duplicate Homestead on Quarries', () => {
+    // 1. Humans: cannot buy Windmills without Granaries -> Farming -> Foraging; Roads unlocks Ore/Starsteel
+    const hState = createGame(makeConfig({ humanFaction: 'humans' }));
+    const hPlayer = getPlayer(hState, 'player_humans')!;
+    hPlayer.gold = 60;
+    expect(TECH_DEFINITIONS.humans_foraging.unlocksResources).toEqual(['berries', 'game']);
+    expect(TECH_DEFINITIONS.humans_roads.unlocksResources).toEqual(['ore', 'mithril']);
+    // Give 6 techs (Age III) excluding humans_granaries -> Windmills still blocked by prerequisite!
+    hPlayer.techs.push(
+      'humans_foraging',
+      'humans_roads',
+      'humans_arms',
+      'humans_farming',
+      'humans_bastion_walls',
+    );
+    expect(getPlayerAge(hPlayer)).toBe(3);
+    expect(canResearchTech(hState, hPlayer.id, 'humans_milling')).toBe(false);
+    expect(getTechResearchBlockReason(hState, hPlayer.id, 'humans_milling')).toBe(
+      'Learn Royal Granaries first',
+    );
+    hPlayer.techs.push('humans_granaries');
+    expect(getImprovementCost(hState, hPlayer.id, 'farm')).toBe(4);
+    expect(canResearchTech(hState, hPlayer.id, 'humans_milling')).toBe(true);
+    hPlayer.techs.push('humans_stewards_charter');
+    expect(getRoadCost(hState, hPlayer.id)).toBe(1);
+
+    // 2. Orcs: Furnaces requires War Forges -> Dark Foundries -> Ash Kilns
+    const oState = createGame(makeConfig({ humanFaction: 'orcs' }));
+    const oPlayer = getPlayer(oState, 'player_orcs')!;
+    oPlayer.gold = 60;
+    oPlayer.techs.push(
+      'orcs_foraging',
+      'orcs_ash_kilns',
+      'orcs_wargs',
+      'orcs_dark_forges',
+      'orcs_spoils_mastery',
+    );
+    expect(canResearchTech(oState, oPlayer.id, 'orcs_furnaces')).toBe(false);
+    expect(getTechResearchBlockReason(oState, oPlayer.id, 'orcs_furnaces')).toBe(
+      'Learn Ironspire Slagworks first',
+    );
+    oPlayer.techs.push('orcs_war_forges');
+    expect(getImprovementCost(oState, oPlayer.id, 'foundry')).toBe(4);
+    expect(canResearchTech(oState, oPlayer.id, 'orcs_furnaces')).toBe(true);
+
+    // 3. Elves: Golden Sanctum requires Silver Groves -> Sanctuaries -> Foraging; Wards discounts Tree-Singing
+    const eState = createGame(makeConfig({ humanFaction: 'elves' }));
+    const ePlayer = getPlayer(eState, 'player_elves')!;
+    ePlayer.gold = 60;
+    ePlayer.techs.push(
+      'elves_foraging',
+      'elves_tree_singing',
+      'elves_wardens',
+      'elves_sanctuaries',
+      'elves_elven_lore',
+    );
+    expect(canResearchTech(eState, ePlayer.id, 'elves_golden_sanctum')).toBe(false);
+    expect(getTechResearchBlockReason(eState, ePlayer.id, 'elves_golden_sanctum')).toBe(
+      'Learn Silver Groves first',
+    );
+    ePlayer.techs.push('elves_silver_groves', 'elves_starlight_wards');
+    expect(getImprovementCost(eState, ePlayer.id, 'sanctuary')).toBe(4);
+    expect(getPlantWoodsCost(eState, ePlayer.id)).toBe(3);
+    expect(canResearchTech(eState, ePlayer.id, 'elves_golden_sanctum')).toBe(true);
+
+    // 4. Dwarves: Quarries has NO duplicate Homestead (discounts ore/mithril harvest to 1★);
+    // Stone Walls (Hearth tree) grants free Lv2+ walls, NOT Great Forges (Mining tree)
+    const dState = createGame(makeConfig({ humanFaction: 'dwarves' }));
+    const dPlayer = getPlayer(dState, 'player_dwarves')!;
+    const dCap = getPlayerCities(dState, dPlayer.id)[0];
+    dCap.level = 2;
+    dCap.hasWalls = false;
+    dPlayer.gold = 60;
+    expect(TECH_DEFINITIONS.dwarves_quarry.unlocksImprovements).toEqual([]);
+    expect(TECH_DEFINITIONS.dwarves_foraging.unlocksImprovements).toEqual(['homestead']);
+
+    dPlayer.techs.push('dwarves_quarry', 'dwarves_foraging');
+    expect(getHarvestCost(dState, dPlayer.id, 'ore')).toBe(1);
+    expect(getHarvestCost(dState, dPlayer.id, 'mithril')).toBe(1);
+    expect(getHarvestCost(dState, dPlayer.id, 'berries')).toBe(2);
+
+    // Great Forges requires Mountain Mining first, and does NOT grant free walls
+    expect(canResearchTech(dState, dPlayer.id, 'dwarves_great_forges')).toBe(false);
+    dPlayer.techs.push('dwarves_mining');
+    const gfRes = applyAction(dState, { type: 'RESEARCH_TECH', techId: 'dwarves_great_forges' });
+    expect(gfRes.state.cities[dCap.id].hasWalls).toBe(false);
+
+    // Stone Walls (unbundled on Hearth & Halls tree) grants free Lv2+ walls immediately
+    const swRes = applyAction(gfRes.state, { type: 'RESEARCH_TECH', techId: 'dwarves_stone_walls' });
+    expect(swRes.state.cities[dCap.id].hasWalls).toBe(true);
   });
 
   it('EL-07: universal Homestead improvement (5★, max 2/city) and Orc Combat-Pop (+1 Pop every 3 kills)', () => {
@@ -318,7 +456,8 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     expect(millOpt?.enabled).toBe(false);
     expect(millOpt?.disabledReason).toBe('One Windmill per city');
 
-    // Bastion Walls grants free walls to Lv2+ cities immediately upon research
+    // Bastion Walls grants free walls to Lv2+ cities immediately upon research (requires humans_roads)
+    hPlayer.techs.push('humans_roads');
     hCap.level = 2;
     hCap.hasWalls = false;
     const wallRes = applyAction(hState, { type: 'RESEARCH_TECH', techId: 'humans_bastion_walls' });
@@ -390,34 +529,66 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     expect(calculatePlayerIncome(eState, ePlayer.id)).toBeGreaterThanOrEqual(2);
   });
 
-  it('EL-10: Repeatable Superpower Recharge (Free -> 15★ -> 25★ -> 35★, 2-turn cooldown), Paid Veteran Promotion (7★/6★), and Civic Festival (10★ +2★/cast)', () => {
+  it('EL-10: Buy-once Superpower in Age III Codex (0★ free cast, 5-turn cooldown, bundled passives preserved), Paid Veteran Promotion (7★/6★), and Civic Festival (10★ +2★/cast)', () => {
     let state = createGame(makeConfig({ humanFaction: 'dwarves' }));
     const player = getPlayer(state, 'player_dwarves')!;
     const cap = getPlayerCities(state, player.id)[0];
 
-    // Advance to Age III (4 techs) including Grand Feast Halls (festival & paid veteran unlock)
-    player.techs.push('dwarves_foraging', 'dwarves_mining', 'dwarves_civic_zenith');
+    // Advance to Age III (6 techs) WITHOUT buying dwarves_runic_phalanx (superpower tech)
+    player.techs.push(
+      'dwarves_foraging',
+      'dwarves_quarry',
+      'dwarves_stone_walls',
+      'dwarves_hall_vaults',
+      'dwarves_civic_zenith',
+    );
     expect(getPlayerAge(player)).toBe(3);
     player.gold = 80;
 
-    // 1. Superpower Recharge: 1st cast is Free (0★)
-    expect(SUPERPOWER_COSTS).toEqual([0, 15, 25, 35]);
-    expect(getSuperpowerCost(player)).toBe(0);
+    // Age III alone MUST NOT unlock the superpower
+    expect(hasSuperpowerUnlock(player)).toBe(false);
+    expect(canUseSuperpower(state, player.id)).toBe(false);
+    expect(getSuperpowerBlockReason(state, player.id)).toBe('Learn Awaken Fire Drake in Age III');
+
+    // Buy Ironbreakers -> Awaken Fire Drake to unlock Superpower (and verify bundled plains DEF passive!)
+    player.techs.push('dwarves_ironbreakers');
+    const spResearch = applyAction(state, { type: 'RESEARCH_TECH', techId: 'dwarves_runic_phalanx' });
+    state = spResearch.state;
+    const dAfter = getPlayer(state, player.id)!;
+    expect(hasSuperpowerUnlock(dAfter)).toBe(true);
+    expect(getUnitTrainMaxHp(state, player.id, 'defender')).toBe(15 + 2 + 4); // Shield-Delving +2, Runic Phalanx +4
+    const plainsTile = state.tiles.find((t) => t.terrain === 'plains' && !t.isCityCenter && !t.unitId)!;
+    const plainsDef = spawnUnit(state, player.id, 'defender', plainsTile.x, plainsTile.y);
+    expect(getTerrainDefenseBonus(state, plainsDef, false)).toBe(1.75);
+
+    // 1. Free repeatable Superpower on 5-turn cooldown
+    expect(SUPERPOWER_COOLDOWN_TURNS).toBe(5);
+    expect(SUPERPOWER_COSTS).toEqual([0]);
+    expect(getSuperpowerCost(dAfter)).toBe(0);
     expect(canUseSuperpower(state, player.id)).toBe(true);
+    const goldBeforeSp = dAfter.gold;
     const sp1 = applyAction(state, { type: 'USE_SUPERPOWER' });
     state = sp1.state;
-    expect(getPlayer(state, player.id)!.gold).toBe(80); // 0★ spent!
+    expect(getPlayer(state, player.id)!.gold).toBe(goldBeforeSp); // 0★ spent!
     expect(canUseSuperpower(state, player.id)).toBe(false);
-    expect(getSuperpowerBlockReason(state, player.id)).toBe(`Ready in ${SUPERPOWER_COOLDOWN_TURNS} turns`);
-    expect(getSuperpowerCost(getPlayer(state, player.id)!)).toBe(15);
+    expect(getSuperpowerBlockReason(state, player.id)).toBe('Ready in 5 turns');
 
-    // Advance 2 turns -> ready for 2nd cast at 15★
-    state.turn += SUPERPOWER_COOLDOWN_TURNS;
+    // After 4 turns -> still 1 turn remaining
+    state.turn += 4;
+    expect(canUseSuperpower(state, player.id)).toBe(false);
+    expect(getSuperpowerBlockReason(state, player.id)).toBe('Ready in 1 turn');
+
+    // After 5 turns -> ready again for 0★ (even with 0 gold!)
+    state.turn += 1;
+    getPlayer(state, player.id)!.gold = 0;
     expect(canUseSuperpower(state, player.id)).toBe(true);
     const sp2 = applyAction(state, { type: 'USE_SUPERPOWER' });
     state = sp2.state;
-    expect(getPlayer(state, player.id)!.gold).toBe(65); // 15★ spent!
-    expect(getSuperpowerCost(getPlayer(state, player.id)!)).toBe(25);
+    expect(sp2.events.some((e) => e.type === 'SUPERPOWER_USED' && e.cost === 0)).toBe(true);
+    expect(getPlayer(state, player.id)!.gold).toBe(0);
+
+    // Restore gold for Veteran Promo & Festival tests
+    getPlayer(state, player.id)!.gold = 65;
 
     // 2. Paid Veteran Promotion (7★) on a fresh 0-kill unit
     const unit = Object.values(state.units).find((u) => u.ownerId === player.id && !u.isVeteran)!;
@@ -446,6 +617,30 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     expect(getPlayer(state, player.id)!.gold).toBe(36); // 48 - 12
     expect(state.cities[cap.id].level).toBe(2); // leveled up from 2/2 pop!
     expect(fest2.events.some((e) => e.type === 'CITY_FESTIVAL_HOSTED')).toBe(true);
+
+    // 4. Elves 3-turn Starlit Eclipse cannot overlap the 5-turn cooldown, and keeps Sentinel passive buff
+    let eState = createGame(makeConfig({ humanFaction: 'elves' }));
+    const ePlayer = getPlayer(eState, 'player_elves')!;
+    ePlayer.techs.push(
+      'elves_foraging',
+      'elves_tree_singing',
+      'elves_wardens',
+      'elves_sentinel_order',
+      'elves_sanctuaries',
+      'elves_starlight_zenith',
+    );
+    const openTile = eState.tiles.find((t) => t.terrain === 'plains' && !t.isCityCenter && !t.unitId)!;
+    const sentinel = spawnUnit(eState, ePlayer.id, 'elven_sentinel', openTile.x, openTile.y);
+    expect(getEffectiveAttack(eState, sentinel)).toBe(3.5); // base 3.0 + 0.5 bundled zenith passive
+    expect(getUnitTrainMaxHp(eState, ePlayer.id, 'elven_sentinel')).toBe(15); // base 12 + 3
+    eState = applyAction(eState, { type: 'USE_SUPERPOWER' }).state;
+    expect(eState.eclipseTurnsRemaining).toBe(3);
+    // Advance 3 turns -> Eclipse expires, still 2 turns of cooldown remaining (zero overlap!)
+    eState.turn += 3;
+    expect(canUseSuperpower(eState, ePlayer.id)).toBe(false);
+    expect(getSuperpowerBlockReason(eState, ePlayer.id)).toBe('Ready in 2 turns');
+    eState.turn += 2;
+    expect(canUseSuperpower(eState, ePlayer.id)).toBe(true);
   });
 
   it('Dogfood Fix #1: Ancient Ruins NEVER add city population or upgrade cities across 100 seeded trials and grant gold/tech/map/warrior cleanly', () => {

@@ -162,7 +162,7 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
             FACTION_DEFINITIONS[faction].startingTech,
             foragingTech,
           ]);
-          expect(getPlayerAge(state.players[0])).toBe(2);
+          expect(getPlayerAge(state.players[0])).toBe(1); // 2/3 toward Age II (AGE_THRESHOLDS={0,3,6})
           expect(state.players[0].gold).toBe(7);
         }
 
@@ -508,6 +508,17 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         expect(tutorial.getStage()).toBe('upgrade');
         expect(tutorial.getStepIndex()).toBe(2);
         expect(bannerEl.innerHTML).toContain('3 / 9');
+
+        // Verify tutorial completion modal dynamically reflects Age thresholds (3/6) & 5-turn superpower cooldown
+        tutorial.setContext({ faction: 'humans' });
+        tutorial.start('complete');
+        const modalEl = container.children[2];
+        expect(modalEl.innerHTML).toContain('3 skills');
+        expect(modalEl.innerHTML).toContain('Age II');
+        expect(modalEl.innerHTML).toContain('6');
+        expect(modalEl.innerHTML).toContain('Age III');
+        expect(modalEl.innerHTML).toContain('5 turns');
+        expect(modalEl.innerHTML).not.toContain('one-time');
 
         tutorial.destroy();
       } finally {

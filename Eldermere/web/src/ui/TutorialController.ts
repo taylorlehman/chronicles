@@ -1,5 +1,6 @@
 import { audioManager, type AlderwickVoiceId } from '../audio';
 import { TECH_DEFINITIONS } from '../game/data';
+import { AGE_THRESHOLDS, SUPERPOWER_COOLDOWN_TURNS } from '../game/rules';
 import type { FactionId, TechId } from '../game/types';
 import { ALDERWICK_FULL_TITLE, SUPERPOWER_SHOWCASE, type AlderwickPose } from './alderwick';
 import { mountAlderwickDialogue, renderAlderwickScene, type AlderwickDialoguePage } from './AlderwickSpeech';
@@ -705,10 +706,8 @@ export class TutorialController {
     if (stage === 'codex' || stage === 'upgrade') {
       upcoming.push('tutorial_city_reward');
     }
-    if (stage === 'train' || stage === 'end_turn') {
-      const faction: FactionId = this.context.faction ?? 'humans';
-      upcoming.push(`tutorial_complete_${faction}` as AlderwickVoiceId);
-    }
+    // TODO: Re-enable tutorial_complete_<faction> preload once the 4 clips are regenerated
+    // via Gemini TTS (Algenib, mono 24kHz AAC) to match the updated Age/Superpower script.
     if (upcoming.length > 0) {
       void audioManager.preloadVoices(upcoming);
     }
@@ -748,10 +747,11 @@ export class TutorialController {
     const pages: AlderwickDialoguePage[] = [
       {
         pose: 'idea',
-        voiceId: `tutorial_complete_${playerFaction}` as AlderwickVoiceId,
+        // TODO: Regenerate tutorial_complete_{humans,orcs,elves,dwarves}.m4a via Gemini TTS
+        // (Algenib, mono 24kHz AAC) to match this updated Age/Superpower script before re-enabling voiceId.
         bodyHtml: `
           <p class="alderwick-bubble-lead">Oh! By the way, Commander…</p>
-          <p>See the golden ring around your <strong>Codex</strong>? Research <strong>3 technologies</strong> for <strong>Age II</strong>, and <strong>7</strong> for <strong>Age III</strong>—when your one-time <strong>${esc(yourPower)}</strong> button will appear right beside it!</p>
+          <p>See the golden ring around your <strong>Codex</strong>? Learn <strong>${AGE_THRESHOLDS[2]} skills</strong> to reach <strong>Age II</strong>, and <strong>${AGE_THRESHOLDS[3]}</strong> for <strong>Age III</strong>—where you can unlock your realm’s <strong>${esc(yourPower)}</strong> superpower and unleash it every <strong>${SUPERPOWER_COOLDOWN_TURNS} turns</strong>!</p>
           <p class="alderwick-bubble-signoff">Good luck! I’ll be watching. With snacks.</p>
         `,
         actionLabel: 'Challenge accepted!',

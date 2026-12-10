@@ -25,6 +25,7 @@ import {
 } from '../audio';
 import { planAITurn } from '../ai';
 import {
+  SUPERPOWER_COOLDOWN_TURNS,
   SUPERPOWER_DEFINITIONS,
   TECH_DEFINITIONS,
   UNIT_DEFINITIONS,
@@ -42,6 +43,7 @@ import {
   getCityUnitCount,
   getEffectiveAttack,
   getEffectiveDefense,
+  getFactionSuperpowerTech,
   getFactionTechs,
   getLeaderboard,
   getPlayer,
@@ -50,7 +52,6 @@ import {
   getPlayerUnits,
   getSuperpowerBlockReason,
   getSuperpowerCooldownRemaining,
-  getSuperpowerCost,
   getSuperpowerTargetCoords,
   getSuperpowerUses,
   getTechCost,
@@ -59,6 +60,7 @@ import {
   getUnitActionOptions,
   getValidAttackTargets,
   getValidMoves,
+  hasSuperpowerUnlock,
   hasUnitRemainingActions,
   predictCombat,
   tileIndex,
@@ -134,6 +136,7 @@ import {
   getSavedCampaignSummary,
   isTutorialCompleted,
   loadSavedCampaign,
+  normalizePlayerTechs,
   saveCampaign,
 } from './persistence';
 
@@ -824,8 +827,15 @@ export class AppController {
       state.eclipseOwnerId = null;
     }
     for (const player of state.players) {
+      player.techs = normalizePlayerTechs(player.techs, player.faction);
       if (typeof player.superpowerUsed !== 'boolean') {
         player.superpowerUsed = false;
+      }
+      if (typeof player.superpowerUses !== 'number') {
+        player.superpowerUses = player.superpowerUsed ? 1 : 0;
+      }
+      if (typeof player.superpowerCooldownUntilTurn !== 'number') {
+        player.superpowerCooldownUntilTurn = 0;
       }
       if (!Array.isArray(player.crownShards)) {
         player.crownShards = player.alive ? [player.faction] : [];
@@ -1333,8 +1343,7 @@ export class AppController {
         faction: human.faction,
         name: def.name,
         description: def.description,
-        cost: getSuperpowerCost(human),
-        uses: getSuperpowerUses(human),
+        cooldownTurns: SUPERPOWER_COOLDOWN_TURNS,
       });
       triggerAndroidHaptic('select');
       return;
@@ -1720,6 +1729,29 @@ export class AppController {
         } else if (ev.type === 'COMBAT_POP_GAINED' && ev.playerId === this.humanPlayerId) {
           const cityName = nextState.cities[ev.cityId]?.name ?? 'Your nearest city';
           this.showGameplayEventToast('Battle Trophy', `${cityName} grew from your victory!`, 'swords');
+        } else if (
+          ev.type === 'TECH_RESEARCHED' &&
+          ev.playerId === this.humanPlayerId &&
+          TECH_DEFINITIONS[ev.techId]?.unlocksSuperpower
+        ) {
+          const nextHuman = getPlayer(nextState, this.humanPlayerId);
+          if (nextHuman) {
+            const spDef = SUPERPOWER_DEFINITIONS[nextHuman.faction];
+            const spIconByFaction: Record<
+              FactionId,
+              'superpowerHumans' | 'superpowerOrcs' | 'superpowerElves' | 'superpowerDwarves'
+            > = {
+              humans: 'superpowerHumans',
+              orcs: 'superpowerOrcs',
+              elves: 'superpowerElves',
+              dwarves: 'superpowerDwarves',
+            };
+            this.showGameplayEventToast(
+              'Superpower Unlocked',
+              `${spDef.name} is ready on your bottom bar (${SUPERPOWER_COOLDOWN_TURNS}-turn cooldown)!`,
+              spIconByFaction[nextHuman.faction],
+            );
+          }
         }
       }
 
@@ -1773,12 +1805,15 @@ export class AppController {
             this.clearSelection();
           }
           const superpowerDef = SUPERPOWER_DEFINITIONS[nextHuman.faction];
+          const superpowerTech = getFactionSuperpowerTech(nextHuman.faction);
           this.ageUpModal.open({
             faction: nextHuman.faction,
             newAge: advancedToAge,
             superpowerName: superpowerDef.name,
             superpowerShortLabel: superpowerDef.shortLabel,
             superpowerDescription: advancedToAge === 3 ? superpowerDef.description : undefined,
+            superpowerTechName: superpowerTech?.name,
+            superpowerCooldownTurns: SUPERPOWER_COOLDOWN_TURNS,
           });
           this.pauseSceneBehindOpaqueSheet();
         }
@@ -2983,7 +3018,18 @@ export class AppController {
     }, 3000);
   }
 
-  private showGameplayEventToast(kicker: string, message: string, iconName: 'superpowerOrcs' | 'tree' | 'crown' | 'swords'): void {
+  private showGameplayEventToast(
+    kicker: string,
+    message: string,
+    iconName:
+      | 'superpowerHumans'
+      | 'superpowerOrcs'
+      | 'superpowerElves'
+      | 'superpowerDwarves'
+      | 'tree'
+      | 'crown'
+      | 'swords',
+  ): void {
     const safeKicker = kicker.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const safeMsg = message
       .replace(/&/g, '&amp;')
@@ -3155,9 +3201,9 @@ export class AppController {
 
     const humanAge = getPlayerAge(human);
     const techCount = human.techs.length;
+    const superpowerUnlocked = hasSuperpowerUnlock(human);
     const superpowerUsed = Boolean(human.superpowerUsed);
     const superpowerUses = getSuperpowerUses(human);
-    const superpowerCost = getSuperpowerCost(human);
     const superpowerCooldown = getSuperpowerCooldownRemaining(this.state, human);
     const superpowerBlockReason = getSuperpowerBlockReason(this.state, this.humanPlayerId);
     const canPower =
@@ -3175,11 +3221,13 @@ export class AppController {
         allUnitsActed,
         age: humanAge,
         techCount,
+        hasSuperpowerUnlock: superpowerUnlocked,
         canUseSuperpower: canPower,
         superpowerUsed,
         superpowerUses,
-        superpowerCost,
+        superpowerCost: 0,
         superpowerCooldown,
+        superpowerCooldownTotal: SUPERPOWER_COOLDOWN_TURNS,
         superpowerBlockReason,
         superpowerName: spDef.name,
         superpowerTargeting: this.isSuperpowerTargeting,
@@ -3218,11 +3266,13 @@ export class AppController {
       allUnitsActed,
       age: humanAge,
       techCount,
+      hasSuperpowerUnlock: superpowerUnlocked,
       canUseSuperpower: canPower,
       superpowerUsed,
       superpowerUses,
-      superpowerCost,
+      superpowerCost: 0,
       superpowerCooldown,
+      superpowerCooldownTotal: SUPERPOWER_COOLDOWN_TURNS,
       superpowerBlockReason,
       superpowerName: spDef.name,
       superpowerTargeting: this.isSuperpowerTargeting,

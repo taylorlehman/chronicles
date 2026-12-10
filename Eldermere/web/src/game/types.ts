@@ -60,6 +60,15 @@ export type UnitTrait =
 
 export type TechSlot = 'root' | 'a' | 'b' | 'capstone';
 export type TechTrack = 'civic' | 'warfare';
+export type TechTab = 'economy' | 'warfare';
+
+export interface TechTreeGroup {
+  tab: TechTab;
+  treeIndex: 0 | 1;
+  treeId: string;
+  treeLabel: string;
+  techs: TechDefinition[];
+}
 
 export type TechVisualAsset =
   | { kind: 'sprite'; path: string }
@@ -67,57 +76,65 @@ export type TechVisualAsset =
   | { kind: 'icon'; iconName: string };
 
 export type TechId =
-  // Humans (12: 3 Ages × 4 slots)
+  // Humans (14: 8 Economy [2 parallel 4-node trees] + 6 Warfare [2 parallel 3-node trees])
   | 'humans_foraging'
-  | 'humans_roads'
-  | 'humans_riding'
-  | 'humans_arms'
   | 'humans_farming'
-  | 'humans_bastion_walls'
-  | 'humans_chivalry'
-  | 'humans_siege'
+  | 'humans_granaries'
   | 'humans_milling'
+  | 'humans_roads'
+  | 'humans_bastion_walls'
+  | 'humans_stewards_charter'
   | 'humans_civic_zenith'
+  | 'humans_riding'
+  | 'humans_chivalry'
   | 'humans_sunmark_zenith'
+  | 'humans_arms'
+  | 'humans_siege'
   | 'humans_arsenal'
-  // Orcs (12: 3 Ages × 4 slots)
+  // Orcs (14: 8 Economy + 6 Warfare)
   | 'orcs_foraging'
-  | 'orcs_ash_kilns'
-  | 'orcs_pillage'
-  | 'orcs_wargs'
-  | 'orcs_dark_forges'
   | 'orcs_spoils_mastery'
-  | 'orcs_uruk_breeding'
-  | 'orcs_siege'
-  | 'orcs_furnaces'
+  | 'orcs_tribute_pits'
   | 'orcs_civic_zenith'
+  | 'orcs_ash_kilns'
+  | 'orcs_dark_forges'
+  | 'orcs_war_forges'
+  | 'orcs_furnaces'
+  | 'orcs_pillage'
+  | 'orcs_uruk_breeding'
   | 'orcs_ashen_horde'
+  | 'orcs_wargs'
+  | 'orcs_siege'
   | 'orcs_arsenal'
-  // Elves (12: 3 Ages × 4 slots)
+  // Elves (14: 8 Economy + 6 Warfare)
   | 'elves_foraging'
-  | 'elves_tree_singing'
-  | 'elves_starlight_lore'
-  | 'elves_wardens'
   | 'elves_sanctuaries'
-  | 'elves_elven_lore'
-  | 'elves_sentinel_order'
-  | 'elves_siege'
+  | 'elves_silver_groves'
   | 'elves_golden_sanctum'
+  | 'elves_tree_singing'
+  | 'elves_elven_lore'
+  | 'elves_starlight_wards'
   | 'elves_civic_zenith'
+  | 'elves_starlight_lore'
+  | 'elves_sentinel_order'
   | 'elves_starlight_zenith'
+  | 'elves_wardens'
+  | 'elves_siege'
   | 'elves_arsenal'
-  // Dwarves (12: 3 Ages × 4 slots)
+  // Dwarves (14: 8 Economy + 6 Warfare)
   | 'dwarves_foraging'
+  | 'dwarves_stone_walls'
+  | 'dwarves_hall_vaults'
+  | 'dwarves_civic_zenith'
   | 'dwarves_quarry'
-  | 'dwarves_shield_delving'
-  | 'dwarves_crossbows_rams'
   | 'dwarves_mining'
   | 'dwarves_great_forges'
-  | 'dwarves_ironbreakers'
-  | 'dwarves_siege'
   | 'dwarves_heart_of_deep'
-  | 'dwarves_civic_zenith'
+  | 'dwarves_shield_delving'
+  | 'dwarves_ironbreakers'
   | 'dwarves_runic_phalanx'
+  | 'dwarves_crossbows_rams'
+  | 'dwarves_siege'
   | 'dwarves_arsenal';
 
 export type CityRewardChoice =
@@ -229,7 +246,7 @@ export interface PlayerState {
   alive: boolean;
   eliminatedOnTurn: number | null;
   superpowerUsed: boolean;
-  /** Total times this player has cast their Age III superpower (0 = free, 1 = 15★, 2 = 25★, 3+ = 35★). */
+  /** Total times this player has cast their Age III superpower (free cast on 5-turn cooldown after buying the Codex skill). */
   superpowerUses?: number;
   /** Turn number when the superpower cooldown expires (<= current turn means ready). */
   superpowerCooldownUntilTurn?: number;
@@ -300,6 +317,16 @@ export interface TechDefinition {
   age: 1 | 2 | 3;
   slotIndex: 0 | 1 | 2 | 3;
   track: TechTrack;
+  /** Top-level Codex tab ('economy' | 'warfare'). */
+  tab: TechTab;
+  /** Stable parallel tree identifier within the tab (e.g. 'growth', 'treasury', 'arms', 'siege'). */
+  treeId: string;
+  /** Plain-English parallel tree header shown above each column in the 2-Tab Codex. */
+  treeLabel: string;
+  /** Left (0) or right (1) parallel tree column inside its tab. */
+  treeIndex: 0 | 1;
+  /** Vertical step index within its parallel tree (0..3 for Economy, 0..2 for Warfare). */
+  treeOrder: 0 | 1 | 2 | 3;
   isFactionSignature: boolean;
   slot: TechSlot;
   prerequisites: TechId[];

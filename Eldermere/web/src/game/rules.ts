@@ -5,6 +5,7 @@ import {
   IMPROVEMENT_DEFINITIONS,
   TECH_DEFINITIONS,
   UNIT_DEFINITIONS,
+  getFactionSuperpowerTech,
   getFactionTechs,
 } from './data';
 import {
@@ -34,13 +35,65 @@ export const ROAD_COST = 2;
 export const PLANT_WOODS_COST = 4;
 export const CHOP_FOREST_GOLD = 2;
 
-export const SUPERPOWER_COSTS = [0, 15, 25, 35] as const;
-export const SUPERPOWER_COOLDOWN_TURNS = 2;
+export const SUPERPOWER_COSTS = [0] as const;
+export const SUPERPOWER_COOLDOWN_TURNS = 5;
 export const VETERAN_PROMOTION_BASE_COST = 7;
 export const VETERAN_PROMOTION_ELF_COST = 6;
 export const FESTIVAL_BASE_COST = 10;
 export const FESTIVAL_COST_STEP = 2;
 export const ORC_SCORCH_PLUNDER_PER_BUILDING = 2;
+
+export function getHarvestCost(
+  state: GameState,
+  playerId: PlayerId,
+  resource: ResourceType,
+): number {
+  const player = getPlayer(state, playerId);
+  if (
+    player &&
+    (resource === 'ore' || resource === 'mithril') &&
+    hasTech(player, 'dwarves_quarry')
+  ) {
+    return Math.max(1, HARVEST_COST - 1);
+  }
+  return HARVEST_COST;
+}
+
+export function getImprovementCost(
+  state: GameState,
+  playerId: PlayerId,
+  improvement: ImprovementType,
+): number {
+  let cost = IMPROVEMENT_DEFINITIONS[improvement].cost;
+  const player = getPlayer(state, playerId);
+  if (!player) return cost;
+  if (improvement === 'farm' && hasTech(player, 'humans_granaries')) {
+    cost = Math.max(1, cost - 1);
+  } else if (improvement === 'foundry' && hasTech(player, 'orcs_war_forges')) {
+    cost = Math.max(1, cost - 1);
+  } else if (improvement === 'sanctuary' && hasTech(player, 'elves_silver_groves')) {
+    cost = Math.max(1, cost - 1);
+  } else if (improvement === 'homestead' && hasTech(player, 'dwarves_hall_vaults')) {
+    cost = Math.max(1, cost - 1);
+  }
+  return cost;
+}
+
+export function getRoadCost(state: GameState, playerId: PlayerId): number {
+  const player = getPlayer(state, playerId);
+  if (player && hasTech(player, 'humans_stewards_charter')) {
+    return Math.max(1, ROAD_COST - 1);
+  }
+  return ROAD_COST;
+}
+
+export function getPlantWoodsCost(state: GameState, playerId: PlayerId): number {
+  const player = getPlayer(state, playerId);
+  if (player && hasTech(player, 'elves_starlight_wards')) {
+    return Math.max(1, PLANT_WOODS_COST - 1);
+  }
+  return PLANT_WOODS_COST;
+}
 
 export const RESOURCE_POP_GAIN: Record<ResourceType, number> = {
   berries: 1,
@@ -300,14 +353,17 @@ export function getSuperpowerTargetCoords(state: GameState, playerId: PlayerId):
   return coords;
 }
 
+export function hasSuperpowerUnlock(player: PlayerState): boolean {
+  return player.techs.some((t) => TECH_DEFINITIONS[t]?.unlocksSuperpower === true);
+}
+
 export function getSuperpowerUses(player: PlayerState): number {
   if (typeof player.superpowerUses === 'number') return Math.max(0, player.superpowerUses);
   return player.superpowerUsed ? 1 : 0;
 }
 
-export function getSuperpowerCost(player: PlayerState): number {
-  const uses = getSuperpowerUses(player);
-  return SUPERPOWER_COSTS[Math.min(uses, SUPERPOWER_COSTS.length - 1)];
+export function getSuperpowerCost(_player: PlayerState): number {
+  return 0;
 }
 
 export function getSuperpowerCooldownRemaining(state: GameState, player: PlayerState): number {
@@ -319,11 +375,12 @@ export function getSuperpowerBlockReason(state: GameState, playerId: PlayerId): 
   if (state.phase !== 'playing') return 'Match over';
   const player = getPlayer(state, playerId);
   if (!player || !player.alive) return 'Unavailable';
-  if (getPlayerAge(player) < 3) return 'Unlocks in Age III';
+  if (!hasSuperpowerUnlock(player)) {
+    const spTech = getFactionSuperpowerTech(player.faction);
+    return spTech ? `Learn ${spTech.name} in Age III` : 'Learn your Superpower in Age III';
+  }
   const cd = getSuperpowerCooldownRemaining(state, player);
   if (cd > 0) return `Ready in ${cd} ${cd === 1 ? 'turn' : 'turns'}`;
-  const cost = getSuperpowerCost(player);
-  if (player.gold < cost) return `Need ${cost} ★ (have ${player.gold} ★)`;
   if (player.faction === 'humans' && getSuperpowerTargetCoords(state, playerId).length === 0) {
     return 'No open space inside your borders';
   }
@@ -408,7 +465,7 @@ export function getCityFestivalOption(state: GameState, cityId: string): ActionO
   };
 }
 
-export const AGE_THRESHOLDS: Record<PlayerAge, number> = { 1: 0, 2: 2, 3: 4 };
+export const AGE_THRESHOLDS: Record<PlayerAge, number> = { 1: 0, 2: 3, 3: 6 };
 export const AGE_ROMAN: Record<PlayerAge, string> = { 1: 'I', 2: 'II', 3: 'III' };
 
 export function getPlayerAge(player: PlayerState): PlayerAge {
@@ -655,6 +712,14 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
   const unbesiegedCityIds = new Set<string>();
   let bastionWallBonus = 0;
   let quarryBonus = 0;
+  let charterBonus = 0;
+  let lv3CivicBonus = 0;
+
+  const hasLv3CivicBonus =
+    hasTech(player, 'humans_granaries') ||
+    hasTech(player, 'orcs_tribute_pits') ||
+    hasTech(player, 'elves_starlight_wards') ||
+    hasTech(player, 'dwarves_hall_vaults');
 
   for (const city of ownedCities) {
     if (isCityBesieged(state, city)) continue;
@@ -667,6 +732,9 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
     // Humans Beacon Network: non-capital cities connected to Capital gain +1★/turn
     if (player.faction === 'humans' && !city.isCapital && connected?.has(city.id)) {
       income += 1;
+      if (hasTech(player, 'humans_stewards_charter') && city.level >= 3 && charterBonus < 3) {
+        charterBonus += 1;
+      }
     }
 
     // EL-08 Humans Bastion Walls: walled cities grant +1★/turn (capped at +4★ empire-wide)
@@ -678,15 +746,23 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
     if (hasTech(player, 'dwarves_quarry') && city.level >= 2 && quarryBonus < 3) {
       quarryBonus += 1;
     }
+
+    // Mid-tier Economy Tree bonuses (Granaries / Ashland Tribute / Wards / Hall Vaults):
+    // Lv 3+ cities earn +1★/turn (capped at +3★ empire-wide)
+    if (hasLv3CivicBonus && city.level >= 3 && lv3CivicBonus < 3) {
+      lv3CivicBonus += 1;
+    }
   }
 
-  income += bastionWallBonus + quarryBonus;
+  income += bastionWallBonus + quarryBonus + charterBonus + lv3CivicBonus;
 
   // Tile-based city income with gentle late-game parity caps (~45–55★/turn across all 4 civs)
   if (unbesiegedCityIds.size > 0) {
     const isElves = player.faction === 'elves';
     const hasMilling = hasTech(player, 'humans_milling');
+    const hasOrcWarForges = hasTech(player, 'orcs_war_forges');
     const hasOrcFurnaces = hasTech(player, 'orcs_furnaces');
+    const hasSilverGroves = hasTech(player, 'elves_silver_groves');
     const hasGoldenSanctum = hasTech(player, 'elves_golden_sanctum');
     const hasHeartOfDeep = hasTech(player, 'dwarves_heart_of_deep');
     const woodsByCity: Record<string, number> = {};
@@ -711,6 +787,8 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
 
         if (tile.improvement === 'foundry') {
           foundryStars += baseGold + (hasOrcFurnaces ? 1 : 0);
+        } else if (tile.improvement === 'slag_pit') {
+          foundryStars += baseGold + (hasOrcWarForges ? 1 : 0);
         } else if (tile.improvement === 'mine') {
           mineForgeStars += baseGold + (hasHeartOfDeep ? 1 : 0);
         } else if (tile.improvement === 'great_forge') {
@@ -739,7 +817,7 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
     income += Math.min(16, mineForgeStars);
 
     if (isElves) {
-      const woodsCapPerCity = hasGoldenSanctum ? 4 : 3;
+      const woodsCapPerCity = hasSilverGroves || hasGoldenSanctum ? 4 : 3;
       let woodlandStars = 0;
       for (const cityId of unbesiegedCityIds) {
         const count = woodsByCity[cityId] ?? 0;
@@ -1070,7 +1148,7 @@ export function getAvailableTileActions(
     isFriendlyBorder &&
     tile.resource !== null &&
     tile.resource !== 'ruins' &&
-    player.gold >= HARVEST_COST
+    player.gold >= getHarvestCost(state, playerId, tile.resource)
   ) {
     const unlocked = player.techs.some((t) =>
       TECH_DEFINITIONS[t]?.unlocksResources.includes(tile.resource!),
@@ -1103,7 +1181,7 @@ export function getAvailableTileActions(
       ) {
         continue;
       }
-      if (player.gold < def.cost) continue;
+      if (player.gold < getImprovementCost(state, playerId, imp)) continue;
       actions.push({ type: 'BUILD_IMPROVEMENT', coord: { x, y }, improvement: imp });
     }
   }
@@ -1115,7 +1193,7 @@ export function getAvailableTileActions(
     !tile.isCityCenter &&
     tile.terrain !== 'water' &&
     tile.terrain !== 'mountain' &&
-    player.gold >= ROAD_COST
+    player.gold >= getRoadCost(state, playerId)
   ) {
     const roadUnlocked = player.techs.some((t) => TECH_DEFINITIONS[t]?.unlocksRoad === true);
     if (roadUnlocked) {
@@ -1135,14 +1213,14 @@ export function getAvailableTileActions(
     }
   }
 
-  // 5. Plant Ancient Woods (Elves Tree-Spire Singing: 3★ -> +1 Pop on Plains, friendly borders)
+  // 5. Plant Ancient Woods (Elves Tree-Singing: friendly borders)
   if (
     isFriendlyBorder &&
     !tile.isCityCenter &&
     tile.terrain === 'plains' &&
     tile.improvement === null &&
     tile.resource === null &&
-    player.gold >= PLANT_WOODS_COST
+    player.gold >= getPlantWoodsCost(state, playerId)
   ) {
     const plantUnlocked = player.techs.some((t) => TECH_DEFINITIONS[t]?.unlocksPlantWoods === true);
     if (plantUnlocked) {
@@ -1217,6 +1295,7 @@ export function getTileActionOptions(
       const hasResUnlock = player.techs.some((t) =>
         TECH_DEFINITIONS[t]?.unlocksResources.includes(res),
       );
+      const harvestCost = getHarvestCost(state, playerId, res);
       const meta = RESOURCE_LABELS[res];
       const pop = RESOURCE_POP_GAIN[res];
       let disabledReason: string | undefined;
@@ -1226,14 +1305,14 @@ export function getTileActionOptions(
       } else if (!hasResUnlock) {
         disabledReason = `Learn ${unlockTech.name} first`;
         requiredTechId = unlockTech.id;
-      } else if (player.gold < HARVEST_COST) {
-        disabledReason = `Need ${HARVEST_COST} ★ (have ${player.gold} ★)`;
+      } else if (player.gold < harvestCost) {
+        disabledReason = `Need ${harvestCost} ★ (have ${player.gold} ★)`;
       }
       options.push({
         id: `harvest_${res}`,
         label: `Harvest ${meta.label}`,
         description: `+${pop} Pop to city`,
-        cost: HARVEST_COST,
+        cost: harvestCost,
         icon: meta.icon,
         enabled: !disabledReason,
         disabledReason,
@@ -1256,6 +1335,7 @@ export function getTileActionOptions(
         const hasImpUnlock = player.techs.some((t) =>
           TECH_DEFINITIONS[t]?.unlocksImprovements.includes(imp),
         );
+        const impCost = getImprovementCost(state, playerId, imp);
         const popGain = getImprovementPopGain(state, x, y, imp);
         let disabledReason: string | undefined;
         let requiredTechId: TechId | undefined;
@@ -1271,8 +1351,8 @@ export function getTileActionOptions(
         ) {
           disabledReason =
             def.maxPerCity === 1 ? `One ${def.name} per city` : `Max ${def.maxPerCity} per city`;
-        } else if (player.gold < def.cost) {
-          disabledReason = `Need ${def.cost} ★ (have ${player.gold} ★)`;
+        } else if (player.gold < impCost) {
+          disabledReason = `Need ${impCost} ★ (have ${player.gold} ★)`;
         }
 
         const adjFarmsForWindmill =
@@ -1285,6 +1365,7 @@ export function getTileActionOptions(
           (imp === 'mine' && hasTech(player, 'dwarves_heart_of_deep') ? 1 : 0) +
           (imp === 'great_forge' && hasTech(player, 'dwarves_heart_of_deep') ? 1 : 0) +
           (imp === 'foundry' && hasTech(player, 'orcs_furnaces') ? 1 : 0) +
+          (imp === 'slag_pit' && hasTech(player, 'orcs_war_forges') ? 1 : 0) +
           (imp === 'sanctuary' && hasTech(player, 'elves_golden_sanctum') ? 1 : 0);
         const descParts: string[] = [];
         if (popGain > 0) descParts.push(`+${popGain} city growth`);
@@ -1295,7 +1376,7 @@ export function getTileActionOptions(
           id: `build_${imp}`,
           label: `Build ${def.name}`,
           description,
-          cost: def.cost,
+          cost: impCost,
           icon: IMPROVEMENT_ICONS[imp],
           enabled: !disabledReason,
           disabledReason,
@@ -1317,6 +1398,7 @@ export function getTileActionOptions(
     tile.terrain !== 'water' &&
     tile.terrain !== 'mountain'
   ) {
+    const roadCost = getRoadCost(state, playerId);
     let disabledReason: string | undefined;
     let requiredTechId: TechId | undefined;
     if (!(isFriendlyBorder || isNeutral)) {
@@ -1324,14 +1406,14 @@ export function getTileActionOptions(
     } else if (!hasTech(player, roadTech.id)) {
       disabledReason = `Requires ${roadTech.name}`;
       requiredTechId = roadTech.id;
-    } else if (player.gold < ROAD_COST) {
-      disabledReason = `Need ${ROAD_COST}★ (have ${player.gold}★)`;
+    } else if (player.gold < roadCost) {
+      disabledReason = `Need ${roadCost}★ (have ${player.gold}★)`;
     }
     options.push({
       id: 'build_road',
       label: 'Build Road',
       description: 'Connects cities & boosts movement',
-      cost: ROAD_COST,
+      cost: roadCost,
       icon: '🛤️',
       enabled: !disabledReason,
       disabledReason,
@@ -1368,7 +1450,7 @@ export function getTileActionOptions(
     });
   }
 
-  // 5. Plant Ancient Woods (Elves Tree-Spire Singing)
+  // 5. Plant Ancient Woods (Elves Tree-Singing)
   const plantTech = factionTechs.find((t) => t.unlocksPlantWoods === true);
   if (
     plantTech &&
@@ -1377,6 +1459,7 @@ export function getTileActionOptions(
     tile.improvement === null &&
     tile.resource === null
   ) {
+    const plantCost = getPlantWoodsCost(state, playerId);
     let disabledReason: string | undefined;
     let requiredTechId: TechId | undefined;
     if (!isFriendlyBorder) {
@@ -1384,14 +1467,14 @@ export function getTileActionOptions(
     } else if (!hasTech(player, plantTech.id)) {
       disabledReason = `Requires ${plantTech.name}`;
       requiredTechId = plantTech.id;
-    } else if (player.gold < PLANT_WOODS_COST) {
-      disabledReason = `Need ${PLANT_WOODS_COST}★ (have ${player.gold}★)`;
+    } else if (player.gold < plantCost) {
+      disabledReason = `Need ${plantCost}★ (have ${player.gold}★)`;
     }
     options.push({
       id: 'plant_ancient_woods',
       label: 'Plant Ancient Woods',
       description: '+1★/turn Woodland Grace & prime Sanctuary spot',
-      cost: PLANT_WOODS_COST,
+      cost: plantCost,
       icon: '🌳',
       enabled: !disabledReason,
       disabledReason,

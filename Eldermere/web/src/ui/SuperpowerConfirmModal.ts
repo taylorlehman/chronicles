@@ -1,3 +1,4 @@
+import { SUPERPOWER_COOLDOWN_TURNS } from '../game/rules';
 import type { FactionId } from '../game/types';
 import { FACTION_HERALDRY } from './Screens';
 import { renderFactionSuperpowerIcon, renderIcon } from './icons';
@@ -6,7 +7,10 @@ export interface SuperpowerConfirmModalViewModel {
   faction: FactionId;
   name: string;
   description: string;
+  cooldownTurns?: number;
+  /** @deprecated Superpowers are free once unlocked in the Codex; kept optional for compatibility. */
   cost?: number;
+  /** @deprecated Kept optional for compatibility. */
   uses?: number;
 }
 
@@ -84,15 +88,9 @@ export class SuperpowerConfirmModal {
 
   private render(vm: SuperpowerConfirmModalViewModel): void {
     const heraldry = FACTION_HERALDRY[vm.faction];
-    const cost = vm.cost ?? 0;
-    const isFree = cost <= 0;
-    const kickerText = isFree
-      ? 'Age III Power · First Use Free'
-      : `Age III Power · Recharge for ${cost} Stars`;
-    const costLabelHtml = isFree
-      ? `<span>Free</span>`
-      : `<span>${cost}${renderIcon('star', 'icon icon-xs icon-star')}</span>`;
-    const ctaText = isFree ? 'Unleash Free' : `Unleash · ${cost} ★`;
+    const cooldownTurns = vm.cooldownTurns ?? SUPERPOWER_COOLDOWN_TURNS;
+    const kickerText = `Realm Superpower · ${cooldownTurns}-Turn Cooldown`;
+    const ctaText = 'Unleash';
 
     this.root.setAttribute('aria-label', `Unleash ${vm.name}?`);
     this.root.innerHTML = `
@@ -104,9 +102,7 @@ export class SuperpowerConfirmModal {
         <h2 class="sp-confirm-title">Unleash ${esc(vm.name)}?</h2>
         <p class="sp-confirm-desc">${esc(vm.description)}</p>
         <div class="sp-confirm-note">
-          ${costLabelHtml}
-          <span>&middot;</span>
-          <span>Can be used again after a 2-turn rest</span>
+          <span>Ready again in ${cooldownTurns} ${cooldownTurns === 1 ? 'turn' : 'turns'} after use</span>
         </div>
         <div class="sp-confirm-actions">
           <button type="button" class="btn btn-secondary" data-sp-confirm-cancel>

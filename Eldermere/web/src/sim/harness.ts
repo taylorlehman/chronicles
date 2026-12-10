@@ -17,6 +17,7 @@ import {
   getTile,
   getTrainableUnits,
   getUnitCost,
+  hasSuperpowerUnlock,
   type Difficulty,
   type FactionId,
   type GameAction,
@@ -84,7 +85,9 @@ export interface PlayerRecord {
   finalScore: number;
   rank: number;
   age3Turn: number | null;
+  superpowerUnlockedTurn: number | null;
   superpowerTurn: number | null;
+  superpowerCasts: number;
   trainedTotal: number;
   kills: number;
   losses: number;
@@ -219,7 +222,9 @@ export function runMatch(spec: MatchSpec): GameRecord {
     finalScore: 0,
     rank: 0,
     age3Turn: null,
+    superpowerUnlockedTurn: null,
     superpowerTurn: null,
+    superpowerCasts: 0,
     trainedTotal: 0,
     kills: 0,
     longestStallWithCapacity: 0,
@@ -331,7 +336,8 @@ export function runMatch(spec: MatchSpec): GameRecord {
           if (ev.wasVillage) rec.villagesClaimed++;
           else rec.citiesCaptured++;
         } else if (ev.type === 'SUPERPOWER_USED' && ev.playerId === active.id) {
-          rec.superpowerTurn = state.turn;
+          if (rec.superpowerTurn === null) rec.superpowerTurn = state.turn;
+          rec.superpowerCasts += 1;
         } else if (ev.type === 'PLAYER_ELIMINATED') {
           const victim = recByPlayerId.get(ev.playerId);
           if (victim && victim.eliminatedTurn === null) victim.eliminatedTurn = state.turn;
@@ -353,6 +359,9 @@ export function runMatch(spec: MatchSpec): GameRecord {
     if (state.phase === 'playing') {
       const me = state.players.find((p) => p.id === active.id)!;
       if (getPlayerAge(me) >= 3 && rec.age3Turn === null) rec.age3Turn = turnAtStart;
+      if (hasSuperpowerUnlock(me) && rec.superpowerUnlockedTurn === null) {
+        rec.superpowerUnlockedTurn = turnAtStart;
+      }
       const bIdx = Math.floor((turnAtStart - 1) / BUCKET_SIZE);
       while (rec.buckets.length <= bIdx) rec.buckets.push(emptyBucket());
       const b = rec.buckets[bIdx];
@@ -583,7 +592,9 @@ export function formatReport(
       )}`,
     );
   }
-  out.push('  (lead% = winner, or Glory leader when the turn cap was hit; SP use = % of Age-III players that used their superpower)');
+  out.push(
+    '  (lead% = winner, or Glory leader when the turn cap was hit; SP use = % of Age-III players that bought & cast their superpower)',
+  );
 
   // Per-controller label
   const labels = Object.keys(s.byLabel);

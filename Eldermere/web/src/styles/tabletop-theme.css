@@ -716,28 +716,6 @@ textarea {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 
-.codex-spent-pip {
-  position: absolute;
-  bottom: -4px;
-  right: -4px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--ui-surface-solid);
-  border: 2px solid var(--ui-gold);
-  color: var(--ui-gold);
-  display: grid;
-  place-items: center;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.32);
-  z-index: 3;
-}
-
-.codex-spent-pip .icon {
-  width: 11px;
-  height: 11px;
-  stroke-width: 2.6;
-}
-
 html.android-webview .codex-ring-seg.is-next-pulse {
   animation: none !important;
   stroke: #f5b833;
@@ -745,10 +723,6 @@ html.android-webview .codex-ring-seg.is-next-pulse {
 
 html.android-webview .codex-age-numeral {
   text-shadow: none !important;
-}
-
-html.android-webview .codex-spent-pip {
-  box-shadow: none !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -2014,17 +1988,6 @@ html.android-webview .tech-confirm-card {
   }
 }
 
-@keyframes spDissolve {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(8px) scale(0.68);
-  }
-}
-
 .idle-superpower-btn {
   pointer-events: auto;
   position: relative;
@@ -2032,11 +1995,6 @@ html.android-webview .tech-confirm-card {
 
 .idle-superpower-btn.is-entering {
   animation: spMaterialize 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.idle-superpower-btn.is-dissolving {
-  pointer-events: none !important;
-  animation: spDissolve 260ms ease-in forwards;
 }
 
 .sp-round-wrap {
@@ -3587,21 +3545,22 @@ html.android-webview .chronicle-alderwick-avatar {
 }
 
 /* ==========================================================================
-   OPTION 1 — PICTURE-FIRST TECH CODEX + SLIDE-UP PREVIEW (EL-06)
+   2-TAB PARALLEL-TREE TECH CODEX + SLIDE-UP PREVIEW
    ========================================================================== */
 .tech-modal-panel.codex-v2-panel {
-  width: min(460px, 95vw) !important;
+  width: min(500px, 95vw) !important;
   max-height: 92dvh !important;
   padding: 10px 12px 12px !important;
   display: flex !important;
   flex-direction: column !important;
-  gap: 8px !important;
+  gap: 7px !important;
   overflow: hidden !important;
   position: relative !important;
   background: var(--ui-surface-solid) !important;
   border: 2.5px solid var(--ui-border-color) !important;
   border-radius: 18px !important;
   color: var(--ui-ink) !important;
+  box-sizing: border-box !important;
 }
 
 .codex-v2-header {
@@ -3718,8 +3677,9 @@ html.android-webview .chronicle-alderwick-avatar {
 .codex-v2-body {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
   overflow-y: auto;
+  overflow-x: hidden;
   flex: 1 1 auto;
   min-height: 0;
   padding: 2px 1px 4px;
@@ -3729,47 +3689,262 @@ html.android-webview .chronicle-alderwick-avatar {
   padding-bottom: 10px;
 }
 
-.codex-age-band {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.codex-age-row-head {
+/* Age Progress Banner (Dynamic AGE_THRESHOLDS) */
+.codex-age-progress-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 2px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: var(--ui-surface-recessed);
+  border: 1.5px solid var(--ui-border-color);
+  flex-shrink: 0;
+  min-width: 0;
 }
 
-.codex-age-row-title {
+.codex-age-progress-banner.is-max-age {
+  border-color: var(--ui-gold);
+}
+
+.codex-age-progress-text {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ui-ink-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.codex-age-progress-text strong {
+  color: var(--ui-ink);
+  font-weight: 900;
+}
+
+.codex-age-progress-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.codex-age-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.codex-age-pip {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--ui-surface-solid);
+  border: 1px solid var(--ui-border-strong);
+}
+
+.codex-age-pip.is-filled {
+  background: var(--ui-gold);
+  border-color: var(--ui-border-strong);
+}
+
+.codex-age-progress-count {
   font-size: 11px;
   font-weight: 900;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ui-ink-muted);
+  color: var(--ui-ink);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
-.codex-age-row-status {
+/* 2-Tab Switcher (Economy | Warfare) */
+.codex-tab-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--ui-surface-recessed);
+  border: 1.5px solid var(--ui-border-color);
+  flex-shrink: 0;
+}
+
+.codex-tab-btn {
+  appearance: none;
+  position: relative;
+  min-height: 36px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--ui-ink-muted);
+  font-size: 13px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  min-width: 0;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.codex-tab-btn:active {
+  transform: translateY(1px);
+}
+
+.codex-tab-btn.is-active {
+  background: var(--ui-surface-elevated);
+  border-color: var(--codex-heraldry, var(--ui-border-strong));
+  color: var(--ui-ink);
+  box-shadow: 0 2px 0 var(--ui-border-strong);
+}
+
+.codex-tab-btn.has-available::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ui-gold);
+  border: 1px solid var(--ui-border-strong);
+}
+
+.codex-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.codex-tab-count {
   font-size: 10.5px;
-  font-weight: 800;
-  color: var(--ui-accent);
-  text-transform: uppercase;
-}
-
-.codex-age-row-status.is-locked {
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ui-surface-solid);
+  border: 1px solid var(--ui-border-color);
   color: var(--ui-ink-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
-.codex-age-row-status.is-complete {
+.codex-tab-btn.is-active .codex-tab-count {
+  background: var(--codex-heraldry, var(--ui-accent));
+  border-color: transparent;
+  color: #ffffff;
+}
+
+/* 2-Column Side-by-Side Parallel Vertical Tech Trees */
+.codex-trees-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.codex-tree-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--ui-surface-recessed);
+  border: 1.5px solid var(--ui-border-color);
+  border-radius: 13px;
+  padding: 7px 6px 8px;
+  box-sizing: border-box;
+}
+
+.codex-tree-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 0 3px 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--ui-border-color);
+  min-width: 0;
+}
+
+.codex-tree-title {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ui-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.codex-tree-progress {
+  font-size: 10px;
+  font-weight: 900;
+  color: var(--ui-ink-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.codex-tree-nodes {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+}
+
+/* Vertical Prerequisite Connector Lines & Arrows */
+.codex-tree-connector {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.codex-connector-line {
+  width: 3px;
+  height: 11px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.codex-connector-arrow {
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid currentColor;
+  margin-top: -1px;
+}
+
+.codex-tree-connector.is-researched {
   color: #16875c;
 }
 
-.codex-pic-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 7px;
+.codex-tree-connector.is-unlocked {
+  color: var(--ui-gold);
+}
+
+.codex-tree-connector.is-prereq-met {
+  color: var(--ui-border-strong);
+  opacity: 0.85;
+}
+
+.codex-tree-connector.is-locked {
+  color: var(--ui-ink-muted);
+  opacity: 0.52;
+}
+
+.codex-tree-connector.is-locked .codex-connector-line {
+  width: 0;
+  background: transparent;
+  border-left: 2px dashed currentColor;
+  border-radius: 0;
 }
 
 .codex-pic-tile {
@@ -3987,6 +4162,299 @@ html.android-webview .chronicle-alderwick-avatar {
   border-color: var(--codex-heraldry, var(--ui-accent));
 }
 
+.codex-drawer-art-frame.is-superpower {
+  border-color: var(--ui-gold);
+}
+
+/* Tree Node Cards inside 2-Column Parallel Trees */
+.codex-pic-tile.codex-tree-node {
+  height: auto;
+  min-height: 74px;
+  width: 100%;
+  padding: 5px 6px 6px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 4px;
+  text-align: left;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.codex-pic-tile.codex-tree-node.is-available:not(.is-selected) {
+  border-color: var(--codex-heraldry, var(--ui-accent));
+}
+
+.codex-pic-tile.codex-tree-node.is-superpower:not(.is-owned):not(.is-selected) {
+  border-color: var(--ui-gold);
+  border-top: 3.5px solid var(--ui-gold);
+}
+
+.codex-pic-tile.codex-tree-node.is-superpower.is-owned:not(.is-selected) {
+  border-top: 3.5px solid var(--ui-gold);
+}
+
+.codex-node-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.codex-tree-node .codex-tile-badge {
+  position: static;
+  top: auto;
+  right: auto;
+  flex-shrink: 0;
+}
+
+.codex-node-age-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: var(--ui-surface-recessed);
+  border: 1px solid var(--ui-border-color);
+  color: var(--ui-ink-muted);
+}
+
+.codex-node-age-pill.is-age-2 {
+  border-color: var(--ui-border-strong);
+  color: var(--ui-ink);
+}
+
+.codex-node-age-pill.is-age-3 {
+  border-color: var(--ui-gold);
+  color: var(--ui-ink);
+}
+
+.codex-node-age-pill.is-age-locked {
+  opacity: 0.78;
+}
+
+.codex-node-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.codex-tree-node .codex-tile-art {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  margin-top: 0;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: var(--ui-surface-solid);
+  border: 1px solid var(--ui-border-color);
+  padding: 2px;
+  box-sizing: border-box;
+}
+
+.codex-tree-node .codex-art-img {
+  width: 34px;
+  height: 34px;
+}
+
+.codex-tree-node .codex-art-svg-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+}
+
+.codex-node-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.codex-tree-node .codex-tile-name {
+  font-size: 11.5px;
+  font-weight: 900;
+  line-height: 1.12;
+  white-space: normal;
+  text-align: left;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.codex-node-sp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+  border: 1px solid #a16207;
+  color: #2b1803;
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.codex-node-sp-badge .icon {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+}
+
+/* Superpower Callout inside Slide-Up Detail Drawer */
+.codex-drawer-superpower-callout {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--ui-surface-recessed);
+  border: 1.5px solid var(--ui-gold);
+}
+
+.codex-drawer-sp-icon {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+  border: 1.5px solid #a16207;
+  color: #2b1803;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.codex-drawer-sp-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.codex-drawer-sp-label {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: var(--ui-ink);
+  line-height: 1.2;
+}
+
+.codex-drawer-sp-meta {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ui-ink-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 1px;
+}
+
+@media (max-width: 400px) {
+  .tech-modal-panel.codex-v2-panel {
+    padding: 9px 9px 11px !important;
+  }
+
+  .codex-trees-grid {
+    gap: 7px;
+  }
+
+  .codex-tree-col {
+    padding: 6px 5px 7px;
+  }
+
+  .codex-tree-title {
+    font-size: 10px;
+  }
+
+  .codex-pic-tile.codex-tree-node {
+    min-height: 70px;
+    padding: 4px 5px 5px;
+  }
+
+  .codex-node-main {
+    gap: 5px;
+  }
+
+  .codex-tree-node .codex-tile-art {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+  }
+
+  .codex-tree-node .codex-art-img {
+    width: 30px;
+    height: 30px;
+  }
+
+  .codex-tree-node .codex-art-svg-badge {
+    width: 28px;
+    height: 28px;
+  }
+
+  .codex-tree-node .codex-tile-name {
+    font-size: 11px;
+  }
+
+  .codex-age-progress-text {
+    font-size: 11px;
+  }
+
+  .codex-tab-btn {
+    font-size: 12.5px;
+    gap: 4px;
+    padding: 5px 6px;
+  }
+}
+
+@media (min-width: 520px) {
+  .codex-trees-grid {
+    gap: 12px;
+  }
+
+  .codex-tree-col {
+    padding: 8px 8px 9px;
+  }
+
+  .codex-pic-tile.codex-tree-node {
+    min-height: 78px;
+    padding: 6px 8px 7px;
+  }
+
+  .codex-tree-node .codex-tile-art {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+  }
+
+  .codex-tree-node .codex-art-img {
+    width: 38px;
+    height: 38px;
+  }
+
+  .codex-tree-node .codex-tile-name {
+    font-size: 12.5px;
+  }
+}
+
 .codex-drawer-copy {
   flex: 1;
   min-width: 0;
@@ -4063,17 +4531,35 @@ html.android-webview .chronicle-alderwick-avatar {
   color: var(--ui-ink-muted);
 }
 
-/* Repeatable Superpower Recharging State (EL-10) */
+/* Repeatable Superpower Recharging State (EL-10 / Stage 2 Cooldown) */
 .idle-superpower-btn.is-recharging {
-  opacity: 0.72;
+  opacity: 0.78;
   cursor: not-allowed;
 }
 
 .sp-round-btn.is-recharging {
+  background: linear-gradient(180deg, #475569 0%, #1e293b 100%);
+  border: 3px solid rgba(148, 163, 184, 0.55);
+  color: #cbd5e1;
+  box-shadow: 0 3px 0 rgba(15, 23, 42, 0.45), inset 0 2px 3px rgba(255, 255, 255, 0.16);
   filter: grayscale(0.45);
+  animation: none;
 }
 
-/* Android WebView Safety Overrides for Option 1 Codex & Option 2 Start/Guide UI */
+.sp-round-btn.is-recharging .sp-round-icon {
+  color: #cbd5e1;
+  opacity: 0.85;
+}
+
+.sp-round-badge.is-recharging {
+  background: #1e293b;
+  border-color: rgba(148, 163, 184, 0.55);
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
+/* Android WebView Safety Overrides for Codex & Start/Guide UI */
 html.android-webview .tt-opt2-card,
 html.android-webview .tt-how-to-play-btn,
 html.android-webview .tt-guide-overlay,
@@ -4082,12 +4568,23 @@ html.android-webview .rgc-card-row,
 html.android-webview .rgc-got-it-btn,
 html.android-webview .codex-v2-panel,
 html.android-webview .codex-v2-guide-btn,
+html.android-webview .codex-tab-btn,
+html.android-webview .codex-tree-col,
 html.android-webview .codex-pic-tile,
+html.android-webview .codex-node-sp-badge,
+html.android-webview .codex-drawer-superpower-callout,
 html.android-webview .codex-slide-drawer,
-html.android-webview .codex-drawer-learn-btn {
+html.android-webview .codex-drawer-learn-btn,
+html.android-webview .sp-round-btn.is-recharging,
+html.android-webview .sp-round-badge.is-recharging {
   box-shadow: none !important;
   animation: none !important;
   transition: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+html.android-webview .sp-round-btn.is-recharging {
+  filter: none !important;
+  border-bottom: 4px solid #0f172a !important;
 }

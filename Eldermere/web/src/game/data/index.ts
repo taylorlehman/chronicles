@@ -4,7 +4,10 @@ export {
   AGE_LABELS,
   IMPROVEMENT_DEFINITIONS,
   TECH_DEFINITIONS,
+  getFactionSuperpowerTech,
+  getFactionTechTrees,
   getFactionTechs,
   getFactionTechsByAge,
+  getFactionTechsByTab,
   type ImprovementDefinition,
 } from './techs';

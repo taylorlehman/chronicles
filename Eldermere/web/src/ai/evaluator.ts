@@ -8,6 +8,7 @@ import {
   getEffectiveAttack,
   getEffectiveDefense,
   getFactionTechs,
+  getImprovementCost,
   getImprovementPopGain,
   getTile,
   getUnitCost,
@@ -293,12 +294,45 @@ export function scoreTech(
   }
 
   // Age II focused economic / military synergies
-  if (techId === 'humans_bastion_walls') {
+  if (techId === 'humans_bastion_walls' || techId === 'dwarves_stone_walls') {
     score += ctx.ownCities.filter((c) => c.level >= 2).length * 8;
   } else if (techId === 'orcs_spoils_mastery') {
     score += 12 + ctx.ownCities.length * 6 + ctx.enemyUnits.length * 3;
   } else if (techId === 'dwarves_great_forges') {
-    score += ctx.ownCities.filter((c) => c.level >= 2).length * 8;
+    score += ctx.ownCities.length * 6;
+  } else if (
+    techId === 'humans_granaries' ||
+    techId === 'humans_stewards_charter' ||
+    techId === 'orcs_tribute_pits' ||
+    techId === 'elves_starlight_wards' ||
+    techId === 'dwarves_hall_vaults'
+  ) {
+    score += ctx.ownCities.filter((c) => c.level >= 3).length * 7 + 8;
+  } else if (techId === 'orcs_war_forges' || techId === 'elves_silver_groves') {
+    score += ctx.ownCities.length * 6 + 6;
+  }
+
+  // Prerequisite-climb value: once a healthy standing army exists, gently reward stepping stones
+  if (ctx.ownUnits.length >= Math.max(4, ctx.ownCities.length + 1)) {
+    const factionTechs = getFactionTechs(ctx.player.faction);
+    for (const child of factionTechs) {
+      if (!child.prerequisites.includes(techId)) continue;
+      if (ctx.player.techs.includes(child.id)) continue;
+      if (child.unlocksSuperpower) {
+        score += 8;
+      } else if (child.unlocksUnits.includes(factionDef.uniqueUnit)) {
+        score += 8;
+      } else if (child.unlocksImprovements.length > 0 || child.unlocksUnits.length > 0) {
+        score += 4;
+      } else {
+        score += 2;
+      }
+    }
+  }
+
+  // Strong priority on buying the faction's Age III Superpower skill (free 5-turn cooldown cast!)
+  if (tech.unlocksSuperpower) {
+    score += 30;
   }
 
   // Age III strategic bonuses
@@ -392,11 +426,15 @@ export function scoreTileAction(
     if (action.improvement === 'foundry' && ctx.player.techs.includes('orcs_furnaces')) {
       impGold += 1;
     }
+    if (action.improvement === 'slag_pit' && ctx.player.techs.includes('orcs_war_forges')) {
+      impGold += 1;
+    }
     if (action.improvement === 'sanctuary' && ctx.player.techs.includes('elves_golden_sanctum')) {
       impGold += 1;
     }
     if (popGain === 0 && impGold === 0) return -10;
-    let score = (16 + popGain * 14 + impGold * 24 - def.cost * 3) * profile.economyWeight;
+    const impCost = getImprovementCost(state, ctx.player.id, action.improvement);
+    let score = (16 + popGain * 14 + impGold * 24 - impCost * 3) * profile.economyWeight;
     if (city.population + popGain >= city.level + 1) score += 46;
     if (profile.faction === 'elves' && action.improvement === 'sanctuary') score += 10;
     return score;

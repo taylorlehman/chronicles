@@ -468,6 +468,8 @@ export function createTutorialGame(options: TutorialGameOptions): TutorialGameRe
       alive: true,
       eliminatedOnTurn: null,
       superpowerUsed: false,
+      superpowerUses: 0,
+      superpowerCooldownUntilTurn: 0,
       crownShards: [faction],
     };
   });

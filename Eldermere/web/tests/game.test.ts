@@ -19,6 +19,8 @@ import {
   getCityTrainOptions,
   getCityUnitCap,
   getEffectiveAttack,
+  getFactionSuperpowerTech,
+  getFactionTechTrees,
   getFactionTechs,
   getLeaderboard,
   getNextAgeProgress,
@@ -583,13 +585,14 @@ describe('Economy, Tech Tree, Faction Mechanics & City Leveling', () => {
     const cap = getPlayerCities(state, 'player_dwarves')[0];
     player.gold = 60;
 
-    // Reach Age II (2 techs) via Age I Crossbows & Rams before Age II Mining
+    // Reach Age II (3 techs) via Age I Crossbows & Rams + Deep Quarries before Age II Mining
     const rPre1 = applyAction(state, { type: 'RESEARCH_TECH', techId: 'dwarves_crossbows_rams' });
+    const rPre2 = applyAction(rPre1.state, { type: 'RESEARCH_TECH', techId: 'dwarves_quarry' });
 
-    // Research Mountain Mining (Age II) -> unlocks Mine on Mountain
-    const r0 = applyAction(rPre1.state, { type: 'RESEARCH_TECH', techId: 'dwarves_mining' });
+    // Research Mountain Mining (Age II, requires Deep Quarries) -> unlocks Mine on Mountain
+    const r0 = applyAction(rPre2.state, { type: 'RESEARCH_TECH', techId: 'dwarves_mining' });
 
-    // Build Mine on a mountain in borders -> +2 Pop (levels city to Lv 2!) and +1★/turn
+    // Build Mine on a mountain in borders -> +2 Pop (levels city to Lv 2!) and +1★/turn (+1★ Quarry bonus on Lv2!)
     const mtn = r0.state.tiles.find(
       (t) => t.cityId === cap.id && t.terrain === 'mountain' && !t.isCityCenter,
     )!;
@@ -602,11 +605,12 @@ describe('Economy, Tech Tree, Faction Mechanics & City Leveling', () => {
     });
     expect(r1.state.cities[cap.id].level).toBe(2);
     expect(r1.state.cities[cap.id].pendingLevelRewards).toEqual([2]);
-    // Income increased by +1 (Lv2) +1 (Mine) = +2
-    expect(calculatePlayerIncome(r1.state, player.id)).toBe(incomeBefore + 2);
+    // Income increased by +1 (Lv2) +1 (Mine) +1 (Deep Quarries Lv2+ bonus) = +3
+    expect(calculatePlayerIncome(r1.state, player.id)).toBe(incomeBefore + 3);
 
-    // Research Great Forges & Walls -> Lv 2+ cities gain free City Walls
-    const r2 = applyAction(r1.state, { type: 'RESEARCH_TECH', techId: 'dwarves_great_forges' });
+    // Research Highland Foraging -> Stone Walls (unbundled from Great Forges) -> Lv 2+ cities gain free City Walls
+    const r2a = applyAction(r1.state, { type: 'RESEARCH_TECH', techId: 'dwarves_foraging' });
+    const r2 = applyAction(r2a.state, { type: 'RESEARCH_TECH', techId: 'dwarves_stone_walls' });
     expect(r2.state.cities[cap.id].hasWalls).toBe(true);
 
     // Shield-Delving (starting tech) -> Defender has 17 maxHP
@@ -651,8 +655,10 @@ describe('Economy, Tech Tree, Faction Mechanics & City Leveling', () => {
     expect(getPlayer(r2.state, player.id)!.gold).toBe(goldBeforeChop + 2);
     expect(getTile(r2.state, forestTile.x, forestTile.y)!.terrain).toBe('plains');
 
-    // Already Age II (2 techs) -> can immediately learn Crag Siegeworks & Spoils of Conquest
-    const r4 = applyAction(r2.state, { type: 'RESEARCH_TECH', techId: 'orcs_siege' });
+    // Reach Age II (3 techs) + prereqs (orcs_wargs for orcs_siege, orcs_foraging for orcs_spoils_mastery)
+    const r3a = applyAction(r2.state, { type: 'RESEARCH_TECH', techId: 'orcs_wargs' });
+    const r3b = applyAction(r3a.state, { type: 'RESEARCH_TECH', techId: 'orcs_foraging' });
+    const r4 = applyAction(r3b.state, { type: 'RESEARCH_TECH', techId: 'orcs_siege' });
     expect(getUnitCost(r4.state, player.id, 'catapult')).toBe(6);
 
     const r5 = applyAction(r4.state, { type: 'RESEARCH_TECH', techId: 'orcs_spoils_mastery' });
@@ -667,9 +673,10 @@ describe('Economy, Tech Tree, Faction Mechanics & City Leveling', () => {
     expect(getTechCost(state, player.id, 'elves_wardens')).toBe(4);
     expect(canResearchTech(state, player.id, 'elves_tree_singing')).toBe(true);
 
-    // Buy Tree-Singing (Age I) -> opens Age II (2 techs) -> buy Starlight Wisdom (EL-09)
+    // Buy Tree-Singing + Foraging (Age I) -> opens Age II (3 techs) -> buy Starlight Wisdom (EL-09)
     const r0 = applyAction(state, { type: 'RESEARCH_TECH', techId: 'elves_tree_singing' });
-    const r1 = applyAction(r0.state, { type: 'RESEARCH_TECH', techId: 'elves_elven_lore' });
+    const r0b = applyAction(r0.state, { type: 'RESEARCH_TECH', techId: 'elves_foraging' });
+    const r1 = applyAction(r0b.state, { type: 'RESEARCH_TECH', techId: 'elves_elven_lore' });
     expect(getTechCost(r1.state, player.id, 'elves_wardens')).toBe(3);
     expect(getTechCost(r1.state, player.id, 'elves_siege')).toBe(4);
     expect(getTechCost(r1.state, player.id, 'elves_golden_sanctum')).toBe(5);
@@ -1130,22 +1137,22 @@ describe('Captures, Elimination & Win Conditions', () => {
   });
 });
 
-describe('Three-Age Codex (48 Techs) & Faction Mechanics', () => {
-  it('defines 48 techs total (12 per faction: 3 Ages x 4 slots) with zero dead-end prerequisites & correct pricing', () => {
-    expect(Object.keys(TECH_DEFINITIONS)).toHaveLength(48);
+describe('Two-Tab Codex (56 Techs) & Faction Mechanics', () => {
+  it('defines 56 techs total (14 per faction: 8 Economy [2×4] + 6 Warfare [2×3]) with valid prerequisite chains & correct pricing', () => {
+    expect(Object.keys(TECH_DEFINITIONS)).toHaveLength(56);
     for (const faction of ALL_FACTIONS) {
       const techs = getFactionTechs(faction);
-      expect(techs).toHaveLength(12);
-      for (const age of [1, 2, 3] as const) {
-        const ageTechs = techs.filter((t) => t.age === age);
-        expect(ageTechs).toHaveLength(4);
-        expect(ageTechs.map((t) => t.slotIndex)).toEqual([0, 1, 2, 3]);
-        for (const tech of ageTechs) {
-          expect(tech.prerequisites).toEqual([]);
-          expect(tech.tier).toBe(age);
-          expect(tech.iconKey.length).toBeGreaterThan(0);
-          expect(tech.shortName.length).toBeGreaterThan(0);
-        }
+      expect(techs).toHaveLength(14);
+      const econTrees = getFactionTechTrees(faction, 'economy');
+      const warTrees = getFactionTechTrees(faction, 'warfare');
+      expect(econTrees).toHaveLength(2);
+      expect(warTrees).toHaveLength(2);
+      for (const t of econTrees) expect(t.techs).toHaveLength(4);
+      for (const t of warTrees) expect(t.techs).toHaveLength(3);
+      for (const tech of techs) {
+        expect(tech.tier).toBe(tech.age);
+        expect(tech.iconKey.length).toBeGreaterThan(0);
+        expect(tech.shortName.length).toBeGreaterThan(0);
       }
     }
 
@@ -1712,55 +1719,55 @@ describe('Authoritative Remaining Actions & Dash/Escape/Persist Auto-Exhaustion'
 });
 
 describe('Ages Progression & Tap-to-Research Metadata', () => {
-  it('getPlayerAge transitions 1 -> 2 at 2 techs and 2 -> 3 at 4 techs, and getNextAgeProgress tracks progress', () => {
+  it('getPlayerAge transitions 1 -> 2 at 3 techs and 2 -> 3 at 6 techs, and getNextAgeProgress tracks progress', () => {
     const state = createGame(makeConfig({ humanFaction: 'humans' }));
     const player = getPlayer(state, 'player_humans')!;
 
-    expect(AGE_THRESHOLDS).toEqual({ 1: 0, 2: 2, 3: 4 });
+    expect(AGE_THRESHOLDS).toEqual({ 1: 0, 2: 3, 3: 6 });
     expect(AGE_ROMAN).toEqual({ 1: 'I', 2: 'II', 3: 'III' });
 
-    // Starts with 1 tech -> Age I (needs 1 more for Age II)
+    // Starts with 1 tech -> Age I (needs 2 more for Age II)
     expect(player.techs).toHaveLength(1);
     expect(getPlayerAge(player)).toBe(1);
     expect(getNextAgeProgress(player)).toEqual({
       currentAge: 1,
       nextAge: 2,
       currentTechs: 1,
-      requiredTechs: 2,
-      remaining: 1,
+      requiredTechs: 3,
+      remaining: 2,
     });
 
-    // 2 techs -> Age II (needs 2 more for Age III)
-    player.techs.push('humans_roads');
+    // 3 techs -> Age II (needs 3 more for Age III)
+    player.techs.push('humans_roads', 'humans_foraging');
     expect(getPlayerAge(player)).toBe(2);
     expect(getNextAgeProgress(player)).toEqual({
       currentAge: 2,
       nextAge: 3,
-      currentTechs: 2,
-      requiredTechs: 4,
-      remaining: 2,
+      currentTechs: 3,
+      requiredTechs: 6,
+      remaining: 3,
     });
 
-    // 3 techs -> still Age II (1 remaining)
-    player.techs.push('humans_foraging');
-    expect(player.techs).toHaveLength(3);
+    // 5 techs -> still Age II (1 remaining)
+    player.techs.push('humans_farming', 'humans_bastion_walls');
+    expect(player.techs).toHaveLength(5);
     expect(getPlayerAge(player)).toBe(2);
     expect(getNextAgeProgress(player).remaining).toBe(1);
 
-    // 4 techs -> Age III
-    player.techs.push('humans_farming');
-    expect(player.techs).toHaveLength(4);
+    // 6 techs -> Age III
+    player.techs.push('humans_granaries');
+    expect(player.techs).toHaveLength(6);
     expect(getPlayerAge(player)).toBe(3);
     expect(getNextAgeProgress(player)).toEqual({
       currentAge: 3,
       nextAge: null,
-      currentTechs: 4,
+      currentTechs: 6,
       requiredTechs: null,
       remaining: 0,
     });
   });
 
-  it('canResearchTech enforces Age gates cleanly with zero dead-end prerequisites', () => {
+  it('canResearchTech enforces Age gates and parallel tree prerequisites cleanly', () => {
     const state = createGame(makeConfig({ humanFaction: 'humans' }));
     const player = getPlayer(state, 'player_humans')!;
     player.gold = 50;
@@ -1769,35 +1776,38 @@ describe('Ages Progression & Tap-to-Research Metadata', () => {
     expect(canResearchTech(state, player.id, 'humans_riding')).toBe(false);
     expect(getTechResearchBlockReason(state, player.id, 'humans_riding')).toBe('Already learned');
 
-    // Age I (1 tech): Age II skill is blocked until 1 more skill is learned
+    // Age I (1 tech): Age II skill is blocked until 2 more skills are learned
     expect(canResearchTech(state, player.id, 'humans_chivalry')).toBe(false);
     expect(getTechResearchBlockReason(state, player.id, 'humans_chivalry')).toBe(
-      'Learn 1 more skill to open Age II',
+      'Learn 2 more skills to open Age II',
     );
 
-    // Age II (2 techs): ALL Age II skills are immediately learnable (zero dead-end prerequisites!)
-    player.techs.push('humans_roads');
+    // Age II (3 techs): skills with met prerequisites are learnable; missing prereq is blocked
+    player.techs.push('humans_roads', 'humans_arms');
     expect(canResearchTech(state, player.id, 'humans_chivalry')).toBe(true);
     expect(getTechResearchBlockReason(state, player.id, 'humans_chivalry')).toBeNull();
-    expect(canResearchTech(state, player.id, 'humans_farming')).toBe(true);
-    expect(getTechResearchBlockReason(state, player.id, 'humans_farming')).toBeNull();
+    expect(canResearchTech(state, player.id, 'humans_farming')).toBe(false);
+    expect(getTechResearchBlockReason(state, player.id, 'humans_farming')).toBe(
+      'Learn Field Foraging first',
+    );
 
-    // Age III skill blocked in Age II (2 techs -> needs 2 more)
+    // Age III skill blocked in Age II (3 techs -> needs 3 more)
     expect(canResearchTech(state, player.id, 'humans_milling')).toBe(false);
     expect(getTechResearchBlockReason(state, player.id, 'humans_milling')).toBe(
-      'Learn 2 more skills to open Age III',
+      'Learn 3 more skills to open Age III',
     );
 
     // Insufficient stars check
+    player.techs.push('humans_foraging');
     player.gold = 2;
     expect(canResearchTech(state, player.id, 'humans_farming')).toBe(false);
     expect(getTechResearchBlockReason(state, player.id, 'humans_farming')).toBe(
       'Need 5 ★ (have 2 ★)',
     );
 
-    // Reach Age III (4 techs) with gold -> Age III skill becomes learnable
+    // Reach Age III (6 techs) with full Harvest tree prereqs -> Windmills becomes learnable
     player.gold = 50;
-    player.techs.push('humans_foraging', 'humans_farming');
+    player.techs.push('humans_farming', 'humans_granaries');
     expect(getPlayerAge(player)).toBe(3);
     expect(canResearchTech(state, player.id, 'humans_milling')).toBe(true);
     expect(getTechResearchBlockReason(state, player.id, 'humans_milling')).toBeNull();
@@ -1876,17 +1886,21 @@ describe('Ages Progression & Tap-to-Research Metadata', () => {
   });
 });
 
-describe('Age III One-Time Superpowers', () => {
-  function grantAge3(state: GameState, playerId: string): void {
+describe('Age III Buy-Once Cooldown Superpowers', () => {
+  function grantAge3WithSuperpower(state: GameState, playerId: string): void {
     const player = getPlayer(state, playerId)!;
     const factionTechs = getFactionTechs(player.faction).map((t) => t.id);
-    while (player.techs.length < 7) {
+    while (player.techs.length < AGE_THRESHOLDS[3]) {
       const nextTech = factionTechs.find((id) => !player.techs.includes(id))!;
       player.techs.push(nextTech);
     }
+    const spTech = getFactionSuperpowerTech(player.faction);
+    if (spTech && !player.techs.includes(spTech.id)) {
+      player.techs.push(spTech.id);
+    }
   }
 
-  it('requires Age III, enforces one-time use, and never lists dragon/watchtower as trainable', () => {
+  it('requires buying the Age III Superpower skill (Age III alone is not enough), enforces 5-turn cooldown, and never lists dragon/watchtower as trainable', () => {
     const state = createGame(makeConfig({ humanFaction: 'dwarves' }));
     const player = getPlayer(state, 'player_dwarves')!;
     const cap = getPlayerCities(state, player.id)[0];
@@ -1902,8 +1916,17 @@ describe('Age III One-Time Superpowers', () => {
     const noop = applyAction(state, { type: 'USE_SUPERPOWER' });
     expect(noop.events).toHaveLength(0);
 
-    // Age III: trainable units never include dragon or watchtower
-    grantAge3(state, player.id);
+    // Age III WITHOUT superpower tech: still cannot use superpower!
+    const nonSpTechs = getFactionTechs(player.faction)
+      .filter((t) => !t.unlocksSuperpower && !player.techs.includes(t.id))
+      .slice(0, AGE_THRESHOLDS[3] - 1)
+      .map((t) => t.id);
+    player.techs.push(...nonSpTechs);
+    expect(getPlayerAge(player)).toBe(3);
+    expect(canUseSuperpower(state, player.id)).toBe(false);
+
+    // Buy superpower tech -> unlocked! Trainable units never include dragon or watchtower
+    grantAge3WithSuperpower(state, player.id);
     expect(canUseSuperpower(state, player.id)).toBe(true);
     expect(getTrainableUnits(state, cap.id)).not.toContain('dragon');
     expect(getTrainableUnits(state, cap.id)).not.toContain('watchtower');
@@ -1911,9 +1934,9 @@ describe('Age III One-Time Superpowers', () => {
     expect(trainTypes).not.toContain('dragon');
     expect(trainTypes).not.toContain('watchtower');
 
-    // Use once -> succeeds, second use is rejected
+    // Use once -> succeeds for 0★, immediate second use rejected while on 5-turn cooldown
     const res1 = applyAction(state, { type: 'USE_SUPERPOWER' });
-    expect(res1.events.some((e) => e.type === 'SUPERPOWER_USED')).toBe(true);
+    expect(res1.events.some((e) => e.type === 'SUPERPOWER_USED' && e.cost === 0)).toBe(true);
     expect(getPlayer(res1.state, player.id)!.superpowerUsed).toBe(true);
     expect(canUseSuperpower(res1.state, player.id)).toBe(false);
 
@@ -1933,7 +1956,7 @@ describe('Age III One-Time Superpowers', () => {
     }
     const elfWarrior = placeTestUnit(state, 'player_elves', 'warrior', 5, 6);
     const orcWarrior = placeTestUnit(state, 'player_orcs', 'warrior', 9, 6);
-    grantAge3(state, 'player_elves');
+    grantAge3WithSuperpower(state, 'player_elves');
 
     const baseAtk = getEffectiveAttack(state, elfWarrior);
     const orcBaseAtk = getEffectiveAttack(state, orcWarrior);
@@ -1972,7 +1995,7 @@ describe('Age III One-Time Superpowers', () => {
   it('Orcs Volcanic Cataclysm destroys enemies in 3x3, clears improvements/resources, and scorches land to Wasteland', () => {
     const state = createGame(makeConfig({ humanFaction: 'orcs' }));
     clearBoardUnits(state);
-    grantAge3(state, 'player_orcs');
+    grantAge3WithSuperpower(state, 'player_orcs');
     const orcPlayer = getPlayer(state, 'player_orcs')!;
 
     // Set up a 3x3 centered at (7, 7) with varied terrain, resources, roads, improvements, and units
@@ -2023,7 +2046,7 @@ describe('Age III One-Time Superpowers', () => {
   it('Dwarves Awaken Fire Drake summons a ready flying Fire Drake at the closest mountain and flies over water/mountains', () => {
     const state = createGame(makeConfig({ humanFaction: 'dwarves' }));
     clearBoardUnits(state);
-    grantAge3(state, 'player_dwarves');
+    grantAge3WithSuperpower(state, 'player_dwarves');
     const cap = getPlayerCities(state, 'player_dwarves')[0];
 
     // Place a known closest mountain right next to capital
@@ -2072,7 +2095,7 @@ describe('Age III One-Time Superpowers', () => {
   it('Humans Raise Watchtower builds a static 25 HP Range-2 Watchtower inside borders that fires without moving', () => {
     const state = createGame(makeConfig({ humanFaction: 'humans' }));
     clearBoardUnits(state);
-    grantAge3(state, 'player_humans');
+    grantAge3WithSuperpower(state, 'player_humans');
     const cap = getPlayerCities(state, 'player_humans')[0];
 
     const validTargets = getSuperpowerTargetCoords(state, 'player_humans');
