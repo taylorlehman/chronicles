@@ -544,29 +544,29 @@ describe('Eldermere Do Next: EL-03, EL-13, EL-14', () => {
         const enemyUnitId = placeEnemyOnCity(state, cap);
 
         const cityLayer = root.children[0];
-        // Compact badge when unselected
+        // Compact badge when unselected: crimson under-siege rim without redundant "SIEGE" text (3D flames convey siege)
         badges.syncState(state, human.id, null);
         expect(cityLayer.children.length).toBeGreaterThanOrEqual(1);
         const capBadgeEl = cityLayer.children[0];
         expect(capBadgeEl.className).toContain('under-siege');
-        expect(capBadgeEl.innerHTML).toContain('city-siege-tag');
-        expect(capBadgeEl.innerHTML).toContain('⚔ SIEGE');
+        expect(capBadgeEl.innerHTML).not.toContain('city-siege-tag');
+        expect(capBadgeEl.innerHTML).not.toMatch(/\bsiege\b/i);
 
-        // Selected badge
+        // Selected badge: 0★ besieged income & crimson rim without redundant "UNDER SIEGE" text in city title
         badges.setSelectedCoord({ x: cap.x, y: cap.y });
         expect(capBadgeEl.className).toContain('city-badge');
         expect(capBadgeEl.className).toContain('under-siege');
         expect(capBadgeEl.innerHTML).toContain('city-income besieged');
         expect(capBadgeEl.innerHTML).toContain('0★');
-        expect(capBadgeEl.innerHTML).toContain('city-siege-banner');
-        expect(capBadgeEl.innerHTML).toContain('⚔ UNDER SIEGE');
+        expect(capBadgeEl.innerHTML).not.toContain('city-siege-banner');
+        expect(capBadgeEl.innerHTML).not.toMatch(/\bsiege\b/i);
 
-        // Clear siege -> returns to normal income & no siege tags
+        // Clear siege -> returns to normal income & removes under-siege rim
         delete state.units[enemyUnitId];
         capTile.unitId = null;
         badges.syncState(state, human.id, { x: cap.x, y: cap.y });
         expect(capBadgeEl.className).not.toContain('under-siege');
-        expect(capBadgeEl.innerHTML).not.toContain('UNDER SIEGE');
+        expect(capBadgeEl.innerHTML).not.toMatch(/\bsiege\b/i);
         expect(capBadgeEl.innerHTML).toContain('+2★');
 
         badges.dispose();

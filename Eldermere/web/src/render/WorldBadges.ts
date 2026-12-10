@@ -326,39 +326,9 @@ function ensureWorldBadgeStyles(): void {
       border-color: #ef4444 !important;
       animation: wb-siege-pulse 1.35s ease-in-out infinite;
     }
-    .city-siege-tag {
-      display: inline-flex;
-      align-items: center;
-      padding: 1px 5px;
-      margin-left: 2px;
-      border-radius: 999px;
-      background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
-      color: #fee2e2;
-      border: 1px solid rgba(254, 202, 202, 0.85);
-      font-size: 9px;
-      font-weight: 900;
-      letter-spacing: 0.04em;
-      line-height: 1.15;
-      white-space: nowrap;
-    }
     .city-income.besieged {
       color: #fca5a5;
       text-decoration: none;
-    }
-    .city-siege-banner {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 1px 7px;
-      border-radius: 4px;
-      background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
-      color: #fef2f2;
-      border: 1px solid rgba(254, 202, 202, 0.8);
-      font-size: 9.5px;
-      font-weight: 900;
-      letter-spacing: 0.06em;
-      line-height: 1.25;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
     }
     .city-pip-crown {
       display: inline-grid;
@@ -600,7 +570,8 @@ export class WorldBadges {
       const isHumanOwner = unit.ownerId === resolvedViewerId;
       const isReadyHuman =
         isHumanOwner && !unit.actedThisTurn && hasUnitRemainingActions(state, unit.id);
-      const isExhaustedHuman = isHumanOwner && !isReadyHuman;
+      const isStationaryTower = unit.type === 'watchtower';
+      const isExhaustedHuman = isHumanOwner && !isReadyHuman && !isStationaryTower;
 
       const stateClass = isReadyHuman
         ? ' ready-unit'
@@ -832,10 +803,9 @@ export class WorldBadges {
           <span class="city-name">${city.isCapital ? '♛ ' : ''}${city.name}</span>
           <span class="city-income${isBesieged ? ' besieged' : ''}">${isBesieged ? '0★' : `+${income}★`}</span>
         </div>
-        ${isBesieged ? '<div class="city-siege-banner">⚔ UNDER SIEGE</div>' : ''}
         <div class="city-pips">${pipsHtml}</div>
       `;
-      const pipHtml = `${city.isCapital ? '<span class="city-pip-crown" aria-label="Capital">♛</span>' : ''}<span class="city-pip-lvl" style="background:${color}">${city.level}</span><div class="city-pip-progress city-pip-bar" aria-label="Level ${city.level}: ${filled} of ${popToNextLevel} population">${compactPipsHtml}</div>${isBesieged ? '<span class="city-siege-tag">⚔ SIEGE</span>' : ''}`;
+      const pipHtml = `${city.isCapital ? '<span class="city-pip-crown" aria-label="Capital">♛</span>' : ''}<span class="city-pip-lvl" style="background:${color}">${city.level}</span><div class="city-pip-progress city-pip-bar" aria-label="Level ${city.level}: ${filled} of ${popToNextLevel} population">${compactPipsHtml}</div>`;
 
       const cKey = coordKey(city.x, city.y);
       // Anchor badges just above the illustrated city's silhouette (taller for grander tiers).
