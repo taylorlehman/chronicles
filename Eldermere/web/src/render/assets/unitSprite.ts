@@ -33,6 +33,8 @@ export interface BuiltUnitSprite extends BuiltUnitMesh {
   setHitFlash: (active: boolean, color?: string) => void;
   /** True for procedural 3D superpower units ('dragon', 'watchtower') instead of 2.5D billboards. */
   isProcedural3D?: boolean;
+  /** True for stationary fortifications ('watchtower') that stay in full vivid color even when idle/acted. */
+  isStationaryStructure?: boolean;
   proceduralRoot?: THREE.Group;
   wingLeft?: THREE.Object3D;
   wingRight?: THREE.Object3D;
@@ -757,7 +759,8 @@ export function createUnitSprite(
   group.add(bodyGroup);
 
   const banners: THREE.Object3D[] = [];
-  const isProcedural3D = (type as string) === 'dragon' || (type as string) === 'watchtower';
+  const isStationaryStructure = (type as string) === 'watchtower';
+  const isProcedural3D = (type as string) === 'dragon' || isStationaryStructure;
 
   let spriteMat: THREE.SpriteMaterial;
   let flashSpriteMat: THREE.SpriteMaterial;
@@ -935,6 +938,7 @@ export function createUnitSprite(
     restingSpriteColor,
     restingSpriteOpacity,
     isProcedural3D,
+    isStationaryStructure,
     proceduralRoot,
     wingLeft,
     wingRight,
@@ -995,7 +999,7 @@ export function setUnitVisualState(
   built.lastVisualOpts = { ...opts };
   const baseEntry = built.bodyMaterials[0];
 
-  if (opts.isHumanOwner && opts.actedThisTurn) {
+  if (opts.isHumanOwner && opts.actedThisTurn && !built.isStationaryStructure) {
     // Acted human figurine: unmistakable cool stone-grey dimmed look, no Ready Ring
     if (built.isProcedural3D) {
       for (const entry of built.bodyMaterials) {

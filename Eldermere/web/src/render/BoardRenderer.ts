@@ -1086,9 +1086,17 @@ export class BoardRenderer {
         });
 
         const unitHitMesh = new THREE.Mesh(BoardRenderer.UNIT_HIT_GEO, BoardRenderer.UNIT_HIT_MAT);
-        const hitScaleY = Math.max(0.74, built.unitHeight / 1.65);
-        unitHitMesh.scale.set(1, hitScaleY, 1);
-        unitHitMesh.position.y = built.unitHeight * 0.52;
+        if (built.isStationaryStructure) {
+          // Keep the Watchtower hit volume grounded within its own tile footprint so its tall
+          // 2.95u spire never intercepts clicks/taps meant for the tile behind it (x - 1, y - 1).
+          const towerHitHeight = 0.68;
+          unitHitMesh.scale.set(0.82, towerHitHeight / 1.65, 0.82);
+          unitHitMesh.position.y = towerHitHeight * 0.5;
+        } else {
+          const hitScaleY = Math.max(0.74, built.unitHeight / 1.65);
+          unitHitMesh.scale.set(1, hitScaleY, 1);
+          unitHitMesh.position.y = built.unitHeight * 0.52;
+        }
         unitHitMesh.userData = {
           tileX: unit.x,
           tileY: unit.y,
