@@ -959,7 +959,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       modal.destroy();
     });
 
-    it('renders compact Start Screen with archetype subtitle and Civ Guide button opening unified 4-civ modal', () => {
+    it('renders airy Civ Picker with icon-only Back & Civ Guide buttons opening unified 4-civ modal', () => {
       installMockDom();
       const container = new MockElement();
       const titleScreen = new TitleScreen(container as unknown as HTMLElement, {
@@ -969,12 +969,16 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       const root = container.children[0];
       const rail = root.children[1];
 
-      // Compact Start Screen strip: realm name + AoE archetype subtitle + clean Civ Guide button
+      // Compact Start Screen strip: realm name + AoE archetype subtitle + icon-only Back & Civ Guide buttons
       expect(rail.innerHTML).toContain('tt-opt2-card');
       expect(rail.innerHTML).toContain('Valoria &amp; Sunmark');
       expect(rail.innerHTML).toContain('Cavalry &amp; Roads Civilization');
-      expect(rail.innerHTML).toContain('Civ Guide');
       expect(rail.innerHTML).toContain('data-action="open-guide"');
+      expect(rail.innerHTML).toContain('aria-label="Civilization Guide"');
+      expect(rail.innerHTML).not.toContain('>Civ Guide<');
+      expect(rail.innerHTML).toContain('data-action="back-to-menu"');
+      expect(rail.innerHTML).toContain('aria-label="Back"');
+      expect(rail.innerHTML).not.toContain('>Back<');
       expect(rail.innerHTML).not.toContain('How They Play');
       expect(rail.innerHTML).not.toContain('tt-summary-grid');
 

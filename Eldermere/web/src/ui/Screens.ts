@@ -131,10 +131,10 @@ function renderStartShowcaseStrip(factionId: FactionId): string {
         type="button"
         class="tt-civ-guide-btn"
         data-action="open-guide"
-        aria-label="Open Civ Guide for ${esc(activeDef.name)}"
+        aria-label="Civilization Guide"
+        title="Civilization Guide"
       >
-        ${renderIcon('codex', 'icon icon-xs')}
-        <span>Civ Guide</span>
+        ${renderIcon('codex', 'icon icon-md')}
       </button>
     </div>
   `;
@@ -406,10 +406,12 @@ export class TitleScreen {
               type="button"
               class="tt-stage-back-btn"
               data-action="back-to-menu"
-              aria-label="Back to Start Menu"
+              aria-label="Back"
+              title="Back"
             >
-              <span aria-hidden="true">&larr;</span>
-              <span>Back</span>
+              <svg class="tt-back-arrow-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M16 10H5M9.8 5L4.6 10l5.2 5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
             </button>
             <div class="tt-stage-title">Choose Civilization</div>
             <span class="tt-stage-header-spacer" aria-hidden="true"></span>
