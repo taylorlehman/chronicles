@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  AGE_THRESHOLDS,
   ALL_FACTIONS,
+  SUPERPOWER_COOLDOWN_TURNS,
   SUPERPOWER_DEFINITIONS,
   createGame,
+  getFactionSuperpowerTech,
   getFactionTechs,
   getPlayer,
   type FactionId,
@@ -11,8 +14,10 @@ import {
 import { ActionBar } from '../src/ui/ActionBar';
 import { AgeUpModal } from '../src/ui/AgeUpModal';
 import { AppController } from '../src/ui/AppController';
+import { TitleScreen } from '../src/ui/Screens';
 import { SuperpowerConfirmModal } from '../src/ui/SuperpowerConfirmModal';
 import { TechModal } from '../src/ui/TechModal';
+import { TopBar } from '../src/ui/TopBar';
 import { TutorialController } from '../src/ui/TutorialController';
 
 class MockElement {
@@ -35,6 +40,7 @@ class MockElement {
   public scrollTop = 0;
   private _innerHTML = '';
   private parsedTechButtons: MockElement[] = [];
+  private parsedBuildingButtons: MockElement[] = [];
   private parsedActionButtons = new Map<string, MockElement>();
 
   public get innerHTML(): string {
@@ -44,6 +50,7 @@ class MockElement {
   public set innerHTML(value: string) {
     this._innerHTML = value;
     this.parsedTechButtons = [];
+    this.parsedBuildingButtons = [];
     this.parsedActionButtons.clear();
 
     const techRe =
@@ -56,11 +63,19 @@ class MockElement {
       this.parsedTechButtons.push(btn);
     }
 
+    const bldgRe = /<button\b[^>]*data-codex-building="([^"]+)"[^>]*>/g;
+    while ((m = bldgRe.exec(value)) !== null) {
+      const btn = new MockElement();
+      btn.dataset.codexBuilding = m[1];
+      this.parsedBuildingButtons.push(btn);
+    }
+
     for (const attr of [
       'data-sp-confirm-ok',
       'data-sp-confirm-cancel',
       'data-idle-action',
       'data-cancel-superpower',
+      'data-action',
     ]) {
       const attrRe = new RegExp(`<button\\b[^>]*${attr}(?:="([^"]*)")?[^>]*>`, 'g');
       while ((m = attrRe.exec(value)) !== null) {
@@ -68,6 +83,16 @@ class MockElement {
         const btn = new MockElement();
         this.parsedActionButtons.set(key, btn);
       }
+    }
+
+    if (value.includes('codex-v2-panel')) {
+      this.parsedActionButtons.set('.codex-v2-panel', new MockElement());
+    }
+    if (value.includes('data-codex-drag-handle')) {
+      this.parsedActionButtons.set('data-codex-drag-handle', new MockElement());
+    }
+    if (value.includes('data-dismiss-preview-backdrop')) {
+      this.parsedActionButtons.set('data-dismiss-preview-backdrop', new MockElement());
     }
   }
 
@@ -125,13 +150,28 @@ class MockElement {
     if (this.parsedActionButtons.has(clean)) {
       return this.parsedActionButtons.get(clean)!;
     }
+    for (const child of this.children) {
+      const found = child.querySelector(selector);
+      if (found) return found;
+    }
     return null;
   }
   public querySelectorAll(selector: string): MockElement[] {
     if (selector === '[data-research-tech]') {
       return this.parsedTechButtons;
     }
-    return [];
+    if (selector === '[data-codex-building]') {
+      return this.parsedBuildingButtons;
+    }
+    const clean = selector.replace(/^\[|\]$/g, '').replace(/"/g, '');
+    const matches: MockElement[] = [];
+    if (this.parsedActionButtons.has(clean)) {
+      matches.push(this.parsedActionButtons.get(clean)!);
+    }
+    for (const child of this.children) {
+      matches.push(...child.querySelectorAll(selector));
+    }
+    return matches;
   }
   public getBoundingClientRect(): DOMRect {
     return {
@@ -197,9 +237,9 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
     vi.restoreAllMocks();
   });
 
-  describe('1. ActionBar Unified Codex Ring & Ephemeral Superpower Lifecycle', () => {
+  describe('1. ActionBar Unified Codex Ring & Buy-Once Cooldown Superpower Lifecycle', () => {
     it.each<FactionId>(ALL_FACTIONS)(
-      'keeps idle dock to 2 buttons in Age I–II, materializes %s Superpower at Age III, and removes it post-cast',
+      'keeps idle dock to 2 buttons in Age I–II and Age III pre-unlock, materializes %s Superpower once unlocked, and shows cooldown post-cast',
       (faction) => {
         vi.useFakeTimers();
         installMockDom();
@@ -210,7 +250,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         const root = container.children[0];
         const spDef = SUPERPOWER_DEFINITIONS[faction];
 
-        // Age I (1/7): 7-segment ring with 1 filled segment, NO superpower button
+        // Age I (1/6): 6-segment Codex ring, Roman I inside medallion, clean Codex label, no superpower button
         bar.update({
           isHumanTurn: true,
           playerFaction: faction,
@@ -221,8 +261,11 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
           allUnitsActed: false,
           age: 1,
           techCount: 1,
+          hasSuperpowerUnlock: false,
           canUseSuperpower: false,
           superpowerUsed: false,
+          superpowerCooldown: 0,
+          superpowerCooldownTotal: SUPERPOWER_COOLDOWN_TURNS,
           superpowerName: spDef.name,
           superpowerLabel: spDef.shortLabel,
           superpowerTargeting: false,
@@ -234,13 +277,14 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         });
         expect(root.innerHTML).toContain('<span class="codex-age-numeral" data-codex-age="1">I</span>');
         expect(root.innerHTML).toContain('<span class="tt-dock-label">Codex</span>');
+        expect(root.innerHTML.match(/codex-ring-seg/g) ?? []).toHaveLength(AGE_THRESHOLDS[3]);
         expect(root.innerHTML).not.toContain('tt-dock-badge');
         expect(root.innerHTML).not.toContain('codex-progress-chip');
         expect(root.innerHTML).not.toContain('codex-age-gem');
         expect(root.innerHTML).not.toContain('idle-superpower-btn');
         expect(root.innerHTML).not.toContain('bottom-age-medallion');
 
-        // Age II near threshold (6/7): 7th segment pulses, Roman II inside medallion, clean Codex label
+        // Age II near threshold (7/8): final segment pulses, Roman II inside medallion, still no superpower button
         bar.update({
           isHumanTurn: true,
           playerFaction: faction,
@@ -250,9 +294,12 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
           remainingUnitsCount: 1,
           allUnitsActed: false,
           age: 2,
-          techCount: 6,
+          techCount: AGE_THRESHOLDS[3] - 1,
+          hasSuperpowerUnlock: false,
           canUseSuperpower: false,
           superpowerUsed: false,
+          superpowerCooldown: 0,
+          superpowerCooldownTotal: SUPERPOWER_COOLDOWN_TURNS,
           superpowerName: spDef.name,
           superpowerLabel: spDef.shortLabel,
           superpowerTargeting: false,
@@ -269,7 +316,35 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         expect(root.innerHTML).toContain('is-next-pulse');
         expect(root.innerHTML).not.toContain('idle-superpower-btn');
 
-        // Age III Ready (7/7): Superpower button enters with faction shortLabel, Roman III in Codex
+        // Age III WITHOUT superpower tech bought (8/8): superpower button stays hidden!
+        bar.update({
+          isHumanTurn: true,
+          playerFaction: faction,
+          playerGold: 12,
+          hasAffordableTech: true,
+          affordableTechCount: 2,
+          remainingUnitsCount: 1,
+          allUnitsActed: false,
+          age: 3,
+          techCount: AGE_THRESHOLDS[3],
+          hasSuperpowerUnlock: false,
+          canUseSuperpower: false,
+          superpowerUsed: false,
+          superpowerCooldown: 0,
+          superpowerCooldownTotal: SUPERPOWER_COOLDOWN_TURNS,
+          superpowerName: spDef.name,
+          superpowerLabel: spDef.shortLabel,
+          superpowerTargeting: false,
+          selectionLayer: 'unit',
+          selectedUnit: null,
+          selectedCity: null,
+          selectedTile: null,
+          combatPreview: null,
+        });
+        expect(root.innerHTML).toContain('<span class="codex-age-numeral" data-codex-age="3">III</span>');
+        expect(root.innerHTML).not.toContain('idle-superpower-btn');
+
+        // Age III WITH superpower tech unlocked (9 techs): Superpower button enters with faction shortLabel
         bar.update({
           isHumanTurn: true,
           playerFaction: faction,
@@ -279,9 +354,12 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
           remainingUnitsCount: 1,
           allUnitsActed: false,
           age: 3,
-          techCount: 7,
+          techCount: AGE_THRESHOLDS[3] + 1,
+          hasSuperpowerUnlock: true,
           canUseSuperpower: true,
           superpowerUsed: false,
+          superpowerCooldown: 0,
+          superpowerCooldownTotal: SUPERPOWER_COOLDOWN_TURNS,
           superpowerName: spDef.name,
           superpowerLabel: spDef.shortLabel,
           superpowerTargeting: false,
@@ -308,8 +386,11 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
           allUnitsActed: false,
           age: 3,
           techCount: 7,
+          hasSuperpowerUnlock: true,
           canUseSuperpower: true,
           superpowerUsed: false,
+          superpowerCooldown: 0,
+          superpowerCooldownTotal: SUPERPOWER_COOLDOWN_TURNS,
           superpowerName: spDef.name,
           superpowerLabel: spDef.shortLabel,
           superpowerTargeting: true,
@@ -322,7 +403,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         expect(root.innerHTML).toContain('is-targeting');
         expect(root.innerHTML).toContain('Cancel');
 
-        // Post-cast: plays dissolving exit briefly, then cleans out completely after 280ms
+        // Post-cast: button stays visible on 5-turn cooldown (.is-recharging, In 5t) with no spent pip or star cost
         bar.update({
           isHumanTurn: true,
           playerFaction: faction,
@@ -333,8 +414,11 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
           allUnitsActed: false,
           age: 3,
           techCount: 7,
+          hasSuperpowerUnlock: true,
           canUseSuperpower: false,
           superpowerUsed: true,
+          superpowerCooldown: SUPERPOWER_COOLDOWN_TURNS,
+          superpowerCooldownTotal: SUPERPOWER_COOLDOWN_TURNS,
           superpowerName: spDef.name,
           superpowerLabel: spDef.shortLabel,
           superpowerTargeting: false,
@@ -344,39 +428,18 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
           selectedTile: null,
           combatPreview: null,
         });
-        expect(root.innerHTML).toContain('is-dissolving');
-        expect(root.innerHTML).toContain('codex-spent-pip');
-        vi.advanceTimersByTime(300);
-
-        bar.update({
-          isHumanTurn: true,
-          playerFaction: faction,
-          playerGold: 12,
-          hasAffordableTech: false,
-          affordableTechCount: 0,
-          remainingUnitsCount: 1,
-          allUnitsActed: false,
-          age: 3,
-          techCount: 7,
-          canUseSuperpower: false,
-          superpowerUsed: true,
-          superpowerName: spDef.name,
-          superpowerLabel: spDef.shortLabel,
-          superpowerTargeting: false,
-          selectionLayer: 'unit',
-          selectedUnit: null,
-          selectedCity: null,
-          selectedTile: null,
-          combatPreview: null,
-        });
-        expect(root.innerHTML).not.toContain('idle-superpower-btn');
+        expect(root.innerHTML).toContain('idle-superpower-btn');
+        expect(root.innerHTML).toContain('is-recharging');
+        expect(root.innerHTML).toContain(`In ${SUPERPOWER_COOLDOWN_TURNS}t`);
+        expect(root.innerHTML).not.toContain('is-dissolving');
+        expect(root.innerHTML).not.toContain('codex-spent-pip');
         bar.destroy();
       },
     );
   });
 
-  describe('2. Simplified Codex Drawer & Inspectable Locked Tech Cards', () => {
-    it('omits any top hero box above the 4 pillar tabs and shows Age/Superpower info on locked tech taps', () => {
+  describe('2. Unique 5-Building + Top-Level Superpower Campus & Age I -> II -> III Arrow Chain', () => {
+    it('opens to 5 unique buildings + Card 6 Top-Level Superpower, drills into Granary (3-Age arrow chain), inspects Superpower directly on Campus, and routes openToTech', () => {
       installMockDom();
       const state = createGame({
         humanFaction: 'humans',
@@ -400,29 +463,88 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
 
       const root = container.children[0];
       expect(root.innerHTML).not.toContain('chronicle-hero');
-      expect(root.innerHTML).toContain('tech-age-mini-bar');
-      expect(root.innerHTML).toContain('1/3 to Age II');
+      expect(root.innerHTML).toContain('codex-v2-panel');
+      expect(root.innerHTML).toContain('codex-v2-age-pill');
+      expect(root.innerHTML).toContain('codex-age-progress-card');
+      expect(root.innerHTML).toContain('codex-age-track');
+      expect(root.innerHTML).toContain('codex-medallion-grid');
+      expect(root.innerHTML).toContain('data-medallion-lock="true"');
+      expect(root.innerHTML).toContain('data-codex-campus="true"');
 
-      // Header sits immediately before .tech-pillar-nav (no hero box between them)
-      const headerCloseIdx = root.innerHTML.indexOf('</button>\n        </div>');
-      const pillarNavIdx = root.innerHTML.indexOf('<div class="tech-pillar-nav"');
-      expect(headerCloseIdx).toBeGreaterThan(-1);
-      expect(pillarNavIdx).toBeGreaterThan(headerCloseIdx);
-      expect(root.innerHTML.slice(headerCloseIdx, pillarNavIdx).trim()).toBe('</button>\n        </div>');
+      // Level 1 Campus renders Humans' exact 5 unique buildings + Card 6 Top-Level Superpower
+      const buildingBtns = root.querySelectorAll('[data-codex-building]');
+      expect(buildingBtns).toHaveLength(5);
+      expect(root.innerHTML).toContain('data-codex-building="granary"');
+      expect(root.innerHTML).toContain('data-codex-building="crown_works"');
+      expect(root.innerHTML).toContain('data-codex-building="garrison"');
+      expect(root.innerHTML).toContain('data-codex-building="stables"');
+      expect(root.innerHTML).toContain('data-codex-building="grand_hall"');
+      expect(root.innerHTML).toContain('data-codex-superpower-card="true"');
 
-      // Locked Tier 3 card uses aria-disabled (NOT HTML disabled) and clicking opens Requirements explaining Raise Watchtower
-      const tier3Tech = getFactionTechs('humans').find((t) => t.tier === 3)!;
+      // Tapping Card 6 Top-Level Superpower opens vertically centered preview modal directly on Campus!
+      const spTech = getFactionSuperpowerTech('humans')!;
+      const spCampusBtn = root
+        .querySelectorAll('[data-research-tech]')
+        .find((b) => b.dataset.researchTech === spTech.id);
+      expect(spCampusBtn).toBeDefined();
+      spCampusBtn!.dispatch('click');
+      expect(root.innerHTML).toContain('data-codex-campus="true"');
+      expect(root.innerHTML).toContain('codex-preview-backdrop');
+      expect(root.innerHTML).toContain('codex-preview-modal');
+      expect(root.innerHTML).toContain('data-superpower-callout="true"');
+      expect(root.innerHTML).toContain(`${SUPERPOWER_COOLDOWN_TURNS}-turn cooldown`);
+
+      // Drill into Granary -> exact 3-step circular Age I -> Age II -> Age III chain with 2 arrows, arrow-only back button, no count/whisper
+      const granaryBtn = root
+        .querySelectorAll('[data-codex-building]')
+        .find((b) => b.dataset.codexBuilding === 'granary');
+      expect(granaryBtn).toBeDefined();
+      granaryBtn!.dispatch('click');
+      expect(root.innerHTML).toContain('data-codex-building-grid="granary"');
+      expect(root.innerHTML).toContain('codex-back-circle-btn');
+      expect(root.innerHTML).toContain('data-action="back-to-buildings"');
+      expect(root.innerHTML).not.toContain('of 3 learned');
+      expect(root.innerHTML).not.toContain('codex-v2-whisper');
+      expect(root.innerHTML).toContain('codex-age-chain');
+      expect(root.innerHTML).toContain('codex-skill-medallion');
+      const granaryTiles = root.innerHTML.match(/data-research-tech="[^"]+"/g) ?? [];
+      expect(granaryTiles).toHaveLength(3);
+      const chainArrows = root.innerHTML.match(/data-chain-arrow="[^"]+"/g) ?? [];
+      expect(chainArrows).toHaveLength(2);
+      expect(root.innerHTML).toContain('data-research-tech="humans_berries"');
+      expect(root.innerHTML).toContain('data-research-tech="humans_hunting"');
+      expect(root.innerHTML).toContain('data-research-tech="humans_homesteads"');
+
+      // Locked Age III circle inside Granary is still clickable to open centered preview modal
+      const tier3Granary = getFactionTechs('humans').find(
+        (t) => t.buildingId === 'granary' && t.tier === 3,
+      )!;
+      expect(root.innerHTML).toContain(`data-research-tech="${tier3Granary.id}"`);
       expect(root.innerHTML).not.toMatch(/data-research-tech="[^"]+"\s+data-can-research="0"\s+disabled\b/);
-      expect(root.innerHTML).toContain('aria-disabled="true"');
       const tier3Btn = root
         .querySelectorAll('[data-research-tech]')
-        .find((b) => b.dataset.researchTech === tier3Tech.id);
+        .find((b) => b.dataset.researchTech === tier3Granary.id);
       expect(tier3Btn).toBeDefined();
-      expect(tier3Btn!.dataset.canResearch).toBe('0');
-
       tier3Btn!.dispatch('click');
-      expect(root.innerHTML).toContain('Technology Requirements');
-      expect(root.innerHTML).toContain('Raise Watchtower');
+      expect(root.innerHTML).toContain('codex-preview-modal');
+      expect(root.innerHTML).toContain(tier3Granary.name);
+
+      // Tap <- circular back button -> returns cleanly to Level 1 Campus
+      const backBtn = root.querySelector('[data-action="back-to-buildings"]');
+      expect(backBtn).not.toBeNull();
+      backBtn!.dispatch('click');
+      expect(root.innerHTML).toContain('data-codex-campus="true"');
+
+      // openToTech automatically drills straight into Crown Works with centered preview modal open
+      modal.openToTech({ player: human, cityCount: 1, isHumanTurn: true, state }, 'humans_farming');
+      expect(root.innerHTML).toContain('data-codex-building-grid="crown_works"');
+      expect(root.innerHTML).toContain('codex-preview-modal');
+      expect(root.innerHTML).toContain('Golden Farming');
+
+      // openToTech for the Top-Level Superpower stays on Campus with centered preview modal open
+      modal.openToTech({ player: human, cityCount: 1, isHumanTurn: true, state }, spTech.id);
+      expect(root.innerHTML).toContain('data-codex-campus="true"');
+      expect(root.innerHTML).toContain('data-superpower-callout="true"');
 
       modal.destroy();
     });
@@ -450,7 +572,8 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         });
         const human = getPlayer(state, state.players[0].id)!;
         const techs = getFactionTechs(faction);
-        human.techs = techs.slice(0, 7).map((t) => t.id);
+        const spTech = getFactionSuperpowerTech(faction)!;
+        human.techs = [...techs.slice(0, AGE_THRESHOLDS[3]).map((t) => t.id), spTech.id];
 
         const handleHumanAction = vi.fn();
         const controller = Object.create(AppController.prototype) as Record<string, unknown>;
@@ -482,6 +605,8 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         expect(confirmModal.isOpen()).toBe(true);
         const modalRoot = container.children[0];
         expect(modalRoot.innerHTML).toContain(SUPERPOWER_DEFINITIONS[faction].name);
+        expect(modalRoot.innerHTML).toContain(`${SUPERPOWER_COOLDOWN_TURNS}-Turn Cooldown`);
+        expect(modalRoot.innerHTML).not.toContain('First Use Free');
 
         // Escape cancels cleanly
         mockWindow.dispatch('keydown', { key: 'Escape', stopPropagation: vi.fn() });
@@ -567,11 +692,14 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         seed: 21,
       });
       const human = baseState.players[0];
-      const orcTechs = getFactionTechs('orcs');
-      // 6 techs (3 Tier-1 + 3 Tier-2) so 1 Tier-1 remains unresearched; next tech reaches 7 (Age III -> Volcanic Cataclysm)
-      const t1 = orcTechs.filter((t) => t.tier === 1).slice(0, 3);
-      const t2 = orcTechs.filter((t) => t.tier === 2).slice(0, 3);
-      human.techs = [...t1, ...t2].map((t) => t.id);
+      // 5 valid techs with met prerequisites so eligible Age I/II techs remain; next free tech reaches 6 (Age III!)
+      human.techs = [
+        'orcs_pillage',
+        'orcs_berries',
+        'orcs_ash_kilns',
+        'orcs_archers',
+        'orcs_defenders',
+      ];
 
       const unit = Object.values(baseState.units).find((u) => u.ownerId === human.id)!;
       unit.actedThisTurn = false;
@@ -653,8 +781,10 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       expect(ageUpModal.isOpen()).toBe(true);
       const modalRoot = container.children[0];
       expect(modalRoot.innerHTML).toContain('Age III Reached!');
-      expect(modalRoot.innerHTML).toContain('1&times; This Match');
-      expect(modalRoot.innerHTML).toContain('Volcano');
+      expect(modalRoot.innerHTML).toContain('Now Available in Codex');
+      expect(modalRoot.innerHTML).toContain('Volcanic Cataclysm');
+      expect(modalRoot.innerHTML).toContain(`${SUPERPOWER_COOLDOWN_TURNS} turns`);
+      expect(modalRoot.innerHTML).not.toContain('First Use Free');
       expect(modalRoot.innerHTML).not.toContain('age-up-superpower-card');
       expect(modalRoot.innerHTML).not.toContain('age-up-unlock-strip');
       ageUpModal.destroy();
@@ -756,6 +886,121 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       tutorial.dismissModal();
       expect(docElement.classList.contains('alderwick-spotlight-codex')).toBe(false);
       tutorial.destroy();
+    });
+  });
+
+  describe('7. Bare TopBar Star-Crown, In-Codex Realm Guide & Option 2 Start Screen', () => {
+    it('keeps TopBar bare beside the Star-Crown with no Guide button', () => {
+      installMockDom();
+      const state = createGame({
+        humanFaction: 'humans',
+        difficulty: 'normal',
+        mapSize: 16,
+        maxTurns: 0,
+        seed: 19,
+      });
+      const human = state.players.find((p) => p.isHuman)!;
+      const container = new MockElement();
+      const topBar = new TopBar(container as unknown as HTMLElement, {
+        onCrownClick: vi.fn(),
+        onToggleMute: vi.fn(),
+      });
+      topBar.update({
+        player: human,
+        activePlayer: human,
+        isHumanTurn: true,
+      });
+
+      const headerHtml = container.children[0].innerHTML;
+      expect(headerHtml).toContain('data-action="crown"');
+      expect(headerHtml).not.toContain('data-action="guide"');
+      expect(headerHtml).not.toContain('top-pill-guide');
+      topBar.destroy();
+    });
+
+    it('keeps Codex header ultra-minimal (no Civ Guide, no X close button) and closes on swipe-down gesture', () => {
+      installMockDom();
+      const state = createGame({
+        humanFaction: 'humans',
+        difficulty: 'normal',
+        mapSize: 16,
+        maxTurns: 0,
+        seed: 42,
+      });
+      const human = state.players.find((p) => p.isHuman)!;
+      const container = new MockElement();
+      const onClose = vi.fn();
+      const modal = new TechModal(container as unknown as HTMLElement, {
+        onResearch: vi.fn(),
+        onClose,
+      });
+      modal.open({
+        player: human,
+        cityCount: 1,
+        isHumanTurn: true,
+        state,
+      });
+
+      const root = container.children[0];
+      expect(root.innerHTML).not.toContain('data-action="open-civ-guide"');
+      expect(root.innerHTML).not.toContain('Civ Guide');
+      expect(root.innerHTML).not.toContain('data-action="close"');
+      expect(root.innerHTML).toContain('codex-building-card');
+      expect(root.innerHTML).toContain('data-codex-drag-handle="true"');
+
+      // Swipe down on the top handle -> closes Codex cleanly
+      const dragHandle = root.querySelector('[data-codex-drag-handle]');
+      expect(dragHandle).not.toBeNull();
+      dragHandle!.dispatch('pointerdown', { clientY: 120 });
+      dragHandle!.dispatch('pointermove', { clientY: 210 });
+      dragHandle!.dispatch('pointerup', { clientY: 210 });
+      expect(modal.isOpen()).toBe(false);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      modal.destroy();
+    });
+
+    it('renders Living World Atlas Realm Charter with Back & Civ Guide buttons opening unified 4-civ modal', () => {
+      installMockDom();
+      const container = new MockElement();
+      const titleScreen = new TitleScreen(container as unknown as HTMLElement, {
+        onStartGame: vi.fn(),
+      });
+
+      const root = container.children[0];
+      const rail = root.children[1];
+
+      // Living World Atlas compact Realm Charter: realm name, archetype, Back & Civ Guide buttons
+      expect(rail.innerHTML).toContain('lwa-charter');
+      expect(rail.innerHTML).toContain('Valoria &amp; Sunmark');
+      expect(rail.innerHTML).toContain('Cavalry &amp; Roads');
+      expect(rail.innerHTML).toContain('data-action="open-guide"');
+      expect(rail.innerHTML).toContain('aria-label="Civilization Guide"');
+      expect(rail.innerHTML).toContain('data-action="back-to-menu"');
+      expect(rail.innerHTML).toContain('aria-label="Back"');
+      expect(rail.innerHTML).not.toContain('How They Play');
+      expect(rail.innerHTML).not.toContain('tt-summary-grid');
+
+      // Tap "Codex / Civ Guide" -> unified 4-civ AoE Civ Guide modal opens to Humans with all 4 tabs
+      const guideBtn = rail.querySelector('[data-action="open-guide"]');
+      expect(guideBtn).not.toBeNull();
+      guideBtn!.dispatch('click');
+
+      const modalRoot = container.children[1];
+      expect(modalRoot).toBeDefined();
+      expect(modalRoot.classList.contains('hidden')).toBe(false);
+      expect(modalRoot.innerHTML).toContain('data-civ-guide="true"');
+      expect(modalRoot.innerHTML).toContain('Civilization Bonuses');
+      expect(modalRoot.innerHTML).toContain('Unique Unit');
+      expect(modalRoot.innerHTML).toContain('Age III Superpower');
+      expect(modalRoot.innerHTML).toContain('data-dossier-faction="orcs"');
+      expect(modalRoot.innerHTML).not.toContain('Got It');
+
+      // Tap close -> dismisses cleanly back to Start Screen
+      const closeBtn = modalRoot.querySelector('[data-action="close"]');
+      expect(closeBtn).not.toBeNull();
+      closeBtn!.dispatch('click');
+      expect(modalRoot.classList.contains('hidden')).toBe(true);
+      titleScreen.destroy();
     });
   });
 });

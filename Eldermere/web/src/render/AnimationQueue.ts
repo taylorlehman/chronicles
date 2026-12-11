@@ -523,8 +523,10 @@ export class AnimationQueue {
           ev.rewardKind === 'gold'
             ? `+${ev.amount ?? 5}★ Ruins!`
             : ev.rewardKind === 'tech'
-              ? 'Ancient Tech!'
-              : `+${ev.amount ?? 3} Pop!`;
+              ? 'Ancient Lore!'
+              : ev.rewardKind === 'map'
+                ? 'Map Revealed!'
+                : 'Lost Warrior!';
         this.badges.spawnFloatingText(ev.coord, label, 'level');
         await this.animateRisingPulseRing(pos, '#38bdf8', 0.38 * invSpeed);
         return;

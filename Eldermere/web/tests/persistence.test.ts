@@ -9,6 +9,7 @@ import {
   isValidDifficulty,
   loadSavedCampaign,
   markTutorialCompleted,
+  normalizePlayerTechs,
   saveCampaign,
 } from '../src/ui/persistence';
 
@@ -148,5 +149,43 @@ describe('Campaign Persistence & Guided Tutorial', () => {
 
     expect(loadSavedCampaign()?.state.config.difficulty).toBe('normal');
     expect(getSavedCampaignSummary()?.difficulty).toBe('normal');
+  });
+
+  it('migrates legacy TechIds via normalizePlayerTechs and backfills superpower cooldown/uses on load', () => {
+    expect(
+      normalizePlayerTechs(
+        ['humans_gathering', 'humans_citadel_masonry', 'orcs_foraging', 'unknown_tech', 'humans_gathering'],
+        'humans',
+      ),
+    ).toEqual(['humans_riding', 'humans_berries', 'humans_bastion_walls']);
+
+    expect(
+      normalizePlayerTechs(['dwarves_delving', 'dwarves_khazad_forges', 'dwarves_heart_of_deep'], 'dwarves'),
+    ).toEqual(['dwarves_shield_delving', 'dwarves_great_forges']);
+
+    const state = createGame({
+      humanFaction: 'dwarves',
+      difficulty: 'normal',
+      mapSize: 16,
+      maxTurns: 0,
+      seed: 42,
+    });
+    const human = state.players.find((p) => p.isHuman)!;
+    expect(saveCampaign(state, human.id, null, null)).toBe(true);
+
+    // Simulate an older save missing superpowerUses/superpowerCooldownUntilTurn & containing a legacy tech
+    const raw = JSON.parse(window.localStorage.getItem(SAVED_CAMPAIGN_KEY)!);
+    raw.state.players[0].techs = ['dwarves_delving', 'dwarves_khazad_forges', 'bogus_id'];
+    raw.state.players[0].superpowerUsed = true;
+    delete raw.state.players[0].superpowerUses;
+    delete raw.state.players[0].superpowerCooldownUntilTurn;
+    window.localStorage.setItem(SAVED_CAMPAIGN_KEY, JSON.stringify(raw));
+
+    const loaded = loadSavedCampaign();
+    expect(loaded).not.toBeNull();
+    const p0 = loaded!.state.players[0];
+    expect(p0.techs).toEqual(['dwarves_shield_delving', 'dwarves_great_forges']);
+    expect(p0.superpowerUses).toBe(1);
+    expect(p0.superpowerCooldownUntilTurn).toBe(0);
   });
 });

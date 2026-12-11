@@ -31,8 +31,10 @@ export interface BuiltUnitSprite extends BuiltUnitMesh {
   restingSpriteColor: THREE.Color;
   restingSpriteOpacity: number;
   setHitFlash: (active: boolean, color?: string) => void;
-  /** True for procedural 3D superpower units ('dragon', 'watchtower') instead of 2.5D billboards. */
+  /** True for procedural 3D superpower structures ('watchtower') instead of 2.5D billboards. */
   isProcedural3D?: boolean;
+  /** True for flying 2.5D tabletop miniature sprites ('dragon') that hover above the board. */
+  isFlying?: boolean;
   /** True for stationary fortifications ('watchtower') that stay in full vivid color even when idle/acted. */
   isStationaryStructure?: boolean;
   proceduralRoot?: THREE.Group;
@@ -68,6 +70,8 @@ export interface UnitSpriteDimensions {
   shadowScale: number;
 }
 
+const DRAGON_HOVER_OFFSET_Y = 0.36;
+
 export function getUnitSpriteDimensions(
   type: UnitType,
   faction: FactionId = 'humans',
@@ -77,8 +81,9 @@ export function getUnitSpriteDimensions(
 
   switch (type as string) {
     case 'dragon': {
-      // Hovering Fire Drake — grand wingspan & heroic stature
-      return { width: 2.08, height: 2.02, shadowScale: 1.28 };
+      // Hovering Fire Drake — grand ~1.38x heroic tabletop miniature wingspan & stature
+      const h = BASE_INFANTRY_HEIGHT * 1.38;
+      return { width: h * 1.02, height: h, shadowScale: 1.28 };
     }
     case 'watchtower': {
       // Grand fortified Beacon Watchtower — rises taller than the tallest T4 City spire
@@ -133,7 +138,8 @@ export function getUnitSpriteDimensions(
 }
 
 export function getUnitHeight(type: UnitType, faction: FactionId = 'humans'): number {
-  return getUnitSpriteDimensions(type, faction).height;
+  const dims = getUnitSpriteDimensions(type, faction);
+  return dims.height + (type === 'dragon' ? DRAGON_HOVER_OFFSET_Y : 0);
 }
 
 // ============================================================================
@@ -146,7 +152,12 @@ const textureCache = new Map<string, THREE.Texture>();
 export function getUnitSpriteTexture(url: string): THREE.Texture {
   let tex = textureCache.get(url);
   if (!tex) {
-    tex = textureLoader.load(url);
+    if (typeof document === 'undefined') {
+      tex = new THREE.Texture();
+      tex.name = url;
+    } else {
+      tex = textureLoader.load(url);
+    }
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
@@ -198,29 +209,8 @@ const EXHAUSTED_BASE_COLOR = new THREE.Color('#5c6573');
 const EXHAUSTED_STONE_GREY = new THREE.Color('#7c8696');
 
 // ============================================================================
-// Shared Low-Poly Geometries for Procedural 3D Superpower Units
+// Shared Low-Poly Geometries for Procedural 3D Superpower Structure (Watchtower)
 // ============================================================================
-
-// Fire Drake ('dragon') geometries
-const dragonTorsoGeo = new THREE.CylinderGeometry(0.17, 0.25, 0.72, 7);
-dragonTorsoGeo.rotateX(Math.PI / 2);
-const dragonBellyGeo = new THREE.BoxGeometry(0.22, 0.12, 0.58);
-const dragonCollarGeo = new THREE.CylinderGeometry(0.17, 0.21, 0.12, 7);
-const dragonNeckGeo = new THREE.CylinderGeometry(0.10, 0.155, 0.44, 7);
-const dragonHeadGeo = new THREE.BoxGeometry(0.23, 0.19, 0.26);
-const dragonSnoutGeo = new THREE.ConeGeometry(0.115, 0.26, 6);
-dragonSnoutGeo.rotateX(Math.PI / 2);
-const dragonJawGeo = new THREE.BoxGeometry(0.18, 0.075, 0.30);
-const dragonHornGeo = new THREE.ConeGeometry(0.052, 0.32, 5);
-const dragonEyeGeo = new THREE.OctahedronGeometry(0.044, 0);
-const dragonSpineGeo = new THREE.ConeGeometry(0.062, 0.20, 4);
-const dragonTail1Geo = new THREE.ConeGeometry(0.15, 0.58, 6);
-dragonTail1Geo.rotateX(-Math.PI / 2);
-const dragonTailTipGeo = new THREE.OctahedronGeometry(0.12, 0);
-const dragonWingSparGeo = new THREE.BoxGeometry(0.84, 0.058, 0.075);
-const dragonWingInnerGeo = new THREE.BoxGeometry(0.58, 0.032, 0.50);
-const dragonWingOuterGeo = new THREE.BoxGeometry(0.56, 0.028, 0.36);
-const dragonClawGeo = new THREE.ConeGeometry(0.055, 0.20, 4);
 
 // Citadel Watchtower ('watchtower') geometries — tall grand monument (> T4 City height)
 const towerPlinthGeo = new THREE.BoxGeometry(0.90, 0.18, 0.90);
@@ -271,183 +261,7 @@ function makeTrackedProceduralMat(
   return mat;
 }
 
-function buildFireDrake3D(
-  parent: THREE.Group,
-  bodyMaterials: UnitMaterialEntry[],
-): { root: THREE.Group; wingLeft: THREE.Group; wingRight: THREE.Group } {
-  const root = new THREE.Group();
-  // Hover majestically above the tile (clears mountains, forests, water!)
-  root.position.y = 0.72;
-  root.rotation.y = Math.PI * 0.34;
-  parent.add(root);
-
-  const crimsonScale = makeTrackedProceduralMat(bodyMaterials, '#b91c1c', {
-    roughness: 0.62,
-    metalness: 0.18,
-  });
-  const wingMembrane = makeTrackedProceduralMat(bodyMaterials, '#dc2626', {
-    roughness: 0.68,
-    metalness: 0.06,
-    emissive: '#991b1b',
-    emissiveIntensity: 0.16,
-  });
-  const bronzePlate = makeTrackedProceduralMat(bodyMaterials, '#d97706', {
-    roughness: 0.42,
-    metalness: 0.48,
-    emissive: '#b45309',
-    emissiveIntensity: 0.12,
-  });
-  const obsidianHorn = makeTrackedProceduralMat(bodyMaterials, '#292524', {
-    roughness: 0.5,
-    metalness: 0.35,
-  });
-  const emberGlow = makeTrackedProceduralMat(bodyMaterials, '#ff7a1a', {
-    roughness: 0.3,
-    metalness: 0.0,
-    emissive: '#ff4500',
-    emissiveIntensity: 0.95,
-  });
-  const eyeGlow = makeTrackedProceduralMat(bodyMaterials, '#fef08a', {
-    roughness: 0.2,
-    metalness: 0.0,
-    emissive: '#f59e0b',
-    emissiveIntensity: 1.25,
-  });
-
-  // Main torso tilted heroically upward + Dwarven bronze war-collar
-  const torso = new THREE.Mesh(dragonTorsoGeo, crimsonScale);
-  torso.position.set(0, 0.18, 0);
-  torso.rotation.x = -0.18;
-  torso.castShadow = true;
-  root.add(torso);
-
-  const collar = new THREE.Mesh(dragonCollarGeo, bronzePlate);
-  collar.position.set(0, 0.28, 0.25);
-  collar.rotation.x = 0.45;
-  collar.castShadow = true;
-  root.add(collar);
-
-  // Glowing molten ember belly
-  const belly = new THREE.Mesh(dragonBellyGeo, emberGlow);
-  belly.position.set(0, 0.04, 0.03);
-  belly.rotation.x = -0.18;
-  root.add(belly);
-
-  // 5 graduated bronze dorsal ridge spines
-  for (let i = 0; i < 5; i++) {
-    const spine = new THREE.Mesh(dragonSpineGeo, bronzePlate);
-    spine.position.set(0, 0.38 - i * 0.036, 0.20 - i * 0.17);
-    spine.scale.setScalar(1.05 - i * 0.12);
-    spine.rotation.x = -0.35;
-    root.add(spine);
-  }
-
-  // Sweeping tucked claws beneath chest
-  const clawL = new THREE.Mesh(dragonClawGeo, obsidianHorn);
-  clawL.position.set(-0.15, -0.05, 0.12);
-  clawL.rotation.set(Math.PI + 0.35, 0, 0.18);
-  root.add(clawL);
-
-  const clawR = new THREE.Mesh(dragonClawGeo, obsidianHorn);
-  clawR.position.set(0.15, -0.05, 0.12);
-  clawR.rotation.set(Math.PI + 0.35, 0, -0.18);
-  root.add(clawR);
-
-  // Arched neck & sculpted tapered horned Fire Drake head
-  const neck = new THREE.Mesh(dragonNeckGeo, crimsonScale);
-  neck.position.set(0, 0.46, 0.32);
-  neck.rotation.x = 0.48;
-  neck.castShadow = true;
-  root.add(neck);
-
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.64, 0.48);
-  headGroup.rotation.x = 0.08;
-  root.add(headGroup);
-
-  const skull = new THREE.Mesh(dragonHeadGeo, crimsonScale);
-  skull.castShadow = true;
-  headGroup.add(skull);
-
-  const snout = new THREE.Mesh(dragonSnoutGeo, crimsonScale);
-  snout.position.set(0, -0.01, 0.21);
-  snout.castShadow = true;
-  headGroup.add(snout);
-
-  const jaw = new THREE.Mesh(dragonJawGeo, bronzePlate);
-  jaw.position.set(0, -0.10, 0.09);
-  jaw.rotation.x = 0.14;
-  headGroup.add(jaw);
-
-  // Swept-back obsidian horns + cheek spikes
-  const hornL = new THREE.Mesh(dragonHornGeo, obsidianHorn);
-  hornL.position.set(-0.11, 0.16, -0.11);
-  hornL.rotation.set(-0.75, 0, 0.34);
-  headGroup.add(hornL);
-
-  const hornR = new THREE.Mesh(dragonHornGeo, obsidianHorn);
-  hornR.position.set(0.11, 0.16, -0.11);
-  hornR.rotation.set(-0.75, 0, -0.34);
-  headGroup.add(hornR);
-
-  // Glowing golden-ember eyes
-  const eyeL = new THREE.Mesh(dragonEyeGeo, eyeGlow);
-  eyeL.position.set(-0.115, 0.04, 0.10);
-  headGroup.add(eyeL);
-
-  const eyeR = new THREE.Mesh(dragonEyeGeo, eyeGlow);
-  eyeR.position.set(0.115, 0.04, 0.10);
-  headGroup.add(eyeR);
-
-  // Sweeping tail + fiery diamond tail-tip
-  const tail = new THREE.Mesh(dragonTail1Geo, crimsonScale);
-  tail.position.set(0, 0.05, -0.54);
-  tail.rotation.x = 0.28;
-  tail.castShadow = true;
-  root.add(tail);
-
-  const tailTip = new THREE.Mesh(dragonTailTipGeo, emberGlow);
-  tailTip.position.set(0, -0.02, -0.84);
-  tailTip.scale.set(0.90, 0.60, 1.40);
-  root.add(tailTip);
-
-  // Spread Left & Right Wings (animated flap pivots)
-  const buildWing = (side: -1 | 1): THREE.Group => {
-    const pivot = new THREE.Group();
-    pivot.position.set(side * 0.18, 0.28, 0.08);
-
-    const spar = new THREE.Mesh(dragonWingSparGeo, bronzePlate);
-    spar.position.set(side * 0.40, 0.13, 0.06);
-    spar.rotation.z = side * 0.28;
-    spar.rotation.y = -side * 0.16;
-    spar.castShadow = true;
-    pivot.add(spar);
-
-    const inner = new THREE.Mesh(dragonWingInnerGeo, wingMembrane);
-    inner.position.set(side * 0.34, 0.07, -0.15);
-    inner.rotation.z = side * 0.22;
-    inner.rotation.y = -side * 0.14;
-    inner.castShadow = true;
-    pivot.add(inner);
-
-    const outer = new THREE.Mesh(dragonWingOuterGeo, wingMembrane);
-    outer.position.set(side * 0.76, 0.19, -0.22);
-    outer.rotation.z = side * 0.42;
-    outer.rotation.y = -side * 0.26;
-    outer.castShadow = true;
-    pivot.add(outer);
-
-    root.add(pivot);
-    return pivot;
-  };
-
-  const wingLeft = buildWing(-1);
-  const wingRight = buildWing(1);
-
-  return { root, wingLeft, wingRight };
-}
-
-function buildWatchtower3D(
+export function buildWatchtower3D(
   parent: THREE.Group,
   bodyMaterials: UnitMaterialEntry[],
   banners: THREE.Object3D[],
@@ -760,15 +574,15 @@ export function createUnitSprite(
 
   const banners: THREE.Object3D[] = [];
   const isStationaryStructure = (type as string) === 'watchtower';
-  const isProcedural3D = (type as string) === 'dragon' || isStationaryStructure;
+  const isFlying = (type as string) === 'dragon';
+  const hoverOffsetY = isFlying ? DRAGON_HOVER_OFFSET_Y : 0;
+  const isProcedural3D = isStationaryStructure;
 
   let spriteMat: THREE.SpriteMaterial;
   let flashSpriteMat: THREE.SpriteMaterial;
   let sprite: THREE.Sprite;
   let flashSprite: THREE.Sprite;
   let proceduralRoot: THREE.Group | undefined;
-  let wingLeft: THREE.Object3D | undefined;
-  let wingRight: THREE.Object3D | undefined;
   let flameMesh: THREE.Object3D | undefined;
 
   if (isProcedural3D) {
@@ -780,16 +594,9 @@ export function createUnitSprite(
     flashSprite = new THREE.Sprite(flashSpriteMat);
     flashSprite.visible = false;
 
-    if ((type as string) === 'dragon') {
-      const drake = buildFireDrake3D(bodyGroup, bodyMaterials);
-      proceduralRoot = drake.root;
-      wingLeft = drake.wingLeft;
-      wingRight = drake.wingRight;
-    } else {
-      const tower = buildWatchtower3D(bodyGroup, bodyMaterials, banners);
-      proceduralRoot = tower.root;
-      flameMesh = tower.flameMesh;
-    }
+    const tower = buildWatchtower3D(bodyGroup, bodyMaterials, banners);
+    proceduralRoot = tower.root;
+    flameMesh = tower.flameMesh;
   } else {
     // Veterans swap to their gilded / caped / crested sprite variant (falls back to base art).
     const spriteUrl = getUnitSpriteUrl(type, faction, Boolean(opts?.isVeteran));
@@ -807,9 +614,10 @@ export function createUnitSprite(
 
     sprite = new THREE.Sprite(spriteMat);
     sprite.center.set(0.5, 0.04);
+    sprite.position.y = hoverOffsetY;
     sprite.scale.set(dims.width, dims.height, 1);
     sprite.renderOrder = 40;
-    attachOrthoDepthBias(sprite, 0.88);
+    attachOrthoDepthBias(sprite, isFlying ? 1.04 : 0.88);
     bodyGroup.add(sprite);
 
     // Additive silhouette flash overlay (hidden when idle -> 0 extra draw calls)
@@ -825,10 +633,11 @@ export function createUnitSprite(
     });
     flashSprite = new THREE.Sprite(flashSpriteMat);
     flashSprite.center.set(0.5, 0.04);
+    flashSprite.position.y = hoverOffsetY;
     flashSprite.scale.set(dims.width, dims.height, 1);
     flashSprite.visible = false;
     flashSprite.renderOrder = 41;
-    attachOrthoDepthBias(flashSprite, 0.9);
+    attachOrthoDepthBias(flashSprite, isFlying ? 1.06 : 0.9);
     bodyGroup.add(flashSprite);
   }
 
@@ -907,7 +716,7 @@ export function createUnitSprite(
     crownGroup.add(halo);
 
     crownGroup.scale.setScalar(VETERAN_CROWN_SCALE);
-    crownGroup.position.y = dims.height + 0.06;
+    crownGroup.position.y = hoverOffsetY + dims.height + 0.06;
     bodyGroup.add(crownGroup);
     veteranCrown = crownGroup;
   }
@@ -927,7 +736,7 @@ export function createUnitSprite(
     flashMaterials: [baseDiscMat],
     bodyMaterials,
     banners,
-    unitHeight: dims.height,
+    unitHeight: dims.height + hoverOffsetY,
     sprite,
     spriteMat,
     flashSprite,
@@ -938,10 +747,9 @@ export function createUnitSprite(
     restingSpriteColor,
     restingSpriteOpacity,
     isProcedural3D,
+    isFlying,
     isStationaryStructure,
     proceduralRoot,
-    wingLeft,
-    wingRight,
     flameMesh,
     setHitFlash: (active: boolean, color = '#ffffff') => {
       if (isProcedural3D) {

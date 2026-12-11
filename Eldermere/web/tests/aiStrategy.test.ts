@@ -95,7 +95,12 @@ describe('AI strategy & production (regressions for "civs stop producing units")
         // No early tech-greed starvation: a real standing army by turns 11-20
         // (the pre-overhaul AI averaged < 2 units here for Humans and Dwarves).
         const b2 = p.buckets[1];
-        if (b2 && b2.samples >= 10) expect(b2.unitsSum / b2.samples).toBeGreaterThanOrEqual(3);
+        if (b2 && b2.samples >= 10) {
+          expect(
+            b2.unitsSum / b2.samples,
+            `seed=${seed} ${p.faction} avg units T11-20 (cities=${(b2.citiesSum / b2.samples).toFixed(1)}, techs=${(b2.techsSum / b2.samples).toFixed(1)}, trained=${b2.trained})`,
+          ).toBeGreaterThanOrEqual(3);
+        }
         // Never ends a turn rich (>= 8★) with an affordable unit and a free city slot unused.
         const idleCouldTrain = p.buckets.reduce((a, x) => a + x.idleGoldCouldTrain, 0);
         const samples = p.buckets.reduce((a, x) => a + x.samples, 0);
@@ -142,9 +147,13 @@ describe('AI strategy & production (regressions for "civs stop producing units")
       });
       expect(rec.illegalActions).toBe(0);
       for (const p of rec.players) {
+        const totalTrained = p.buckets.reduce((s, x) => s + x.trained, 0);
+        expect(totalTrained, `${diff} ${p.faction} trained 0 units all match`).toBeGreaterThan(0);
         for (let b = 1; b < p.buckets.length; b++) {
           const bucket = p.buckets[b];
           if (bucket.samples < 10) continue;
+          // If every city was at its unit cap for all 10 turns, training is legally impossible (not a stall).
+          if (bucket.cappedCityTurns >= bucket.cityTurns) continue;
           expect(bucket.trained, `${diff} ${p.faction} stalled in turns ${b * 10 + 1}-${b * 10 + 10}`).toBeGreaterThan(0);
         }
         const idleCouldTrain = p.buckets.reduce((a, x) => a + x.idleGoldCouldTrain, 0);
@@ -267,19 +276,25 @@ describe('AI tactics', () => {
     expect(chooseCityReward(state, city, 5, ctx, FACTION_AI_PROFILES.humans)).toBe('park');
   });
 
-  it('uses its Age III superpower once available (Dwarves summon the Fire Drake)', () => {
+  it('uses its Age III superpower once unlocked in the Codex (Dwarves summon the Fire Drake)', () => {
     for (const diff of ['normal', 'hard'] as const) {
       const state = createGame({ humanFaction: 'dwarves', difficulty: diff, mapSize: 16, maxTurns: 0, seed: 13 });
       state.turn = 24;
       const dw = state.players[0];
+      // Age III (6 techs) WITHOUT dwarves_fire_drake_power must NOT cast USE_SUPERPOWER
       dw.techs.push(
+        'dwarves_berries',
+        'dwarves_ore_delving',
+        'dwarves_stone_walls',
         'dwarves_mining',
-        'dwarves_khazad_forges',
-        'dwarves_shieldbearers',
-        'dwarves_runic_plate',
-        'dwarves_foraging',
-        'dwarves_ram_riders',
+        'dwarves_ironbreakers',
       );
+      dw.gold = 0; // prevent buying superpower tech during this turn check
+      const lockedPlan = planAITurn(state, dw.id, diff);
+      expect(lockedPlan.some((a) => a.type === 'USE_SUPERPOWER')).toBe(false);
+
+      // Once dwarves_fire_drake_power is owned -> AI casts USE_SUPERPOWER for 0★
+      dw.techs.push('dwarves_fire_drake_power');
       const plan = planAITurn(state, dw.id, diff);
       expect(plan.some((a) => a.type === 'USE_SUPERPOWER')).toBe(true);
     }

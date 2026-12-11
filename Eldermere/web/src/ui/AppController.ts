@@ -25,6 +25,7 @@ import {
 } from '../audio';
 import { planAITurn } from '../ai';
 import {
+  SUPERPOWER_COOLDOWN_TURNS,
   SUPERPOWER_DEFINITIONS,
   TECH_DEFINITIONS,
   UNIT_DEFINITIONS,
@@ -36,24 +37,30 @@ import {
   createGame,
   createTutorialGame,
   getActivePlayer,
+  getCityFestivalOption,
   getCityTrainOptions,
   getCityUnitCap,
   getCityUnitCount,
   getEffectiveAttack,
   getEffectiveDefense,
+  getFactionSuperpowerTech,
   getFactionTechs,
   getLeaderboard,
   getPlayer,
   getPlayerAge,
   getPlayerCities,
   getPlayerUnits,
+  getSuperpowerBlockReason,
+  getSuperpowerCooldownRemaining,
   getSuperpowerTargetCoords,
+  getSuperpowerUses,
   getTechCost,
   getTile,
   getTileActionOptions,
   getUnitActionOptions,
   getValidAttackTargets,
   getValidMoves,
+  hasSuperpowerUnlock,
   hasUnitRemainingActions,
   predictCombat,
   tileIndex,
@@ -97,7 +104,11 @@ import {
 import { AgeUpModal } from './AgeUpModal';
 import { CityRewardModal } from './CityRewardModal';
 import { DefeatNoticeModal } from './DefeatNoticeModal';
-import { FactionDossierModal, type FactionDossierModalViewModel } from './FactionDossierModal';
+import {
+  FactionDossierModal,
+  type FactionDossierModalViewModel,
+  type FactionDossierOrigin,
+} from './FactionDossierModal';
 import { LeaderboardModal, type LeaderboardModalViewModel } from './LeaderboardModal';
 import {
   GameOverOverlay,
@@ -111,6 +122,7 @@ import { TechModal, type TechModalViewModel } from './TechModal';
 import { TopBar } from './TopBar';
 import {
   TutorialController,
+  tutorialLearnsForagingFirst,
   type TutorialBannerContext,
   type TutorialStage,
 } from './TutorialController';
@@ -128,6 +140,7 @@ import {
   getSavedCampaignSummary,
   isTutorialCompleted,
   loadSavedCampaign,
+  normalizePlayerTechs,
   saveCampaign,
 } from './persistence';
 
@@ -262,9 +275,13 @@ export class AppController {
         this.applyFactionTheme(faction);
         this.focusTitleOnFaction(faction, false);
       },
+      onOpenCivGuide: (faction) => {
+        this.openFactionDossier(faction, 'title');
+      },
       onToggleMute: () => {
         audioManager.toggleMute();
       },
+      isOverlayOpen: () => this.factionDossierModal.isOpen(),
     });
 
     this.gameOverOverlay = new GameOverOverlay(this.hudRoot, {
@@ -317,6 +334,9 @@ export class AppController {
       onResearch: (techId) => {
         void this.handleHumanAction({ type: 'RESEARCH_TECH', techId });
       },
+      onOpenCivGuide: (faction) => {
+        this.openFactionDossier(faction, 'codex');
+      },
       onClose: () => {
         this.resumeSceneAfterOpaqueSheet();
       },
@@ -356,9 +376,8 @@ export class AppController {
     });
 
     this.factionDossierModal = new FactionDossierModal(this.hudRoot, {
-      onBack: () => {
-        this.factionDossierModal.close();
-        this.openLeaderboardModal();
+      onBack: (origin) => {
+        this.handleFactionDossierBack(origin);
       },
       onClose: () => {
         this.resumeSceneAfterOpaqueSheet();
@@ -368,7 +387,7 @@ export class AppController {
     this.leaderboardModal = new LeaderboardModal(this.hudRoot, {
       onSelectFaction: (faction) => {
         this.leaderboardModal.close();
-        this.openFactionDossier(faction);
+        this.openFactionDossier(faction, 'crown');
       },
       onEndTutorial: () => {
         triggerAndroidHaptic('tap');
@@ -516,8 +535,7 @@ export class AppController {
       return true;
     }
     if (this.factionDossierModal.isOpen()) {
-      this.factionDossierModal.close();
-      this.openLeaderboardModal();
+      this.handleFactionDossierBack(this.factionDossierModal.getOrigin());
       return true;
     }
     if (this.leaderboardModal.isOpen()) {
@@ -545,6 +563,9 @@ export class AppController {
     if (this.selectedCoord !== null) {
       this.clearSelection();
       triggerAndroidHaptic('tap');
+      return true;
+    }
+    if (this.titleScreen.handleBack()) {
       return true;
     }
     return false;
@@ -775,6 +796,7 @@ export class AppController {
       humanFaction: options.humanFaction,
       difficulty: options.difficulty,
       mapSize: options.mapSize,
+      mapType: options.mapType,
       maxTurns: 0,
       seed,
     });
@@ -818,8 +840,15 @@ export class AppController {
       state.eclipseOwnerId = null;
     }
     for (const player of state.players) {
+      player.techs = normalizePlayerTechs(player.techs, player.faction);
       if (typeof player.superpowerUsed !== 'boolean') {
         player.superpowerUsed = false;
+      }
+      if (typeof player.superpowerUses !== 'number') {
+        player.superpowerUses = player.superpowerUsed ? 1 : 0;
+      }
+      if (typeof player.superpowerCooldownUntilTurn !== 'number') {
+        player.superpowerCooldownUntilTurn = 0;
       }
       if (!Array.isArray(player.crownShards)) {
         player.crownShards = player.alive ? [player.faction] : [];
@@ -885,7 +914,7 @@ export class AppController {
         } else if (this.techModal.isOpen()) {
           this.techModal.close();
         } else if (this.factionDossierModal.isOpen()) {
-          this.factionDossierModal.close();
+          this.handleFactionDossierBack(this.factionDossierModal.getOrigin());
         } else if (this.leaderboardModal.isOpen()) {
           this.leaderboardModal.close();
         } else if (this.isSuperpowerTargeting) {
@@ -1327,6 +1356,7 @@ export class AppController {
         faction: human.faction,
         name: def.name,
         description: def.description,
+        cooldownTurns: SUPERPOWER_COOLDOWN_TURNS,
       });
       triggerAndroidHaptic('select');
       return;
@@ -1694,6 +1724,47 @@ export class AppController {
       for (const ev of events) {
         if (ev.type === 'RUINS_CLAIMED' && ev.playerId === this.humanPlayerId) {
           this.showRuinsRewardToast(ev, nextState);
+        } else if (ev.type === 'SCORCHED_EARTH' && ev.playerId === this.humanPlayerId) {
+          const plunderText =
+            ev.plunderGold > 0
+              ? `Burned ${ev.razedCount} enemy ${ev.razedCount === 1 ? 'building' : 'buildings'} for +${ev.plunderGold}★!`
+              : 'Nearby land scorched to Orc ash!';
+          this.showGameplayEventToast('Scorched Earth', plunderText, 'superpowerOrcs');
+        } else if (ev.type === 'LAND_PURIFIED' && ev.playerId === this.humanPlayerId) {
+          this.showGameplayEventToast(
+            'Land Healed',
+            'Orc ash around the city turned back to green meadows!',
+            'tree',
+          );
+        } else if (ev.type === 'CITY_FESTIVAL_HOSTED' && ev.playerId === this.humanPlayerId) {
+          const cityName = nextState.cities[ev.cityId]?.name ?? 'Your city';
+          this.showGameplayEventToast('Grand Festival', `${cityName} grew larger!`, 'crown');
+        } else if (ev.type === 'COMBAT_POP_GAINED' && ev.playerId === this.humanPlayerId) {
+          const cityName = nextState.cities[ev.cityId]?.name ?? 'Your nearest city';
+          this.showGameplayEventToast('Battle Trophy', `${cityName} grew from your victory!`, 'swords');
+        } else if (
+          ev.type === 'TECH_RESEARCHED' &&
+          ev.playerId === this.humanPlayerId &&
+          TECH_DEFINITIONS[ev.techId]?.unlocksSuperpower
+        ) {
+          const nextHuman = getPlayer(nextState, this.humanPlayerId);
+          if (nextHuman) {
+            const spDef = SUPERPOWER_DEFINITIONS[nextHuman.faction];
+            const spIconByFaction: Record<
+              FactionId,
+              'superpowerHumans' | 'superpowerOrcs' | 'superpowerElves' | 'superpowerDwarves'
+            > = {
+              humans: 'superpowerHumans',
+              orcs: 'superpowerOrcs',
+              elves: 'superpowerElves',
+              dwarves: 'superpowerDwarves',
+            };
+            this.showGameplayEventToast(
+              'Superpower Unlocked',
+              `${spDef.name} is ready on your bottom bar (${SUPERPOWER_COOLDOWN_TURNS}-turn cooldown)!`,
+              spIconByFaction[nextHuman.faction],
+            );
+          }
         }
       }
 
@@ -1747,12 +1818,15 @@ export class AppController {
             this.clearSelection();
           }
           const superpowerDef = SUPERPOWER_DEFINITIONS[nextHuman.faction];
+          const superpowerTech = getFactionSuperpowerTech(nextHuman.faction);
           this.ageUpModal.open({
             faction: nextHuman.faction,
             newAge: advancedToAge,
             superpowerName: superpowerDef.name,
             superpowerShortLabel: superpowerDef.shortLabel,
             superpowerDescription: advancedToAge === 3 ? superpowerDef.description : undefined,
+            superpowerTechName: superpowerTech?.name,
+            superpowerCooldownTurns: SUPERPOWER_COOLDOWN_TURNS,
           });
           this.pauseSceneBehindOpaqueSheet();
         }
@@ -1822,7 +1896,7 @@ export class AppController {
       stage === 'stars' ||
       stage === 'upgrade' ||
       stage === 'train' ||
-      (stage === 'codex' && human?.faction === 'humans')
+      (stage === 'codex' && tutorialLearnsForagingFirst(human?.faction))
     ) {
       target = scenario.capitalCoord;
     } else if (stage === 'move') {
@@ -1906,8 +1980,10 @@ export class AppController {
         return 'Not so fast, Commander! Tap “Got It!” above so we can inspect your Stars next.';
       case 'stars': {
         const human = this.state ? getPlayer(this.state, this.humanPlayerId) : null;
-        return human?.faction === 'humans'
-          ? 'Not so fast, Commander! Tap “Got It!” above so we can unlock Gathering in your Codex first.'
+        const targetTechId = this.getTutorialTargetTechId();
+        const targetTechName = targetTechId ? TECH_DEFINITIONS[targetTechId]?.name : 'Foraging';
+        return tutorialLearnsForagingFirst(human?.faction)
+          ? `Not so fast, Commander! Tap “Got It!” above so we can unlock ${targetTechName} in your Codex first.`
           : 'Not so fast, Commander! Tap “Got It!” above so we can grow your capital first.';
       }
       case 'upgrade': {
@@ -1925,7 +2001,7 @@ export class AppController {
         const targetTechId = this.getTutorialTargetTechId();
         const targetTechName = targetTechId ? TECH_DEFINITIONS[targetTechId]?.name : null;
         const human = this.state ? getPlayer(this.state, this.humanPlayerId) : null;
-        if (human?.faction === 'humans' && targetTechName) {
+        if (tutorialLearnsForagingFirst(human?.faction) && targetTechName) {
           return `Crack open the Codex medallion in the bottom-left and research ${targetTechName} so you can harvest berries!`;
         }
         return targetTechName
@@ -1977,8 +2053,15 @@ export class AppController {
     const human = getPlayer(this.state, this.humanPlayerId);
     if (!human) return null;
 
-    if (human.faction === 'humans' && canResearchTech(this.state, human.id, 'humans_gathering')) {
-      return 'humans_gathering';
+    const harvestTechByFaction: Record<FactionId, TechId> = {
+      humans: 'humans_berries',
+      orcs: 'orcs_berries',
+      elves: 'elves_berries',
+      dwarves: 'dwarves_ore_delving',
+    };
+    const harvestTech = harvestTechByFaction[human.faction];
+    if (harvestTech && canResearchTech(this.state, human.id, harvestTech)) {
+      return harvestTech;
     }
     const factionTechs = getFactionTechs(human.faction);
     const target =
@@ -2089,7 +2172,9 @@ export class AppController {
         this.clearSelection();
         this.syncTutorialContext();
         const human = getPlayer(nextState, this.humanPlayerId);
-        const nextStage: TutorialStage = human?.faction === 'humans' ? 'train' : 'codex';
+        const nextStage: TutorialStage = tutorialLearnsForagingFirst(human?.faction)
+          ? 'train'
+          : 'codex';
         this.tutorial.setStage(nextStage, null);
         if (nextStage === 'train') {
           this.focusTutorialCameraForStage('train');
@@ -2106,7 +2191,9 @@ export class AppController {
         this.clearSelection();
         this.syncTutorialContext();
         const human = getPlayer(nextState, this.humanPlayerId);
-        const nextStage: TutorialStage = human?.faction === 'humans' ? 'upgrade' : 'train';
+        const nextStage: TutorialStage = tutorialLearnsForagingFirst(human?.faction)
+          ? 'upgrade'
+          : 'train';
         this.tutorial.setStage(nextStage, null);
         this.focusTutorialCameraForStage(nextStage);
         this.syncTutorialHighlights();
@@ -2851,13 +2938,31 @@ export class AppController {
     this.sceneManager?.setObscured?.(false);
   }
 
-  private openFactionDossier(focusFaction?: FactionId): void {
+  private handleFactionDossierBack(origin: FactionDossierOrigin): void {
+    this.factionDossierModal.close();
+    if (origin === 'crown') {
+      this.openLeaderboardModal();
+    } else if (origin === 'codex') {
+      this.openTechModal();
+    }
+  }
+
+  private openFactionDossier(
+    focusFaction?: FactionId,
+    origin: FactionDossierOrigin = 'crown',
+  ): void {
+    if (origin === 'title') {
+      triggerAndroidHaptic('tap');
+      this.pauseSceneBehindOpaqueSheet();
+      this.factionDossierModal.open({ origin: 'title' }, focusFaction);
+      return;
+    }
     if (!this.state || this.state.phase !== 'playing') return;
     triggerAndroidHaptic('tap');
     this.cancelSuperpowerTargeting();
     this.techModal.close();
     this.leaderboardModal.close();
-    const vm = this.buildFactionDossierViewModel();
+    const vm = this.buildFactionDossierViewModel(origin);
     if (vm) {
       this.pauseSceneBehindOpaqueSheet();
       this.factionDossierModal.open(vm, focusFaction);
@@ -2903,26 +3008,25 @@ export class AppController {
 
   private showRuinsRewardToast(
     ev: Extract<GameEvent, { type: 'RUINS_CLAIMED' }>,
-    state: GameState,
+    _state: GameState,
   ): void {
     let rewardHtml = '';
     if (ev.rewardKind === 'gold') {
       const amount = ev.amount ?? 5;
-      rewardHtml = `<strong class="toast-reward-highlight">+${amount}${renderIcon('star', 'icon icon-sm icon-star')}</strong><span>Treasury Found</span>`;
+      rewardHtml = `<strong class="toast-reward-highlight">+${amount}${renderIcon('star', 'icon icon-sm icon-star')}</strong><span>Starlight Cache</span>`;
     } else if (ev.rewardKind === 'tech') {
       const techName = ev.techId ? (TECH_DEFINITIONS[ev.techId]?.name ?? ev.techId) : 'Ancient Lore';
       const safeName = techName
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
-      rewardHtml = `<strong class="toast-reward-highlight">${safeName}</strong><span>Lore Unlocked</span>`;
+      rewardHtml = `<strong class="toast-reward-highlight">${safeName}</strong><span>Ancient Knowledge</span>`;
+    } else if (ev.rewardKind === 'map') {
+      const count = ev.revealedCount ?? 0;
+      const tileWord = count === 1 ? 'Tile' : 'Tiles';
+      rewardHtml = `<strong class="toast-reward-highlight">Scout Map</strong><span>${count} ${tileWord} Revealed</span>`;
     } else {
-      const amount = ev.amount ?? 3;
-      const cityName = ev.cityId ? state.cities[ev.cityId]?.name : undefined;
-      const safeCity = cityName
-        ? cityName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        : 'Nearest City';
-      rewardHtml = `<strong class="toast-reward-highlight">+${amount} Pop</strong><span>to ${safeCity}</span>`;
+      rewardHtml = `<strong class="toast-reward-highlight">Lost Warrior</strong><span>Joined Your Ranks</span>`;
     }
 
     this.rewardToastEl.innerHTML = `
@@ -2935,6 +3039,44 @@ export class AppController {
 
     this.rewardToastEl.classList.remove('hidden', 'toast-show', 'is-targeting-hint');
     // Force reflow so rapid consecutive explorations replay the pop animation
+    void this.rewardToastEl.offsetWidth;
+    this.rewardToastEl.classList.add('toast-show');
+
+    if (this.rewardToastTimer !== null) {
+      window.clearTimeout(this.rewardToastTimer);
+    }
+    this.rewardToastTimer = window.setTimeout(() => {
+      this.hideRewardToast();
+    }, 3000);
+  }
+
+  private showGameplayEventToast(
+    kicker: string,
+    message: string,
+    iconName:
+      | 'superpowerHumans'
+      | 'superpowerOrcs'
+      | 'superpowerElves'
+      | 'superpowerDwarves'
+      | 'tree'
+      | 'crown'
+      | 'swords',
+  ): void {
+    const safeKicker = kicker.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeMsg = message
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/★/g, renderIcon('star', 'icon icon-sm icon-star'));
+
+    this.rewardToastEl.innerHTML = `
+      <span class="toast-ruins-icon">${renderIcon(iconName, 'icon')}</span>
+      <span class="toast-ruins-body">
+        <span class="toast-ruins-kicker">${safeKicker}</span>
+        <span class="toast-ruins-line"><span>${safeMsg}</span></span>
+      </span>
+    `;
+    this.rewardToastEl.classList.remove('hidden', 'toast-show', 'is-targeting-hint');
     void this.rewardToastEl.offsetWidth;
     this.rewardToastEl.classList.add('toast-show');
 
@@ -2984,13 +3126,16 @@ export class AppController {
     this.rewardToastEl.classList.add('hidden');
   }
 
-  private buildFactionDossierViewModel(): FactionDossierModalViewModel | null {
+  private buildFactionDossierViewModel(
+    origin?: FactionDossierOrigin,
+  ): FactionDossierModalViewModel | null {
     if (!this.state) return null;
     const human = getPlayer(this.state, this.humanPlayerId);
     if (!human) return null;
     return {
       humanPlayer: human,
       allPlayers: this.state.players,
+      origin,
     };
   }
 
@@ -3091,7 +3236,11 @@ export class AppController {
 
     const humanAge = getPlayerAge(human);
     const techCount = human.techs.length;
+    const superpowerUnlocked = hasSuperpowerUnlock(human);
     const superpowerUsed = Boolean(human.superpowerUsed);
+    const superpowerUses = getSuperpowerUses(human);
+    const superpowerCooldown = getSuperpowerCooldownRemaining(this.state, human);
+    const superpowerBlockReason = getSuperpowerBlockReason(this.state, this.humanPlayerId);
     const canPower =
       !this.tutorial.isActive() && canUseSuperpower(this.state, this.humanPlayerId);
     const spDef = SUPERPOWER_DEFINITIONS[human.faction];
@@ -3107,8 +3256,14 @@ export class AppController {
         allUnitsActed,
         age: humanAge,
         techCount,
+        hasSuperpowerUnlock: superpowerUnlocked,
         canUseSuperpower: canPower,
         superpowerUsed,
+        superpowerUses,
+        superpowerCost: 0,
+        superpowerCooldown,
+        superpowerCooldownTotal: SUPERPOWER_COOLDOWN_TURNS,
+        superpowerBlockReason,
         superpowerName: spDef.name,
         superpowerTargeting: this.isSuperpowerTargeting,
         superpowerLabel: spDef.shortLabel,
@@ -3146,8 +3301,14 @@ export class AppController {
       allUnitsActed,
       age: humanAge,
       techCount,
+      hasSuperpowerUnlock: superpowerUnlocked,
       canUseSuperpower: canPower,
       superpowerUsed,
+      superpowerUses,
+      superpowerCost: 0,
+      superpowerCooldown,
+      superpowerCooldownTotal: SUPERPOWER_COOLDOWN_TURNS,
+      superpowerBlockReason,
       superpowerName: spDef.name,
       superpowerTargeting: this.isSuperpowerTargeting,
       superpowerLabel: spDef.shortLabel,
@@ -3206,7 +3367,7 @@ export class AppController {
     const baseDef = UNIT_DEFINITIONS[unit.type];
     const roadBonus = baseDef.movement > 0 && owner.faction === 'humans' && tile?.hasRoad ? 1 : 0;
     const rohirrimBonus =
-      owner.techs.includes('humans_ride_of_rohirrim') &&
+      owner.techs.includes('humans_sunmark_charge') &&
       (unit.type === 'rider' || unit.type === 'rohirrim_knight')
         ? 1
         : 0;
@@ -3253,15 +3414,17 @@ export class AppController {
       (city.hasWorkshop ? 1 : 0) +
       city.parks +
       (city.connectedToCapital && !city.isCapital && owner.faction === 'humans' ? 1 : 0) +
-      (city.level >= 3 && owner.techs.includes('humans_granaries') ? 1 : 0) +
-      (city.hasWalls && owner.techs.includes('humans_citadel_masonry') ? 1 : 0) +
-      (owner.techs.includes('humans_stewards_citadel') ? 1 : 0) +
-      (owner.techs.includes('dwarves_deep_vaults') ? 1 : 0);
+      (city.hasWalls && owner.techs.includes('humans_bastion_walls') ? 1 : 0);
 
     const rawTrainOptions = isOwnedByHuman ? getCityTrainOptions(this.state, city.id) : [];
+    const festivalOpt =
+      isOwnedByHuman && !this.tutorial.isActive() && getPlayerAge(owner) >= 3
+        ? getCityFestivalOption(this.state, city.id)
+        : null;
+    const allCityOptions = festivalOpt ? [...rawTrainOptions, festivalOpt] : rawTrainOptions;
     const filteredTrainOptions = this.tutorial.isActive()
-      ? rawTrainOptions.filter((opt) => Boolean(opt.action && this.isActionAllowedByTutorial(opt.action)))
-      : rawTrainOptions;
+      ? allCityOptions.filter((opt) => Boolean(opt.action && this.isActionAllowedByTutorial(opt.action)))
+      : allCityOptions;
 
     return {
       city,

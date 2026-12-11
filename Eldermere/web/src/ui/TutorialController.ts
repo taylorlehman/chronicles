@@ -1,5 +1,6 @@
 import { audioManager, type AlderwickVoiceId } from '../audio';
 import { TECH_DEFINITIONS } from '../game/data';
+import { AGE_THRESHOLDS, SUPERPOWER_COOLDOWN_TURNS } from '../game/rules';
 import type { FactionId, TechId } from '../game/types';
 import { ALDERWICK_FULL_TITLE, SUPERPOWER_SHOWCASE, type AlderwickPose } from './alderwick';
 import { mountAlderwickDialogue, renderAlderwickScene, type AlderwickDialoguePage } from './AlderwickSpeech';
@@ -127,9 +128,21 @@ export const HUMANS_TUTORIAL_STEP_ORDER: readonly TutorialStepId[] = [
   'end_turn',
 ];
 
+/** True for factions whose tutorial unlocks resource harvesting in Step 3 before harvesting in Step 4. */
+export function tutorialLearnsForagingFirst(faction?: FactionId): boolean {
+  return (
+    faction === 'humans' ||
+    faction === 'orcs' ||
+    faction === 'elves' ||
+    faction === 'dwarves'
+  );
+}
+
 /** Returns the faction-specific 9-step tutorial progression order. */
 export function getTutorialStepOrder(faction?: FactionId): readonly TutorialStepId[] {
-  return faction === 'humans' ? HUMANS_TUTORIAL_STEP_ORDER : DEFAULT_TUTORIAL_STEP_ORDER;
+  return tutorialLearnsForagingFirst(faction)
+    ? HUMANS_TUTORIAL_STEP_ORDER
+    : DEFAULT_TUTORIAL_STEP_ORDER;
 }
 
 /** Which full-body Alderwick pose accompanies each scripted step. */
@@ -213,9 +226,10 @@ export class TutorialController {
       if (this.stage === 'crown') {
         this.nudge('Tap “Got It!” above so we can inspect your Stars next.');
       } else if (this.stage === 'stars') {
+        const foragingName = this.context.targetTechName ?? 'Foraging';
         this.nudge(
-          this.context.faction === 'humans'
-            ? 'Tap “Got It!” above so we can unlock Gathering in your Codex first.'
+          tutorialLearnsForagingFirst(this.context.faction)
+            ? `Tap “Got It!” above so we can unlock ${foragingName} in your Codex first.`
             : 'Tap “Got It!” above so we can grow your capital first.',
         );
       }
@@ -550,11 +564,19 @@ export class TutorialController {
         return 'Splendidly struck! Tap the glowing <strong>Claim</strong> button below to raise your banner over your second city.';
       case 'codex': {
         const techName = this.context.targetTechName;
-        if (this.context.faction === 'humans') {
+        const resourceWord =
+          this.context.resourceThumbKey === 'ore'
+            ? 'ore veins'
+            : this.context.resourceThumbKey === 'mithril'
+              ? 'mithril veins'
+              : this.context.resourceThumbKey === 'game'
+                ? 'wild game'
+                : 'berries';
+        if (tutorialLearnsForagingFirst(this.context.faction)) {
           if (techName) {
-            return `Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong> to harvest berries and advance toward Age II.`;
+            return `Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong> to harvest ${resourceWord} and advance toward Age II.`;
           }
-          return 'Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and research <strong>Gathering</strong> to harvest berries and advance toward Age II.';
+          return `Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and learn a harvest skill to gather ${resourceWord} and advance toward Age II.`;
         }
         if (techName) {
           return `Knowledge unlocks new Ages! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong> to advance toward Age II.`;
@@ -664,8 +686,9 @@ export class TutorialController {
         .querySelector<HTMLButtonElement>('[data-tutorial-next]')
         ?.addEventListener('click', () => {
           if (this.stage !== 'stars') return;
-          const nextStage: TutorialStage =
-            this.context.faction === 'humans' ? 'codex' : 'upgrade';
+          const nextStage: TutorialStage = tutorialLearnsForagingFirst(this.context.faction)
+            ? 'codex'
+            : 'upgrade';
           this.setStage(nextStage);
           this.callbacks.onAdvanceFromStars?.();
         });
@@ -742,7 +765,7 @@ export class TutorialController {
         voiceId: `tutorial_complete_${playerFaction}` as AlderwickVoiceId,
         bodyHtml: `
           <p class="alderwick-bubble-lead">Oh! By the way, Commander…</p>
-          <p>See the golden ring around your <strong>Codex</strong>? Research <strong>3 technologies</strong> for <strong>Age II</strong>, and <strong>7</strong> for <strong>Age III</strong>—when your one-time <strong>${esc(yourPower)}</strong> button will appear right beside it!</p>
+          <p>See the golden ring around your <strong>Codex</strong>? Learn <strong>${AGE_THRESHOLDS[2]} skills</strong> to reach <strong>Age II</strong>, and <strong>${AGE_THRESHOLDS[3]}</strong> for <strong>Age III</strong>—where you can unlock your realm’s <strong>${esc(yourPower)}</strong> superpower and unleash it every <strong>${SUPERPOWER_COOLDOWN_TURNS} turns</strong>!</p>
           <p class="alderwick-bubble-signoff">Good luck! I’ll be watching. With snacks.</p>
         `,
         actionLabel: 'Challenge accepted!',

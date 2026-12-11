@@ -33,13 +33,14 @@ export const UNIT_SPRITE_URLS: Record<string, string> = {
   elves_catapult: spriteUrl('elves_catapult.webp'),
   elves_elven_sentinel: spriteUrl('elves_elven_sentinel.webp'),
 
-  // Dwarves — 6 unified Alderwick-style WebPs
+  // Dwarves — 6 unified Alderwick-style WebPs + Fire Drake superpower figurine
   dwarves_warrior: spriteUrl('dwarves_warrior.webp'),
   dwarves_defender: spriteUrl('dwarves_defender.webp'),
   dwarves_archer: spriteUrl('dwarves_archer.webp'),
   dwarves_rider: spriteUrl('dwarves_rider.webp'),
   dwarves_catapult: spriteUrl('dwarves_catapult.webp'),
   dwarves_ironbreaker: spriteUrl('dwarves_ironbreaker.webp'),
+  dwarves_dragon: spriteUrl('dwarves_dragon.webp'),
 };
 
 /**
@@ -55,6 +56,7 @@ const UNIQUE_UNIT_FALLBACK_KEYS: Partial<Record<UnitType, string>> = {
   uruk_berserker: 'orcs_uruk_berserker',
   elven_sentinel: 'elves_elven_sentinel',
   ironbreaker: 'dwarves_ironbreaker',
+  dragon: 'dwarves_dragon',
 };
 
 function resolveSpriteKey(unitType: UnitType, faction: FactionId): string {

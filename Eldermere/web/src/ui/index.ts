@@ -1,5 +1,6 @@
 import '../styles/main.css';
 import '../styles/tabletop-theme.css';
+import '../styles/living-atlas.css';
 import '../styles/alderwick-speech.css';
 
 export { TopBar, type TopBarCallbacks, type TopBarViewModel } from './TopBar';
@@ -29,6 +30,7 @@ export {
   FactionDossierModal,
   type FactionDossierModalCallbacks,
   type FactionDossierModalViewModel,
+  type FactionDossierOrigin,
 } from './FactionDossierModal';
 export {
   LeaderboardModal,
@@ -47,6 +49,7 @@ export {
   type ScoreBreakdown,
   type StartGameOptions,
   type TitleScreenCallbacks,
+  type TitleScreenStage,
 } from './Screens';
 export {
   renderActionIcon,

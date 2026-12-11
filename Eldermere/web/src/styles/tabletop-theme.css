@@ -716,28 +716,6 @@ textarea {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 
-.codex-spent-pip {
-  position: absolute;
-  bottom: -4px;
-  right: -4px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--ui-surface-solid);
-  border: 2px solid var(--ui-gold);
-  color: var(--ui-gold);
-  display: grid;
-  place-items: center;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.32);
-  z-index: 3;
-}
-
-.codex-spent-pip .icon {
-  width: 11px;
-  height: 11px;
-  stroke-width: 2.6;
-}
-
 html.android-webview .codex-ring-seg.is-next-pulse {
   animation: none !important;
   stroke: #f5b833;
@@ -745,10 +723,6 @@ html.android-webview .codex-ring-seg.is-next-pulse {
 
 html.android-webview .codex-age-numeral {
   text-shadow: none !important;
-}
-
-html.android-webview .codex-spent-pip {
-  box-shadow: none !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -1005,7 +979,7 @@ html.android-webview .codex-spent-pip {
 .modal-title,
 .tech-pillar-title,
 .leaderboard-title,
-.dossier-title,
+.civ-guide-name,
 .reward-modal-title,
 .gameover-title {
   font-family: var(--font-ui) !important;
@@ -1138,28 +1112,34 @@ html.android-webview .tt-faction-showcase {
 
 .tt-resume-card {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 11px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 15px 16px 14px;
   background: var(--ui-surface-elevated);
   border: 2.5px solid var(--ui-rim);
   border-bottom: 4px solid var(--ui-rim-deep);
-  border-radius: 12px;
+  border-radius: 16px;
   color: var(--ui-ink);
+  cursor: pointer;
+  transition: transform var(--btn-transition), background-color 120ms ease;
+}
+
+.tt-resume-card:active {
+  transform: translateY(1px);
 }
 
 .tt-resume-meta {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 12px;
   min-width: 0;
 }
 
 .tt-resume-crest {
-  width: 34px;
-  height: 34px;
-  flex: 0 0 34px;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
   border-radius: 50%;
   border: 2px solid var(--ui-rim);
   color: #ffffff;
@@ -1170,43 +1150,60 @@ html.android-webview .tt-faction-showcase {
 .tt-resume-text {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
+  flex: 1 1 auto;
+}
+
+.tt-resume-eyebrow {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  color: var(--ui-accent);
+}
+
+[data-faction='orcs'] .tt-resume-eyebrow,
+[data-faction='dwarves'] .tt-resume-eyebrow {
+  color: var(--ui-gold);
 }
 
 .tt-resume-title {
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 900;
-  line-height: 1.1;
+  line-height: 1.18;
   color: var(--ui-ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
 }
 
 .tt-resume-sub {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.2;
   color: var(--ui-ink-muted);
 }
 
 .tt-resume-btn {
+  width: 100%;
+  min-height: 44px;
   flex: 0 0 auto;
   appearance: none;
   border: 2px solid var(--ui-rim);
   border-bottom: 4px solid var(--ui-accent-deep);
-  border-radius: 18px;
-  padding: 7px 14px;
+  border-radius: 14px;
+  padding: 9px 16px;
   background: linear-gradient(180deg, var(--ui-accent-bright) 0%, var(--ui-accent) 100%);
   color: var(--ui-cta-text);
   font-family: var(--font-ui) !important;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 900;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 5px;
   cursor: pointer;
 }
 
@@ -2014,17 +2011,6 @@ html.android-webview .tech-confirm-card {
   }
 }
 
-@keyframes spDissolve {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(8px) scale(0.68);
-  }
-}
-
 .idle-superpower-btn {
   pointer-events: auto;
   position: relative;
@@ -2032,11 +2018,6 @@ html.android-webview .tech-confirm-card {
 
 .idle-superpower-btn.is-entering {
   animation: spMaterialize 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.idle-superpower-btn.is-dissolving {
-  pointer-events: none !important;
-  animation: spDissolve 260ms ease-in forwards;
 }
 
 .sp-round-wrap {
@@ -3158,4 +3139,2006 @@ html.android-webview .chronicle-alderwick-avatar {
   transition: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+/* ==========================================================================
+   OPTION 1 — INLINE START SCREEN SUMMARY CARD (EL-20 / EL-21)
+   ========================================================================== */
+/* Stage 1 (Launch Home): Vertically Centered & Stately Over the 3D Kingdom */
+.title-screen[data-stage='menu'] {
+  justify-content: center !important;
+  align-items: center !important;
+  padding: calc(18px + var(--safe-top)) calc(14px + var(--safe-right)) calc(18px + var(--safe-bottom)) calc(14px + var(--safe-left));
+  background: radial-gradient(
+    ellipse at center,
+    rgba(8, 16, 30, 0.24) 0%,
+    rgba(8, 16, 30, 0.56) 100%
+  );
+}
+
+.title-screen[data-stage='menu'] .campaign-rail {
+  margin: 0 auto !important;
+  width: min(410px, 100%);
+}
+
+.title-screen[data-stage='menu'] .tt-start-console {
+  padding: 36px 20px 26px !important;
+  min-height: 204px;
+  border-radius: 22px;
+  justify-content: center;
+}
+
+/* Stage 2 (Civ Picker): Airy, Taller Dialog With Clean Safe-Area Bottom Margin */
+.title-screen[data-stage='civ-picker'] {
+  padding-bottom: max(22px, calc(env(safe-area-inset-bottom, 0px) + 14px));
+}
+
+.title-screen[data-stage='civ-picker'] .tt-start-console {
+  padding: 38px 18px 22px !important;
+  border-radius: 24px;
+  gap: 14px;
+}
+
+.title-screen .emblem-tab.selected .emblem-tab-crest {
+  box-shadow:
+    0 0 0 3px var(--ui-gold),
+    0 4px 0 var(--ui-border-strong) !important;
+  transform: translateY(-2px);
+}
+
+.title-screen .emblem-tab.selected .emblem-tab-name {
+  color: var(--ui-accent);
+  font-weight: 900;
+}
+
+.tt-faction-showcase.tt-opt2-card {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+  padding: 14px 14px !important;
+  background: var(--ui-surface-recessed) !important;
+  border: 2px solid var(--ui-border-color) !important;
+  border-radius: 15px !important;
+}
+
+.tt-opt2-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tt-opt2-card .tt-champion-frame {
+  width: 54px !important;
+  height: 54px !important;
+  min-width: 54px !important;
+  padding: 3px !important;
+  border-radius: 12px !important;
+  background: var(--ui-surface-elevated) !important;
+  border: 2px solid var(--ui-border-color) !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tt-opt2-card .tt-champion-frame img {
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+}
+
+.tt-opt2-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.tt-opt2-card .tt-showcase-realm {
+  font-size: 16.5px !important;
+  font-weight: 900 !important;
+  line-height: 1.15;
+  color: var(--ui-ink);
+}
+
+.tt-showcase-archetype {
+  margin: 3px 0 0;
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 700;
+  color: var(--ui-ink-muted);
+  line-height: 1.24;
+}
+
+.tt-civ-guide-btn {
+  appearance: none;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0;
+  border-radius: 12px;
+  background: var(--ui-surface-elevated);
+  border: 2px solid var(--ui-gold);
+  box-shadow: 0 2px 0 var(--ui-border-strong);
+  color: var(--ui-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.1s ease, background-color 0.12s ease;
+}
+
+.tt-civ-guide-btn:hover {
+  background: var(--ui-surface-solid);
+}
+
+.tt-civ-guide-btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.tt-civ-guide-btn .icon {
+  width: 20px;
+  height: 20px;
+  color: var(--ui-gold);
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   TWO-STAGE TITLE SCREEN (Stage 1: New Game / Resume · Stage 2: Civ Picker)
+   ========================================================================== */
+.tt-stage-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tt-stage-panel.hidden,
+.title-screen[data-stage='menu'] [data-stage-panel='civ-picker'],
+.title-screen[data-stage='civ-picker'] [data-stage-panel='menu'] {
+  display: none !important;
+}
+
+.tt-stage-menu {
+  gap: 18px;
+  justify-content: center;
+  flex: 1 1 auto;
+}
+
+.tt-stage-civ {
+  gap: 18px;
+}
+
+.tt-menu-new-btn {
+  width: 100%;
+  min-height: 54px;
+  flex: 0 0 auto;
+}
+
+.tt-menu-new-btn.is-secondary {
+  min-height: 52px;
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  background: var(--ui-surface-elevated);
+  color: var(--ui-ink);
+  border: 2.5px solid var(--ui-border-color);
+  box-shadow:
+    0 4px 0 var(--ui-border-strong),
+    0 6px 14px rgba(0, 0, 0, 0.22),
+    inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.tt-menu-new-btn.is-secondary .icon {
+  width: 20px;
+  height: 20px;
+  color: var(--ui-accent);
+}
+
+[data-faction='orcs'] .tt-menu-new-btn.is-secondary .icon,
+[data-faction='dwarves'] .tt-menu-new-btn.is-secondary .icon {
+  color: var(--ui-gold);
+}
+
+.tt-menu-new-btn.is-secondary:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 2px 0 var(--ui-border-strong),
+    inset 0 2px 0 rgba(255, 255, 255, 0.25);
+}
+
+.tt-stage-header {
+  display: grid;
+  grid-template-columns: 36px 1fr 36px;
+  align-items: center;
+  gap: 8px;
+}
+
+.tt-stage-back-btn {
+  justify-self: start;
+  appearance: none;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--ui-surface-elevated);
+  border: 2px solid var(--ui-border-color);
+  box-shadow: 0 2px 0 var(--ui-border-strong);
+  color: var(--ui-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform var(--btn-transition), background-color 120ms ease;
+}
+
+.tt-back-arrow-svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.tt-stage-back-btn:hover {
+  background: var(--ui-surface-solid);
+}
+
+.tt-stage-back-btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.tt-stage-title {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ui-ink-muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tt-stage-header-spacer {
+  justify-self: end;
+  width: 36px;
+  height: 36px;
+}
+
+html.android-webview .tt-menu-new-btn.is-secondary {
+  box-shadow: none !important;
+  border-bottom: 4px solid var(--ui-border-strong) !important;
+}
+
+html.android-webview .tt-stage-back-btn {
+  box-shadow: none !important;
+  border-bottom: 3px solid var(--ui-border-strong) !important;
+}
+
+/* ==========================================================================
+   UNIFIED AoE2-STYLE CIVILIZATION GUIDE MODAL
+   (Single shared modal: Start Screen, In-Game Codex, Star-Crown Leaderboard)
+   ========================================================================== */
+.modal-backdrop.dossier-modal {
+  z-index: 75;
+}
+
+.modal-panel.civ-guide-panel {
+  width: min(560px, 95vw) !important;
+  max-height: min(90dvh, 760px) !important;
+  padding: 14px 18px 16px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+  background: var(--ui-surface) !important;
+  border: 2.5px solid var(--ui-gold) !important;
+  border-radius: 16px !important;
+  color: var(--ui-ink) !important;
+  box-sizing: border-box !important;
+}
+
+.civ-guide-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.civ-guide-topbar-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.civ-guide-window-kicker {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ui-ink-muted);
+}
+
+.civ-guide-back-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--ui-surface-recessed);
+  border: 1.5px solid var(--ui-border-color);
+  color: var(--ui-ink);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.civ-guide-back-btn:hover {
+  background: var(--ui-surface-elevated);
+}
+
+.civ-guide-close-btn {
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  min-height: 30px !important;
+  flex-shrink: 0;
+}
+
+.civ-guide-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  border-bottom: 1.5px solid var(--ui-hairline);
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+
+.civ-guide-tab {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 6px 8px;
+  background: transparent;
+  border: none;
+  border-bottom: 2.5px solid transparent;
+  margin-bottom: -1.5px;
+  color: var(--ui-ink-muted);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.civ-guide-tab:hover {
+  color: var(--ui-ink);
+}
+
+.civ-guide-tab.is-active {
+  color: var(--ui-ink);
+  font-weight: 900;
+  border-bottom-color: var(--tab-heraldry, var(--ui-gold));
+}
+
+.civ-guide-tab.is-eliminated {
+  opacity: 0.5;
+}
+
+.civ-guide-tab-crest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.civ-guide-tab-crest .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.civ-guide-tab-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.civ-guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.civ-guide-section {
+  padding: 11px 0;
+  border-top: 1px solid var(--ui-hairline);
+}
+
+.civ-guide-section:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.civ-guide-section:last-child {
+  padding-bottom: 2px;
+}
+
+.civ-guide-identity-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.civ-guide-identity-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.civ-guide-crest {
+  width: 34px !important;
+  height: 34px !important;
+  flex-shrink: 0;
+}
+
+.civ-guide-identity-text {
+  min-width: 0;
+}
+
+.civ-guide-name-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px;
+  line-height: 1.1;
+}
+
+.civ-guide-name {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+  color: var(--ui-ink);
+}
+
+.civ-guide-realm {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ui-ink-muted);
+}
+
+.civ-guide-archetype {
+  margin-top: 2px;
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 700;
+  color: var(--ui-ink-muted);
+  line-height: 1.2;
+}
+
+.civ-guide-status {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-ink-muted);
+  padding-top: 2px;
+  white-space: nowrap;
+}
+
+.civ-guide-status.is-eliminated {
+  opacity: 0.72;
+}
+
+.civ-guide-starts-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.civ-guide-starts-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ui-ink-muted);
+}
+
+.civ-guide-starts-value {
+  font-weight: 800;
+  color: var(--ui-ink);
+}
+
+.civ-guide-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.civ-guide-section-title {
+  margin: 0 0 6px;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--ui-ink-muted);
+}
+
+.civ-guide-section-head .civ-guide-section-title {
+  margin-bottom: 0;
+}
+
+.civ-guide-bonus-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.civ-guide-bonus-item {
+  position: relative;
+  padding-left: 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.36;
+  color: var(--ui-ink);
+}
+
+.civ-guide-bonus-item::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  background: var(--civ-heraldry, var(--ui-gold));
+}
+
+.civ-guide-unit-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.civ-guide-unit-thumb {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  border-radius: 10px;
+  background: var(--ui-surface-recessed);
+  border: 1px solid var(--ui-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.civ-guide-unit-img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+
+.civ-guide-unit-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.civ-guide-unit-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.civ-guide-unit-title {
+  font-size: 14.5px;
+  color: var(--ui-ink);
+  line-height: 1.2;
+}
+
+.civ-guide-unit-title strong {
+  font-weight: 900;
+}
+
+.civ-guide-unit-role {
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 600;
+  color: var(--ui-ink-muted);
+}
+
+.civ-guide-unit-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13.5px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-ink);
+  white-space: nowrap;
+}
+
+.civ-guide-unit-stats {
+  font-size: 12.2px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-ink-muted);
+  line-height: 1.25;
+}
+
+.civ-guide-traits-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.civ-trait-chip {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: transparent;
+  border: 1px solid var(--ui-border-color);
+  color: var(--ui-ink-muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.civ-trait-chip.is-signature {
+  color: var(--ui-ink);
+  border-color: var(--civ-heraldry, var(--ui-gold));
+}
+
+.civ-trait-chip:hover,
+.civ-trait-chip.is-active {
+  background: var(--ui-surface-recessed);
+  border-color: var(--civ-heraldry, var(--ui-gold));
+  color: var(--ui-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .civ-trait-chip[data-tooltip]:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    z-index: 20;
+    width: max-content;
+    max-width: 240px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: var(--ui-surface-solid);
+    border: 1px solid var(--ui-border-strong);
+    color: var(--ui-ink);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: normal;
+    text-align: left;
+    white-space: normal;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    pointer-events: none;
+  }
+}
+
+.civ-trait-detail {
+  margin-top: 3px;
+  padding: 5px 8px;
+  border-left: 2px solid var(--civ-heraldry, var(--ui-gold));
+  background: var(--ui-surface-recessed);
+  border-radius: 0 6px 6px 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.32;
+  color: var(--ui-ink);
+}
+
+.civ-trait-detail strong {
+  font-weight: 900;
+}
+
+.civ-guide-signature-note {
+  margin: 2px 0 0;
+  font-size: 12.8px;
+  font-weight: 600;
+  line-height: 1.32;
+  color: var(--ui-ink);
+}
+
+.civ-guide-signature-note strong {
+  font-weight: 900;
+  color: var(--civ-heraldry, var(--ui-ink));
+}
+
+.civ-guide-power-cadence {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ui-ink-muted);
+}
+
+.civ-guide-power-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.civ-guide-power-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--civ-heraldry, var(--ui-gold));
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.civ-guide-power-text {
+  margin: 0;
+  font-size: 13.2px;
+  font-weight: 600;
+  line-height: 1.36;
+  color: var(--ui-ink);
+}
+
+.civ-guide-power-text strong {
+  font-weight: 900;
+}
+
+@media (max-width: 767px) {
+  .modal-backdrop.dossier-modal {
+    align-items: center;
+    padding: calc(var(--safe-top) + 12px) 10px calc(var(--safe-bottom) + 12px);
+  }
+
+  .modal-panel.civ-guide-panel {
+    width: min(560px, 100%) !important;
+    max-height: min(90dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px)) !important;
+    border-radius: 16px !important;
+    border-bottom: 2.5px solid var(--ui-gold) !important;
+    padding: 12px 14px 14px !important;
+  }
+
+  .civ-guide-panel .sheet-handle {
+    display: none;
+  }
+
+  .civ-guide-tab {
+    gap: 4px;
+    padding: 6px 3px 7px;
+    font-size: 12px;
+  }
+
+  .civ-guide-tab-crest {
+    width: 17px;
+    height: 17px;
+  }
+
+  .civ-guide-tab-crest .icon {
+    width: 10px;
+    height: 10px;
+  }
+
+  .civ-guide-name {
+    font-size: 17.5px;
+  }
+
+  .civ-guide-bonus-item {
+    font-size: 13px;
+  }
+}
+
+/* ==========================================================================
+   2-LEVEL BUILDING-CAMPUS TECH CODEX (FLOATING ROUNDED TABLETOP CARD)
+   ========================================================================== */
+.modal-backdrop.tech-modal {
+  align-items: flex-end !important;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+
+@media (min-width: 768px) {
+  .modal-backdrop.tech-modal {
+    align-items: center !important;
+    padding: 20px !important;
+  }
+}
+
+.tech-modal-panel.codex-v2-panel {
+  width: calc(100% - 20px) !important;
+  max-width: 440px !important;
+  max-height: calc(100dvh - max(16px, var(--safe-top)) - max(16px, calc(env(safe-area-inset-bottom, 0px) + 10px)) - 12px) !important;
+  margin: 0 auto max(16px, calc(env(safe-area-inset-bottom, 0px) + 10px)) auto !important;
+  padding: 10px 14px 16px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  overflow: hidden !important;
+  position: relative !important;
+  background: var(--ui-surface-solid) !important;
+  border: 2.5px solid var(--ui-gold) !important;
+  border-bottom: 2.5px solid var(--ui-gold) !important;
+  border-radius: 28px !important;
+  color: var(--ui-ink) !important;
+  box-sizing: border-box !important;
+}
+
+@media (min-width: 768px) {
+  .tech-modal-panel.codex-v2-panel {
+    width: min(460px, calc(100% - 24px)) !important;
+    max-width: 460px !important;
+    margin: 0 auto !important;
+  }
+}
+
+.codex-drag-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.codex-drag-zone:active {
+  cursor: grabbing;
+}
+
+.codex-sheet-handle {
+  display: block !important;
+  width: 48px !important;
+  height: 4.5px !important;
+  border-radius: 999px !important;
+  background: var(--ui-border-strong) !important;
+  opacity: 0.72;
+  margin: 0 auto 2px !important;
+}
+
+.codex-v2-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1.5px solid var(--ui-border-color);
+  flex-shrink: 0;
+}
+
+.codex-v2-title-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.codex-v2-title-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+
+.codex-v2-crest {
+  width: 34px !important;
+  height: 34px !important;
+  flex-shrink: 0;
+}
+
+.codex-v2-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ui-ink);
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.codex-v2-age-pill {
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 0;
+  color: var(--ui-ink-muted);
+  white-space: nowrap;
+  line-height: 1.15;
+}
+
+.codex-v2-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.codex-v2-stars-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--ui-surface-elevated);
+  border: 1.5px solid var(--ui-border-strong);
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ui-ink);
+}
+
+.codex-v2-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 2px 1px 4px;
+}
+
+/* Full-Width Capsule Age Progress Bar Card (Wireframe Proportions) */
+.codex-age-progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 12px 10px;
+  border-radius: 12px;
+  background: var(--ui-surface-recessed);
+  border: 1.5px solid var(--ui-border-color);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.codex-age-progress-card.is-max-age {
+  border-color: var(--ui-gold);
+}
+
+.codex-age-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.codex-age-progress-text {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ui-ink-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.codex-age-progress-text strong {
+  color: var(--ui-ink);
+  font-weight: 900;
+}
+
+.codex-age-progress-count {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--ui-ink);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.codex-age-track {
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--ui-surface-solid);
+  border: 1.5px solid var(--ui-border-strong);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.codex-age-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--codex-heraldry, var(--ui-accent)) 0%, var(--ui-gold) 100%);
+  transition: width 180ms ease;
+}
+
+.codex-age-fill.is-max-age {
+  background: linear-gradient(90deg, #d99b26 0%, #f6d57a 100%);
+}
+
+/* Level 1 — Airy 3 Columns × 2 Rows Circular Medallion Grid (Wireframe Layout) */
+.codex-medallion-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 12px;
+  row-gap: 18px;
+  padding: 12px 4px 10px;
+  width: 100%;
+  box-sizing: border-box;
+  align-items: start;
+}
+
+.codex-medallion-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  cursor: pointer;
+  color: var(--ui-ink);
+  min-width: 0;
+  width: 100%;
+  transition: transform 0.12s ease;
+}
+
+.codex-medallion-btn:active {
+  transform: scale(0.96);
+}
+
+.codex-medallion-btn.is-tutorial-locked {
+  opacity: 0.45;
+}
+
+.codex-medallion-circle {
+  position: relative;
+  width: 100%;
+  max-width: 108px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, var(--ui-surface-elevated) 0%, var(--ui-surface-recessed) 100%);
+  border: 2.5px solid var(--ui-border-strong);
+  box-shadow: 0 4px 0 var(--ui-border-color), inset 0 2px 0 rgba(255, 255, 255, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow: visible;
+}
+
+.codex-medallion-btn.has-ready .codex-medallion-circle {
+  border-color: var(--ui-gold);
+  box-shadow: 0 4px 0 #9f7015, inset 0 2px 0 rgba(255, 245, 210, 0.35);
+}
+
+.codex-medallion-btn.is-complete .codex-medallion-circle {
+  border-color: #16875c;
+  box-shadow: 0 4px 0 #0f6242, inset 0 2px 0 rgba(255, 255, 255, 0.28);
+}
+
+.codex-medallion-btn.codex-sp-medallion:not(.is-locked) .codex-medallion-circle {
+  border: 3px solid var(--ui-gold);
+  box-shadow: 0 4px 0 #9f7015, inset 0 2px 0 rgba(255, 245, 210, 0.38);
+}
+
+.codex-medallion-btn.codex-sp-medallion.is-locked .codex-medallion-circle {
+  border-color: var(--ui-border-color);
+  box-shadow: 0 3px 0 var(--ui-border-color);
+}
+
+.codex-medallion-btn.codex-sp-medallion.is-locked .codex-medallion-art {
+  opacity: 0.64;
+}
+
+.codex-medallion-btn.is-selected .codex-medallion-circle {
+  border: 3.5px solid var(--ui-gold);
+  box-shadow: 0 0 0 3px rgba(232, 193, 104, 0.45), 0 4px 0 #9f7015;
+}
+
+.codex-medallion-btn.is-tutorial-target .codex-medallion-circle {
+  border: 3.5px solid var(--ui-gold);
+  box-shadow: 0 0 0 4px rgba(232, 193, 104, 0.55);
+}
+
+.codex-medallion-art {
+  width: 84%;
+  height: 84%;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.codex-building-art-img,
+.codex-medallion-art .codex-art-img {
+  display: block;
+  width: 96%;
+  height: 96%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* Minimal Rim Badges perched cleanly on the circle top rim (Wireframe 6th Circle Padlock!) */
+.codex-medallion-rim-badge {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 999px;
+  box-sizing: border-box;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.codex-medallion-rim-badge.is-locked {
+  width: 24px;
+  padding: 0;
+  background: var(--ui-surface-solid);
+  border: 2px solid var(--ui-border-strong);
+  color: var(--ui-ink-muted);
+}
+
+.codex-medallion-rim-badge.is-complete {
+  width: 24px;
+  padding: 0;
+  background: #16875c;
+  border: 2px solid var(--ui-surface-solid);
+  color: #ffffff;
+}
+
+.codex-medallion-rim-badge.is-cost {
+  background: #fef3c7;
+  border: 2px solid #d99b26;
+  color: #7c4a03;
+  padding: 0 7px;
+  height: 22px;
+  top: -9px;
+}
+
+.codex-medallion-rim-badge.is-pricey {
+  background: var(--ui-surface-recessed);
+  border: 2px solid var(--ui-border-strong);
+  color: var(--ui-ink-muted);
+  padding: 0 7px;
+  height: 22px;
+  top: -9px;
+}
+
+.codex-medallion-rim-badge.is-tutorial {
+  background: var(--ui-gold);
+  border: 2px solid var(--ui-surface-solid);
+  color: #2b1803;
+  padding: 0 8px;
+  height: 21px;
+  top: -9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.codex-medallion-ready-pip {
+  position: absolute;
+  top: 4px;
+  right: 7px;
+  z-index: 3;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #f59e0b;
+  border: 2px solid var(--ui-surface-solid);
+  box-sizing: border-box;
+}
+
+.codex-medallion-name {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: var(--ui-ink);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.codex-medallion-meta {
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  color: var(--ui-ink-muted);
+}
+
+/* Level 2 — Minimal Building Sub-Header (Circular Arrow-Only Back Button + Clean Building Name) */
+.codex-building-subbar {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 2px 2px 4px;
+  flex-shrink: 0;
+}
+
+.codex-back-circle-btn {
+  appearance: none;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--ui-surface-elevated);
+  border: 2px solid var(--ui-border-strong);
+  box-shadow: 0 2px 0 var(--ui-border-color);
+  color: var(--ui-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.1s ease;
+}
+
+.codex-back-circle-btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.codex-back-arrow-svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.codex-subbar-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--ui-ink);
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Level 2 — Horizontal 3-Step Circular Skill Chain: [Circle Age I] -> [Circle Age II] -> [Circle Age III] */
+.codex-age-chain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr) 20px minmax(0, 1fr);
+  gap: 4px;
+  align-items: start;
+  width: 100%;
+  padding: 14px 2px 12px;
+  box-sizing: border-box;
+}
+
+.codex-skill-medallion.is-locked .codex-medallion-circle {
+  border-color: var(--ui-border-color);
+  box-shadow: 0 3px 0 var(--ui-border-color);
+}
+
+.codex-skill-medallion.is-locked .codex-medallion-art {
+  opacity: 0.62;
+}
+
+.codex-chain-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 24px;
+  margin-top: 34px;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.codex-chain-arrow-svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.codex-chain-arrow.is-researched {
+  color: #16875c;
+}
+
+.codex-chain-arrow.is-unlocked {
+  color: #d99b26;
+}
+
+.codex-chain-arrow.is-locked {
+  color: var(--ui-ink-muted);
+  opacity: 0.5;
+}
+
+.codex-pic-tile {
+  appearance: none;
+  position: relative;
+  height: 92px;
+  padding: 5px 3px 6px;
+  border-radius: 11px;
+  background: var(--ui-surface-elevated);
+  border: 2px solid var(--ui-border-color);
+  box-shadow: 0 3px 0 var(--ui-border-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+  cursor: pointer;
+  color: var(--ui-ink);
+  transition: transform 0.12s ease;
+}
+
+.codex-pic-tile:active {
+  transform: translateY(2px);
+}
+
+.codex-pic-tile.is-signature {
+  border-top: 4px solid var(--codex-heraldry, var(--ui-accent));
+}
+
+.codex-pic-tile.is-owned {
+  border-color: #16875c;
+  box-shadow: 0 3px 0 #0f6242;
+}
+
+.codex-pic-tile.is-selected {
+  border: 3px solid var(--ui-gold);
+  box-shadow: 0 3px 0 #9f7015;
+  transform: translateY(-2px);
+}
+
+.codex-pic-tile.is-locked,
+.codex-pic-tile.is-tutorial-locked {
+  opacity: 0.64;
+  box-shadow: none;
+}
+
+.codex-pic-tile.is-tutorial-target {
+  border: 3px solid var(--ui-gold);
+  box-shadow: 0 0 0 3px rgba(232, 193, 104, 0.45);
+}
+
+.codex-tile-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 7px;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.codex-tile-badge.is-owned {
+  background: #16875c;
+  color: #ffffff;
+}
+
+.codex-tile-badge.is-cost {
+  background: #fef3c7;
+  color: #7c4a03;
+  border: 1px solid #d99b26;
+}
+
+.codex-tile-badge.is-cost.is-pricey {
+  background: var(--ui-surface-recessed);
+  color: var(--ui-ink-muted);
+  border-color: var(--ui-border-color);
+}
+
+.codex-tile-badge.is-locked {
+  background: var(--ui-surface-recessed);
+  color: var(--ui-ink-muted);
+}
+
+.codex-tile-art {
+  width: 60px;
+  height: 56px;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.codex-art-img {
+  display: block;
+  width: 58px;
+  height: 56px;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.codex-art-img.is-large {
+  width: 70px;
+  height: 70px;
+}
+
+.codex-art-svg-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--ui-surface-recessed);
+  color: var(--codex-heraldry, var(--ui-accent));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.codex-art-svg-badge.is-large {
+  width: 54px;
+  height: 54px;
+}
+
+.codex-tile-name {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--ui-ink);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.codex-v2-whisper {
+  flex-shrink: 0;
+  background: var(--ui-surface-recessed);
+  border: 1.5px dashed var(--ui-border-color);
+  border-radius: 10px;
+  padding: 7px 10px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ui-ink-muted);
+}
+
+/* Vertically Centered Collector's Skill Preview Modal Overlay (Zero Blur!) */
+.codex-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(10, 15, 28, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 18px;
+  box-sizing: border-box;
+}
+
+.codex-preview-modal {
+  width: min(352px, calc(100vw - 36px));
+  background: var(--ui-surface-solid);
+  border: 2.5px solid var(--ui-gold);
+  border-radius: 24px;
+  padding: 20px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  color: var(--ui-ink);
+  box-sizing: border-box;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+}
+
+.codex-preview-medallion {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, var(--ui-surface-elevated) 0%, var(--ui-surface-recessed) 100%);
+  border: 3px solid var(--ui-border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  margin-bottom: 2px;
+}
+
+.codex-preview-medallion.is-superpower {
+  border-color: var(--ui-gold);
+}
+
+.codex-preview-medallion.is-complete {
+  border-color: #16875c;
+}
+
+.codex-preview-medallion .codex-art-img.is-large {
+  width: 84px;
+  height: 84px;
+  object-fit: contain;
+}
+
+.codex-preview-eyebrow {
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--codex-heraldry, var(--ui-accent));
+}
+
+.codex-preview-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.12;
+  color: var(--ui-ink);
+}
+
+.codex-preview-desc {
+  margin: 0 0 4px;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.38;
+  color: var(--ui-ink-muted);
+}
+
+.codex-preview-sp-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--ui-surface-recessed);
+  border: 1.5px solid var(--ui-gold);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ui-ink);
+  margin-bottom: 4px;
+}
+
+.codex-preview-sp-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-gold);
+}
+
+/* Crisp 3-Step Chain Skill Cards inside Building Detail */
+.codex-pic-tile.codex-chain-card {
+  height: 126px;
+  width: 100%;
+  padding: 6px 5px 7px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 3px;
+  text-align: center;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.codex-pic-tile.codex-chain-card.is-available:not(.is-selected) {
+  border-color: var(--codex-heraldry, var(--ui-accent));
+}
+
+.codex-skill-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
+.codex-chain-card .codex-tile-badge {
+  position: static;
+  top: auto;
+  right: auto;
+  flex-shrink: 0;
+  padding: 1px 4px;
+  font-size: 9px;
+}
+
+.codex-node-age-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 4px;
+  border-radius: 5px;
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: var(--ui-surface-recessed);
+  border: 1px solid var(--ui-border-color);
+  color: var(--ui-ink-muted);
+}
+
+.codex-node-age-pill.is-age-2 {
+  border-color: var(--ui-border-strong);
+  color: var(--ui-ink);
+}
+
+.codex-node-age-pill.is-age-3 {
+  border-color: var(--ui-gold);
+  color: var(--ui-ink);
+}
+
+.codex-node-age-pill.is-age-locked {
+  opacity: 0.78;
+}
+
+.codex-skill-art {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  overflow: hidden;
+}
+
+.codex-chain-card .codex-art-img {
+  width: 54px;
+  height: 52px;
+}
+
+.codex-skill-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  width: 100%;
+  min-width: 0;
+}
+
+.codex-chain-card .codex-tile-name {
+  font-size: 11.2px;
+  font-weight: 900;
+  line-height: 1.12;
+  color: var(--ui-ink);
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.codex-node-sp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+  border: 1px solid #a16207;
+  color: #2b1803;
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.codex-node-sp-badge .icon {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+}
+
+/* Superpower Callout inside Slide-Up Detail Drawer */
+.codex-drawer-superpower-callout {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--ui-surface-recessed);
+  border: 1.5px solid var(--ui-gold);
+}
+
+.codex-drawer-sp-icon {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+  border: 1.5px solid #a16207;
+  color: #2b1803;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.codex-drawer-sp-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.codex-drawer-sp-label {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: var(--ui-ink);
+  line-height: 1.2;
+}
+
+.codex-drawer-sp-meta {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ui-ink-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 1px;
+}
+
+@media (max-width: 400px) {
+  .tech-modal-panel.codex-v2-panel {
+    padding: 10px 12px 14px !important;
+  }
+
+  .codex-medallion-grid {
+    column-gap: 10px;
+    row-gap: 15px;
+    padding: 10px 2px 8px;
+  }
+
+  .codex-medallion-circle {
+    max-width: 96px;
+  }
+
+  .codex-medallion-name {
+    font-size: 12px;
+    margin-top: 7px;
+  }
+
+  .codex-medallion-meta {
+    font-size: 11px;
+  }
+
+  .codex-age-chain {
+    grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) 16px minmax(0, 1fr);
+    gap: 3px;
+  }
+
+  .codex-chain-arrow {
+    width: 16px;
+    margin-top: 32px;
+  }
+
+  .codex-chain-arrow-svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .codex-age-progress-text {
+    font-size: 11.8px;
+  }
+}
+
+@media (min-width: 520px) {
+  .codex-medallion-grid {
+    column-gap: 18px;
+    row-gap: 22px;
+    padding: 14px 8px 12px;
+  }
+
+  .codex-medallion-circle {
+    max-width: 118px;
+  }
+
+  .codex-medallion-name {
+    font-size: 14px;
+  }
+
+  .codex-medallion-meta {
+    font-size: 12px;
+  }
+
+  .codex-age-chain {
+    grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr) 24px minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .codex-chain-arrow {
+    width: 24px;
+    margin-top: 44px;
+  }
+
+  .codex-chain-arrow-svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.codex-drawer-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.codex-drawer-kicker {
+  font-size: 10.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--codex-heraldry, var(--ui-accent));
+}
+
+.codex-drawer-title {
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--ui-ink);
+  line-height: 1.1;
+}
+
+.codex-drawer-desc {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ui-ink-muted);
+  line-height: 1.3;
+}
+
+.codex-drawer-learn-btn {
+  appearance: none;
+  width: 100%;
+  border-radius: 10px;
+  padding: 9px 12px;
+  border: 2px solid var(--ui-border-strong);
+  background: var(--codex-heraldry, var(--ui-accent));
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.28);
+}
+
+.codex-drawer-learn-btn.is-blocked {
+  background: var(--ui-surface-recessed);
+  border-color: var(--ui-border-color);
+  color: var(--ui-ink-muted);
+  box-shadow: none;
+  cursor: not-allowed;
+  font-size: 13px;
+}
+
+.codex-drawer-learned-pill {
+  width: 100%;
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: #16875c;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.codex-drawer-hint {
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ui-ink-muted);
+}
+
+/* Repeatable Superpower Recharging State (EL-10 / Stage 2 Cooldown) */
+.idle-superpower-btn.is-recharging {
+  opacity: 0.78;
+  cursor: not-allowed;
+}
+
+.sp-round-btn.is-recharging {
+  background: linear-gradient(180deg, #475569 0%, #1e293b 100%);
+  border: 3px solid rgba(148, 163, 184, 0.55);
+  color: #cbd5e1;
+  box-shadow: 0 3px 0 rgba(15, 23, 42, 0.45), inset 0 2px 3px rgba(255, 255, 255, 0.16);
+  filter: grayscale(0.45);
+  animation: none;
+}
+
+.sp-round-btn.is-recharging .sp-round-icon {
+  color: #cbd5e1;
+  opacity: 0.85;
+}
+
+.sp-round-badge.is-recharging {
+  background: #1e293b;
+  border-color: rgba(148, 163, 184, 0.55);
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
+/* Android WebView Safety Overrides for Codex & Start/Guide UI */
+html.android-webview .tt-opt2-card,
+html.android-webview .tt-civ-guide-btn,
+html.android-webview .civ-guide-panel,
+html.android-webview .civ-guide-back-btn,
+html.android-webview .civ-trait-chip,
+html.android-webview .codex-v2-panel,
+html.android-webview .codex-v2-civ-guide-btn,
+html.android-webview .codex-building-card,
+html.android-webview .codex-medallion-btn,
+html.android-webview .codex-medallion-circle,
+html.android-webview .codex-age-fill,
+html.android-webview .codex-back-circle-btn,
+html.android-webview .codex-preview-backdrop,
+html.android-webview .codex-preview-modal,
+html.android-webview .codex-preview-medallion,
+html.android-webview .codex-preview-sp-pill,
+html.android-webview .codex-drawer-learn-btn,
+html.android-webview .sp-round-btn.is-recharging,
+html.android-webview .sp-round-badge.is-recharging {
+  box-shadow: none !important;
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.android-webview .sp-round-btn.is-recharging {
+  filter: none !important;
+  border-bottom: 4px solid #0f172a !important;
 }

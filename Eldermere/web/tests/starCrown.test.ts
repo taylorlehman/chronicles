@@ -434,8 +434,9 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
       expect(docEl.classList.contains('alderwick-spotlight-shard')).toBe(false);
       expect(docEl.classList.contains('alderwick-spotlight-crown')).toBe(false);
       expect(modalEl.innerHTML).toContain('Codex');
-      expect(modalEl.innerHTML).toContain('3 technologies');
+      expect(modalEl.innerHTML).toContain('3 skills');
       expect(modalEl.innerHTML).toContain('Raise Watchtower');
+      expect(modalEl.innerHTML).toContain('5 turns');
 
       tutorial.dismissModal();
       expect(onCompleteDismiss).toHaveBeenCalledTimes(1);
@@ -555,7 +556,7 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
       expect(actionRoot.innerHTML).toContain('Watchtower');
       expect(actionRoot.innerHTML).toContain('data-codex-age="3"');
 
-      // Spent state (fresh render after superpower used) -> Superpower button omitted completely
+      // Age III unlocked & on 5-turn cooldown -> persistent Superpower button shows cooldown (no spent pip)
       const freshContainer = new MockElement();
       const freshBar = new ActionBar(freshContainer as unknown as HTMLElement, {
         onAction: vi.fn(),
@@ -570,8 +571,11 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
         allUnitsActed: false,
         age: 3,
         techCount: 7,
+        hasSuperpowerUnlock: true,
         canUseSuperpower: false,
         superpowerUsed: true,
+        superpowerCooldown: 5,
+        superpowerCooldownTotal: 5,
         superpowerName: 'Raise Watchtower',
         superpowerTargeting: false,
         selectionLayer: 'unit',
@@ -581,8 +585,10 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
         combatPreview: null,
       });
       const freshRoot = freshContainer.children[0];
-      expect(freshRoot.innerHTML).not.toContain('idle-superpower-btn');
-      expect(freshRoot.innerHTML).toContain('codex-spent-pip');
+      expect(freshRoot.innerHTML).toContain('idle-superpower-btn');
+      expect(freshRoot.innerHTML).toContain('is-recharging');
+      expect(freshRoot.innerHTML).toContain('In 5t');
+      expect(freshRoot.innerHTML).not.toContain('codex-spent-pip');
 
       actionBar.destroy();
       freshBar.destroy();

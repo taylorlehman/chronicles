@@ -119,6 +119,8 @@ export function createMockGameState(humanFaction: FactionId = 'humans'): GameSta
       alive: true,
       eliminatedOnTurn: null,
       superpowerUsed: false,
+      superpowerUses: 0,
+      superpowerCooldownUntilTurn: 0,
       crownShards: [faction],
     };
   });

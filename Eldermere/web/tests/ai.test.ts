@@ -75,17 +75,18 @@ describe('Rules-Based AI (src/ai)', () => {
       seed: 101,
     });
     const player = state.players[0];
-    // Give Humans Tier 1 & Tier 2 techs + gold so Tier 3 capstones are the next step
+    // Give Humans 6 Age I & Age II techs + gold so Age III skills are the next step
     player.techs.push(
-      'humans_gathering',
-      'humans_farming',
+      'humans_berries',
       'humans_roads',
-      'humans_citadel_masonry',
+      'humans_archers',
+      'humans_farming',
+      'humans_defenders',
       'humans_chivalry',
-      'humans_hunting',
-      'humans_archery',
+      'humans_stewards_charter',
+      'humans_siege',
     );
-    player.gold = 25;
+    player.gold = 30;
 
     const plan = planAITurn(state, player.id, 'hard', {
       config: { ...DIFFICULTY_CONFIGS.hard, techResearchChance: 1.0 },
@@ -93,10 +94,11 @@ describe('Rules-Based AI (src/ai)', () => {
     const researchedT3 = plan.some(
       (a) =>
         a.type === 'RESEARCH_TECH' &&
-        (a.techId === 'humans_ride_of_rohirrim' ||
-          a.techId === 'humans_stewards_citadel' ||
+        (a.techId === 'humans_watchtower_power' ||
+          a.techId === 'humans_festivals' ||
           a.techId === 'humans_milling' ||
-          a.techId === 'humans_siegecraft'),
+          a.techId === 'humans_bastion_walls' ||
+          a.techId === 'humans_sunmark_charge'),
     );
     expect(researchedT3).toBe(true);
   });

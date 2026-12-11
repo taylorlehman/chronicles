@@ -28,6 +28,8 @@ export interface TopBarViewModel {
 
 export interface TopBarCallbacks {
   onCrownClick?: () => void;
+  /** @deprecated Guide moved inside The Codex (TechModal); kept optional for compatibility. */
+  onOpenGuide?: () => void;
   onToggleMute?: () => void;
   /** @deprecated Leaderboard button retired; falls back to onCrownClick if provided. */
   onOpenLeaderboard?: () => void;

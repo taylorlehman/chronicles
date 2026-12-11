@@ -13,8 +13,10 @@ import { createCityMesh, getCityArtUrl } from './assets/cityMesh';
 import { getUnitSpriteUrl } from './assets/spriteManifest';
 import { createTileMesh, getFlatMaterial, TILE_TOP_Y, type TileNeighbors } from './assets/terrainMesh';
 import { getTexturedMaterial } from './assets/textures';
+import type { UnitMaterialEntry } from './assets/unitMesh';
+import { buildWatchtower3D } from './assets/unitSprite';
 
-const THUMB_SIZE = 96;
+const THUMB_SIZE = 192;
 
 const UNIT_TYPES = new Set<UnitType>([
   'warrior',
@@ -26,11 +28,13 @@ const UNIT_TYPES = new Set<UnitType>([
   'uruk_berserker',
   'elven_sentinel',
   'ironbreaker',
+  'dragon',
 ]);
 
 const RESOURCE_TYPES = new Set<ResourceType>(['berries', 'game', 'ore', 'mithril', 'ruins']);
 
 const IMPROVEMENT_TYPES = new Set<ImprovementType>([
+  'homestead',
   'farm',
   'windmill',
   'mine',
@@ -229,6 +233,30 @@ function buildSubjectForKey(iconKey: string, faction: FactionId): BuiltSubject {
     return { object: cityGroup, ownGeometries: [], ownMaterials: [] };
   }
 
+  if (key === 'watchtower') {
+    const root = new THREE.Group();
+    const baseTile = createTileMesh(
+      makePreviewTile(faction, { terrain: 'plains' }),
+      1,
+      DEFAULT_NEIGHBORS,
+      true,
+    );
+    root.add(baseTile.group);
+
+    const towerContainer = new THREE.Group();
+    towerContainer.position.y = TILE_TOP_Y;
+    const bodyMaterials: UnitMaterialEntry[] = [];
+    const banners: THREE.Object3D[] = [];
+    buildWatchtower3D(towerContainer, bodyMaterials, banners);
+    root.add(towerContainer);
+
+    return {
+      object: root,
+      ownGeometries: [],
+      ownMaterials: bodyMaterials.map((entry) => entry.material),
+    };
+  }
+
   if (key === 'park') {
     return buildParkSubject(faction);
   }
@@ -365,7 +393,8 @@ export class TechThumbnailRenderer {
       }
     }
 
-    const halfSpan = maxExtent * 1.14;
+    const padding = normalizedKey === 'watchtower' ? 1.14 : 1.06;
+    const halfSpan = maxExtent * padding;
     this.camera.left = -halfSpan;
     this.camera.right = halfSpan;
     this.camera.top = halfSpan;

@@ -1,0 +1,2514 @@
+/* ==========================================================================
+   Chronicles of Eldermere — Living World Atlas v2 (3-Screen Title & Setup)
+   Stages: menu (New Game) -> civ-picker (Choose Your Realm) -> match-config (Match Setup)
+   Guardrails: Strictly Pill (999px) & Circular (50%) Buttons · Zero Arc Lines · Zero Blur
+   ========================================================================== */
+
+.title-screen.lwa-root {
+  --lwa-ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+  --lwa-ease-bounce: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --lwa-gold-hi: #fff099;
+  --lwa-gold-top: #fce36d;
+  --lwa-gold-mid: #f5c23b;
+  --lwa-gold-base: #e8ae2c;
+  --lwa-gold-deep: #a86a14;
+
+  /* Default faction tokens (Humans — Carved Sunlit Ivory Marble) */
+  --lwa-surface-grad: linear-gradient(180deg, #faf6ec 0%, #ede6d6 100%);
+  --lwa-surface-solid: #f4efe3;
+  --lwa-surface-recessed: #e4dcc9;
+  --lwa-surface-elevated: #fffdf7;
+  --lwa-border: #c9a24b;
+  --lwa-border-strong: #9f7a27;
+  --lwa-ink: #1c2434;
+  --lwa-ink-muted: #505d73;
+  --lwa-accent-bright: #3b72eb;
+  --lwa-accent: #2356c9;
+  --lwa-accent-deep: #173a8d;
+  --lwa-gold: #d99b26;
+  --lwa-biome: #7ec850;
+  --lwa-jewel-hi: #93c5fd;
+  --lwa-jewel-mid: #3b82f6;
+
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  z-index: 60;
+  display: block !important;
+  overflow: hidden !important;
+  pointer-events: auto !important;
+  background: #0c1322 !important;
+  color: #f8f3e6;
+  font-family: var(--font-ui) !important;
+  box-sizing: border-box;
+}
+
+.title-screen.lwa-root.hidden {
+  display: none !important;
+}
+
+.title-screen.lwa-root *,
+.title-screen.lwa-root *::before,
+.title-screen.lwa-root *::after {
+  box-sizing: border-box;
+}
+
+.title-screen.lwa-root button {
+  font-family: var(--font-ui) !important;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.title-screen.lwa-root button:focus-visible {
+  outline: 2.5px solid var(--lwa-gold-top);
+  outline-offset: 2px;
+}
+
+.title-screen.lwa-root img {
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.title-screen.lwa-root .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Per-Faction Tabletop Material Tokens
+   ========================================================================== */
+
+.lwa-root[data-faction='humans'],
+.lwa-pin[data-faction='humans'],
+.lwa-charter[data-faction='humans'],
+.lwa-config-plaque[data-faction='humans'] {
+  --lwa-surface-grad: linear-gradient(180deg, #faf6ec 0%, #ede6d6 100%);
+  --lwa-surface-solid: #f4efe3;
+  --lwa-surface-recessed: #e4dcc9;
+  --lwa-surface-elevated: #fffdf7;
+  --lwa-border: #c9a24b;
+  --lwa-border-strong: #9f7a27;
+  --lwa-ink: #1c2434;
+  --lwa-ink-muted: #505d73;
+  --lwa-accent-bright: #3b72eb;
+  --lwa-accent: #2356c9;
+  --lwa-accent-deep: #173a8d;
+  --lwa-gold: #d99b26;
+  --lwa-biome: #7ec850;
+  --lwa-jewel-hi: #93c5fd;
+  --lwa-jewel-mid: #3b82f6;
+}
+
+.lwa-root[data-faction='orcs'],
+.lwa-pin[data-faction='orcs'],
+.lwa-charter[data-faction='orcs'],
+.lwa-config-plaque[data-faction='orcs'] {
+  --lwa-surface-grad: linear-gradient(180deg, #322b33 0%, #221d23 100%);
+  --lwa-surface-solid: #282329;
+  --lwa-surface-recessed: #1a161b;
+  --lwa-surface-elevated: #3d343f;
+  --lwa-border: #b8602c;
+  --lwa-border-strong: #7d3c16;
+  --lwa-ink: #f4ece2;
+  --lwa-ink-muted: #c7b4a6;
+  --lwa-accent-bright: #e04338;
+  --lwa-accent: #c92a2a;
+  --lwa-accent-deep: #871919;
+  --lwa-gold: #f0a83a;
+  --lwa-biome: #57534e;
+  --lwa-jewel-hi: #fca5a5;
+  --lwa-jewel-mid: #ef4444;
+}
+
+.lwa-root[data-faction='elves'],
+.lwa-pin[data-faction='elves'],
+.lwa-charter[data-faction='elves'],
+.lwa-config-plaque[data-faction='elves'] {
+  --lwa-surface-grad: linear-gradient(180deg, #f5f9f2 0%, #e4eee0 100%);
+  --lwa-surface-solid: #edf3ea;
+  --lwa-surface-recessed: #d7e5d2;
+  --lwa-surface-elevated: #fbfef9;
+  --lwa-border: #c2a046;
+  --lwa-border-strong: #8d7229;
+  --lwa-ink: #142821;
+  --lwa-ink-muted: #456558;
+  --lwa-accent-bright: #1ba075;
+  --lwa-accent: #12805c;
+  --lwa-accent-deep: #0b563d;
+  --lwa-gold: #c8a23c;
+  --lwa-biome: #65c18c;
+  --lwa-jewel-hi: #6ee7b7;
+  --lwa-jewel-mid: #10b981;
+}
+
+.lwa-root[data-faction='dwarves'],
+.lwa-pin[data-faction='dwarves'],
+.lwa-charter[data-faction='dwarves'],
+.lwa-config-plaque[data-faction='dwarves'] {
+  --lwa-surface-grad: linear-gradient(180deg, #3b4656 0%, #2a323e 100%);
+  --lwa-surface-solid: #313a47;
+  --lwa-surface-recessed: #222933;
+  --lwa-surface-elevated: #465366;
+  --lwa-border: #c89033;
+  --lwa-border-strong: #875d1a;
+  --lwa-ink: #f4efe5;
+  --lwa-ink-muted: #b8c4d4;
+  --lwa-accent-bright: #eb8e2a;
+  --lwa-accent: #d47415;
+  --lwa-accent-deep: #8f4b09;
+  --lwa-gold: #e8b042;
+  --lwa-biome: #6b8e58;
+  --lwa-jewel-hi: #fed7aa;
+  --lwa-jewel-mid: #fb923c;
+}
+
+/* ==========================================================================
+   Full-Bleed Sizzle World Backdrop + Legibility Vignette + Sky Stars
+   ========================================================================== */
+
+.lwa-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.lwa-canvas-picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.lwa-canvas-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.lwa-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 13, 26, 0.56) 0%,
+    rgba(8, 13, 26, 0.05) 26%,
+    rgba(8, 13, 26, 0.02) 68%,
+    rgba(8, 13, 26, 0.78) 100%
+  );
+}
+
+.lwa-root[data-stage='civ-picker'] .lwa-vignette {
+  background: linear-gradient(
+    180deg,
+    rgba(8, 13, 26, 0.64) 0%,
+    rgba(8, 13, 26, 0) 18%,
+    rgba(8, 13, 26, 0) 70%,
+    rgba(8, 13, 26, 0.86) 100%
+  );
+}
+
+.lwa-root[data-stage='match-config'] .lwa-vignette {
+  background: radial-gradient(
+    ellipse 86% 78% at 50% 52%,
+    rgba(8, 13, 26, 0.72) 0%,
+    rgba(8, 13, 26, 0.52) 62%,
+    rgba(8, 13, 26, 0.74) 100%
+  );
+}
+
+.lwa-stars {
+  position: absolute;
+  inset: 0 0 65% 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.lwa-star {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff3bd;
+  animation: lwaTwinkle 3.4s ease-in-out infinite;
+}
+
+.lwa-stage {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+}
+
+.lwa-stage-panel {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.lwa-stage-panel.hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Floating 5-Jewel Star-Crown (Clean Sky Hover — Zero Connecting Lines)
+   ========================================================================== */
+
+.lwa-crown-anchor {
+  position: absolute;
+  left: 50%;
+  top: 31%;
+  z-index: 4;
+  transform: translate(-50%, -50%);
+  width: clamp(92px, 8.6vw, 118px);
+  aspect-ratio: 1 / 1;
+  pointer-events: none;
+}
+
+.lwa-crown-anchor.hidden {
+  display: none !important;
+}
+
+.lwa-root[data-stage='civ-picker'] .lwa-crown-anchor {
+  width: clamp(86px, 7.8vw, 106px);
+}
+
+.lwa-crown-float {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  animation: lwaFloat 3.8s ease-in-out infinite;
+}
+
+.lwa-crown-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* ==========================================================================
+   Shared Circular Utility Button & Soon Pip (Zero Blur)
+   ========================================================================== */
+
+.lwa-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2.5px solid #c99a36;
+  background: linear-gradient(180deg, #223254 0%, #141f38 100%);
+  color: #fce36d;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 240, 153, 0.22),
+    0 3px 0 #0b1120;
+  transition: transform 0.14s var(--lwa-ease-snappy), opacity 0.14s ease;
+}
+
+.lwa-icon-btn:hover {
+  transform: translateY(-2px);
+}
+
+.lwa-icon-btn:active {
+  transform: translateY(1px);
+}
+
+.lwa-icon-btn.is-muted {
+  color: #b7c6e4;
+  border-color: #7c8fb3;
+}
+
+.lwa-soon-pip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fce36d 0%, #d99b26 100%);
+  color: #261804 !important;
+  border: 1.5px solid #fff3b0;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.lwa-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   STAGE 1: NEW GAME (Over Full Sizzle World · Compact Pill Dock)
+   ========================================================================== */
+
+.lwa-stage1-top-left {
+  position: absolute;
+  top: calc(16px + var(--safe-top));
+  left: calc(16px + var(--safe-left));
+  z-index: 12;
+  display: flex;
+  gap: 8px;
+}
+
+.lwa-stage1-top-utils {
+  position: absolute;
+  top: calc(16px + var(--safe-top));
+  right: calc(16px + var(--safe-right));
+  z-index: 12;
+  display: flex;
+  gap: 8px;
+}
+
+.lwa-stage1-lockup {
+  position: absolute;
+  top: calc(16px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  width: min(560px, calc(100% - 120px));
+}
+
+.lwa-brand-lockup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  pointer-events: none;
+  user-select: none;
+}
+
+.lwa-brand-star {
+  width: 24px;
+  height: 24px;
+  color: var(--lwa-gold-hi);
+  margin-bottom: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lwa-brand-eyebrow {
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: #fce36d;
+  text-shadow: 0 2px 0 rgba(12, 19, 34, 0.9);
+  margin-bottom: 2px;
+}
+
+.lwa-brand-title {
+  margin: 0;
+  font-family: var(--font-ui) !important;
+  font-weight: 900;
+  font-size: clamp(24px, 3.6vw, 40px);
+  line-height: 0.98;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #fff6cf;
+  text-shadow:
+    0 2px 0 #7a470e,
+    0 4px 0 rgba(12, 19, 34, 0.92);
+}
+
+.lwa-brand-rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 7px 0 5px;
+  width: min(290px, 76%);
+}
+
+.lwa-brand-rule-line {
+  flex: 1;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #f5c23b, transparent);
+}
+
+.lwa-brand-rule-diamond {
+  width: 7px;
+  height: 7px;
+  background: #fff099;
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+
+.lwa-brand-subtitle {
+  margin: 0;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #f6e7c1;
+  text-shadow: 0 2px 0 rgba(12, 19, 34, 0.92);
+}
+
+.lwa-stage1-dock {
+  position: absolute;
+  left: calc(14px + var(--safe-left));
+  right: calc(14px + var(--safe-right));
+  bottom: calc(26px + var(--safe-bottom));
+  margin: 0 auto;
+  z-index: 10;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 28px;
+  max-width: 560px;
+}
+
+.lwa-circle-cta-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  min-width: 88px;
+}
+
+.lwa-circle-cta-label {
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fff6cf;
+  text-shadow:
+    0 2px 0 rgba(12, 19, 34, 0.95),
+    0 0 8px rgba(12, 19, 34, 0.72);
+  white-space: nowrap;
+  line-height: 1.1;
+}
+
+.lwa-newgame-circle {
+  width: 74px;
+  height: 74px;
+  min-width: 74px;
+  min-height: 74px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #fce36d;
+  background: linear-gradient(180deg, #3b72eb 0%, #204fb8 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.36),
+    0 5px 0 #133178,
+    0 12px 24px rgba(5, 9, 18, 0.62);
+  transition: transform 0.14s var(--lwa-ease-snappy);
+}
+
+.lwa-newgame-circle svg {
+  width: 28px;
+  height: 28px;
+}
+
+.lwa-newgame-circle:hover {
+  transform: translateY(-2px);
+}
+
+.lwa-newgame-circle:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.24),
+    0 2px 0 #133178;
+}
+
+.lwa-resume-slot {
+  display: inline-flex;
+  justify-content: center;
+}
+
+.lwa-resume-slot.hidden {
+  display: none !important;
+}
+
+.lwa-resume-circle {
+  width: 74px;
+  height: 74px;
+  min-width: 74px;
+  min-height: 74px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #fce36d;
+  background: var(--resume-heraldry, #2356c9);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.34),
+    0 5px 0 #0e1a33,
+    0 12px 24px rgba(5, 9, 18, 0.62);
+  transition: transform 0.14s var(--lwa-ease-snappy);
+}
+
+.lwa-resume-circle:hover {
+  transform: translateY(-2px);
+}
+
+.lwa-resume-circle:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.24),
+    0 2px 0 #0e1a33;
+}
+
+.lwa-resume-crest {
+  width: 30px;
+  height: 30px;
+}
+
+/* ==========================================================================
+   SHARED TOP BAR FOR STAGE 2 (CIV PICKER) & STAGE 3 (MATCH CONFIG)
+   ========================================================================== */
+
+.lwa-topbar {
+  position: absolute;
+  top: calc(12px + var(--safe-top));
+  left: calc(14px + var(--safe-left));
+  right: calc(14px + var(--safe-right));
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lwa-topbar-center {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 16px 5px 7px;
+  border-radius: 999px;
+  background: rgba(12, 19, 34, 0.92);
+  border: 2px solid #c99a36;
+  box-shadow: 0 6px 18px rgba(4, 8, 16, 0.55);
+  min-width: 0;
+}
+
+.lwa-step-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.lwa-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.lwa-step-pill.is-active {
+  background: linear-gradient(180deg, #fce36d 0%, #d99b26 100%);
+  color: #1f1404;
+  border-color: #fff5b8;
+}
+
+.lwa-step-pill.is-idle {
+  background: rgba(255, 255, 255, 0.06);
+  color: #9cb0d1;
+  border-color: rgba(201, 154, 54, 0.35);
+}
+
+.lwa-step-pill.is-idle:hover {
+  background: rgba(252, 227, 109, 0.15);
+  color: #fff3c4;
+}
+
+.lwa-step-pill.is-done {
+  background: rgba(31, 61, 51, 0.92);
+  color: #9ff3d1;
+  border-color: #34d399;
+}
+
+.lwa-step-pill.is-done:hover {
+  background: rgba(39, 82, 68, 0.96);
+  transform: translateY(-1px);
+}
+
+.lwa-step-sep {
+  color: #7c8fb3;
+  font-weight: 900;
+  font-size: 11px;
+}
+
+.lwa-topbar-title {
+  color: #fff4cf;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.lwa-topbar-right {
+  display: flex;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   STAGE 2: INTERACTIVE 4-ISLAND PINS
+   ========================================================================== */
+
+.lwa-pins-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+
+.lwa-pin {
+  position: absolute;
+  left: var(--pin-x);
+  top: var(--pin-y);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 48px;
+  min-height: 48px;
+  z-index: 8;
+  transition: transform 0.22s var(--lwa-ease-bounce), z-index 0s;
+}
+
+.lwa-pin:hover {
+  transform: translate(-50%, -56%) scale(1.06);
+  z-index: 14;
+}
+
+.lwa-pin.is-selected {
+  transform: translate(-50%, -62%) scale(1.08);
+  z-index: 15;
+}
+
+.lwa-pin-beacon {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 3px solid var(--lwa-jewel-hi);
+  pointer-events: none;
+  animation: lwaPulseRing 1.9s ease-out infinite;
+}
+
+.lwa-pin-champ-pop {
+  position: relative;
+  z-index: 3;
+  width: 66px;
+  height: 66px;
+  object-fit: contain;
+  margin-bottom: -24px;
+  animation: lwaFloat 3s ease-in-out infinite;
+}
+
+.lwa-pin-medallion {
+  position: relative;
+  z-index: 2;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, var(--lwa-accent-bright) 0%, var(--lwa-accent) 100%);
+  color: #ffffff;
+  border: 3px solid #f5c23b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.35),
+    0 4px 0 var(--lwa-accent-deep),
+    0 8px 16px rgba(6, 10, 20, 0.55);
+}
+
+.lwa-pin-crest {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2.1;
+}
+
+.lwa-pin.is-selected .lwa-pin-medallion {
+  width: 54px;
+  height: 54px;
+  border-color: #fff3b0;
+  border-width: 3.5px;
+}
+
+.lwa-pin.is-selected .lwa-pin-crest {
+  width: 27px;
+  height: 27px;
+}
+
+.lwa-pin-tail {
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 10px solid #f5c23b;
+  margin-top: -1px;
+  position: relative;
+  z-index: 2;
+}
+
+.lwa-pin-label {
+  margin-top: 3px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(11, 17, 32, 0.92);
+  border: 1.5px solid var(--lwa-border);
+  color: #fff4d2;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+}
+
+.lwa-pin.is-selected .lwa-pin-label {
+  background: linear-gradient(180deg, #fce36d 0%, #d99b26 100%);
+  color: #1f1404;
+  border-color: #fff5b8;
+}
+
+/* ==========================================================================
+   STAGE 2: UPPER SKY REALM CHARTER + BOTTOM CIRCULAR NEXT CTA
+   ========================================================================== */
+
+.lwa-charter {
+  position: absolute;
+  top: calc(14px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  width: min(440px, calc(100% - 136px - var(--safe-left) - var(--safe-right)));
+  padding: 10px 14px;
+  border-radius: 22px;
+  background: var(--lwa-surface-grad);
+  color: var(--lwa-ink);
+  border: 3px solid var(--lwa-border);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.25),
+    0 5px 0 var(--lwa-border-strong),
+    0 16px 32px rgba(5, 9, 18, 0.62);
+  pointer-events: auto;
+}
+
+.lwa-charter-id {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.lwa-charter-champ-wrap {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #162440 0%, var(--lwa-biome) 100%);
+  border: 2.5px solid var(--lwa-border);
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  box-shadow: 0 3px 0 var(--lwa-border-strong);
+}
+
+.lwa-charter-champ {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.lwa-charter-titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.lwa-charter-eyebrow {
+  display: block;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--lwa-accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-faction='orcs'] .lwa-charter-eyebrow,
+[data-faction='dwarves'] .lwa-charter-eyebrow,
+[data-faction='orcs'] .lwa-lore-badge span,
+[data-faction='dwarves'] .lwa-lore-badge span,
+[data-faction='orcs'] .lwa-config-realm-eyebrow,
+[data-faction='dwarves'] .lwa-config-realm-eyebrow,
+[data-faction='orcs'] .lwa-section-label,
+[data-faction='dwarves'] .lwa-section-label,
+[data-faction='orcs'] .lwa-map-modal-eyebrow,
+[data-faction='dwarves'] .lwa-map-modal-eyebrow,
+[data-faction='orcs'] .lwa-map-trigger-action,
+[data-faction='dwarves'] .lwa-map-trigger-action {
+  color: var(--lwa-gold);
+}
+
+.lwa-charter-realm {
+  margin: 1px 0 3px;
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1.06;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lwa-charter-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--lwa-ink-muted);
+}
+
+.lwa-charter-champ-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Circular Icon-Only Codex Button (Stage 2 Civ Card) */
+.lwa-codex-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--lwa-border);
+  background: var(--lwa-surface-recessed);
+  color: var(--lwa-ink);
+  flex-shrink: 0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 2px 0 var(--lwa-border-strong);
+  transition: transform 0.12s var(--lwa-ease-snappy), border-color 0.14s ease;
+}
+
+.lwa-codex-icon-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--lwa-gold-mid);
+}
+
+.lwa-codex-icon-btn:active {
+  transform: translateY(1px);
+}
+
+.lwa-codex-icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Strictly Pill Codex Button (Stage 3 Match Setup) */
+.lwa-codex-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--lwa-border);
+  background: var(--lwa-surface-recessed);
+  color: var(--lwa-ink);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 0.12s var(--lwa-ease-snappy), border-color 0.14s ease;
+}
+
+.lwa-codex-pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--lwa-gold-mid);
+}
+
+.lwa-codex-pill svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Bottom-Center Circular NEXT CTA */
+.lwa-charter-next {
+  position: absolute;
+  left: 50%;
+  bottom: calc(22px + var(--safe-bottom));
+  transform: translateX(-50%);
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.lwa-next-btn {
+  pointer-events: auto;
+  width: 64px;
+  height: 64px;
+  min-width: 64px;
+  min-height: 64px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #fce36d;
+  background: linear-gradient(180deg, var(--lwa-accent-bright) 0%, var(--lwa-accent) 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.36),
+    0 5px 0 var(--lwa-accent-deep),
+    0 12px 24px rgba(6, 10, 20, 0.58);
+  transition: transform 0.14s var(--lwa-ease-snappy);
+}
+
+.lwa-next-btn svg {
+  width: 26px;
+  height: 26px;
+}
+
+.lwa-next-btn:hover {
+  transform: translateY(-2px);
+}
+
+.lwa-next-btn:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.24),
+    0 2px 0 var(--lwa-accent-deep);
+}
+
+/* ==========================================================================
+   STAGE 3: MATCH SETUP / GAME CONFIG (Faction Tabletop Plaque Over Atlas)
+   ========================================================================== */
+
+.lwa-config-stage {
+  position: absolute;
+  top: calc(64px + var(--safe-top));
+  right: calc(18px + var(--safe-right));
+  bottom: calc(16px + var(--safe-bottom));
+  left: calc(18px + var(--safe-left));
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lwa-config-dock {
+  width: min(760px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+}
+
+.lwa-config-plaque {
+  width: 100%;
+  max-height: calc(100% - 116px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 26px;
+  background: var(--lwa-surface-grad);
+  color: var(--lwa-ink);
+  border: 3px solid var(--lwa-border);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.24),
+    0 6px 0 var(--lwa-border-strong),
+    0 22px 44px rgba(4, 8, 18, 0.72);
+  overflow: hidden;
+  animation: lwaModalIn 0.18s var(--lwa-ease-snappy);
+}
+
+.lwa-config-realm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 13px 20px;
+  background: var(--lwa-surface-recessed);
+  border-bottom: 2px solid var(--lwa-border);
+  flex-shrink: 0;
+}
+
+.lwa-config-realm-id {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.lwa-config-avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #162440 0%, var(--lwa-biome) 100%);
+  border: 2.5px solid var(--lwa-gold-mid);
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  box-shadow: 0 3px 0 var(--lwa-border-strong);
+}
+
+.lwa-config-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.lwa-config-realm-copy {
+  min-width: 0;
+}
+
+.lwa-config-realm-eyebrow {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--lwa-accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lwa-config-realm-name {
+  margin: 1px 0 0;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.08;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lwa-config-body {
+  padding: 16px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.lwa-config-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lwa-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lwa-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--lwa-accent);
+}
+
+.lwa-section-label svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Map Picker Trigger Button (Opens Tech-Tree-Style Medallion Modal) */
+.lwa-map-trigger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 7px 14px 7px 8px;
+  border-radius: 999px;
+  border: 2.5px solid var(--lwa-border);
+  background: var(--lwa-surface-recessed);
+  color: var(--lwa-ink);
+  text-align: left;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 3px 0 var(--lwa-border-strong);
+  transition: transform 0.12s var(--lwa-ease-snappy), border-color 0.14s ease;
+}
+
+.lwa-map-trigger:hover {
+  transform: translateY(-1px);
+  border-color: var(--lwa-gold-mid);
+}
+
+.lwa-map-trigger:active {
+  transform: translateY(1px);
+}
+
+.lwa-map-trigger-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 2.5px solid var(--lwa-gold-mid);
+  background: #10182b;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 2px 0 var(--lwa-border-strong);
+}
+
+.lwa-map-trigger-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lwa-map-trigger-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.lwa-map-trigger-name {
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.12;
+  color: var(--lwa-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lwa-map-trigger-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--lwa-ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lwa-map-trigger-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 10px 5px 12px;
+  border-radius: 999px;
+  background: var(--lwa-surface-solid);
+  border: 1.5px solid var(--lwa-border);
+  color: var(--lwa-accent);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.lwa-map-trigger-action svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Map Size & AI Difficulty Side-by-Side Row */
+.lwa-config-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 16px;
+}
+
+.lwa-choice-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lwa-choice-row--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.lwa-choice-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 2px solid var(--lwa-border);
+  background: var(--lwa-surface-recessed);
+  color: var(--lwa-ink);
+  font-size: 13.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 2px 0 var(--lwa-border-strong);
+  transition: transform 0.12s var(--lwa-ease-snappy), background 0.14s ease, border-color 0.14s ease;
+}
+
+.lwa-choice-pill:hover {
+  transform: translateY(-1px);
+}
+
+.lwa-choice-pill:active {
+  transform: translateY(1px);
+}
+
+.lwa-choice-pill strong {
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+}
+
+.lwa-choice-pill span {
+  font-size: 11px;
+  font-weight: 800;
+  opacity: 0.82;
+}
+
+.lwa-choice-pill.is-active {
+  background: linear-gradient(180deg, var(--lwa-accent-bright) 0%, var(--lwa-accent) 100%);
+  color: #ffffff;
+  border-color: var(--lwa-gold-top);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.32),
+    0 3px 0 var(--lwa-accent-deep);
+}
+
+.lwa-choice-pill.is-active span {
+  opacity: 0.94;
+}
+
+/* Separate Circular Play CTA Below Match Setup Card */
+.lwa-config-play-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lwa-play-cta {
+  width: 68px;
+  height: 68px;
+  min-width: 68px;
+  min-height: 68px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #fce36d;
+  background: linear-gradient(180deg, var(--lwa-accent-bright) 0%, var(--lwa-accent) 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.36),
+    0 5px 0 var(--lwa-accent-deep),
+    0 12px 26px rgba(6, 10, 20, 0.58);
+  transition: transform 0.14s var(--lwa-ease-snappy);
+}
+
+.lwa-play-cta svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* ==========================================================================
+   SECONDARY MAP PICKER MODAL (Tech-Tree-Style 3x2 Circular Medallions)
+   ========================================================================== */
+
+.lwa-map-modal-panel {
+  width: min(620px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 24px;
+  background: var(--lwa-surface-grad);
+  color: var(--lwa-ink);
+  border: 3px solid var(--lwa-border);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.24),
+    0 6px 0 var(--lwa-border-strong),
+    0 24px 54px rgba(0, 0, 0, 0.78);
+  overflow: hidden;
+  animation: lwaModalIn 0.18s var(--lwa-ease-snappy);
+}
+
+.lwa-map-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 18px;
+  background: var(--lwa-surface-recessed);
+  border-bottom: 2px solid var(--lwa-border);
+  flex-shrink: 0;
+}
+
+.lwa-map-modal-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--lwa-accent);
+}
+
+.lwa-map-modal-eyebrow svg {
+  width: 14px;
+  height: 14px;
+}
+
+.lwa-map-modal-title {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.08;
+  color: var(--lwa-ink);
+}
+
+.lwa-map-modal-close {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid var(--lwa-border);
+  background: var(--lwa-surface-solid);
+  color: var(--lwa-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s var(--lwa-ease-snappy), border-color 0.14s ease;
+}
+
+.lwa-map-modal-close:hover {
+  transform: translateY(-1px);
+  border-color: var(--lwa-gold-mid);
+}
+
+.lwa-map-modal-close:active {
+  transform: translateY(1px);
+}
+
+.lwa-map-modal-body {
+  padding: 16px 18px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+/* 3x2 Circular Medallion Grid (Matches Tech Tree Codex Campus) */
+.lwa-map-medallion-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 12px;
+  row-gap: 16px;
+  padding: 8px 4px 2px;
+  align-items: start;
+}
+
+.lwa-map-medallion {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  color: var(--lwa-ink);
+  min-width: 0;
+  width: 100%;
+  transition: transform 0.12s var(--lwa-ease-snappy);
+}
+
+.lwa-map-medallion:hover {
+  transform: translateY(-2px);
+}
+
+.lwa-map-medallion:active {
+  transform: scale(0.96);
+}
+
+.lwa-map-medallion-circle {
+  position: relative;
+  width: 100%;
+  max-width: 112px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: var(--lwa-surface-recessed);
+  border: 3px solid var(--lwa-border);
+  box-shadow:
+    0 4px 0 var(--lwa-border-strong),
+    inset 0 2px 0 rgba(255, 255, 255, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s var(--lwa-ease-snappy);
+}
+
+.lwa-map-medallion.is-selected .lwa-map-medallion-circle {
+  border: 3.5px solid var(--lwa-gold-top);
+  background: linear-gradient(180deg, var(--lwa-accent-bright) 0%, var(--lwa-accent) 100%);
+  box-shadow:
+    0 0 0 3px rgba(252, 227, 109, 0.42),
+    0 4px 0 var(--lwa-accent-deep);
+  transform: scale(1.03);
+}
+
+.lwa-map-medallion-art {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  display: block;
+  background: #0f192d;
+  pointer-events: none;
+}
+
+.lwa-map-medallion-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.lwa-map-medallion-badge {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fce36d 0%, #d99b26 100%);
+  border: 2px solid #fff6cf;
+  color: #1f1404;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 0 #7a470e;
+}
+
+.lwa-map-medallion-name {
+  margin-top: 7px;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: var(--lwa-ink);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lwa-map-medallion-meta {
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--lwa-ink-muted);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Selected Map Detail Strip */
+.lwa-map-preview-card {
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: var(--lwa-surface-recessed);
+  border: 1.5px solid var(--lwa-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lwa-map-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lwa-map-preview-name {
+  font-size: 14.5px;
+  font-weight: 900;
+  color: var(--lwa-ink);
+}
+
+.lwa-map-preview-traits {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lwa-map-trait-pip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--lwa-surface-solid);
+  border: 1.5px solid var(--lwa-border);
+  color: var(--lwa-ink);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.lwa-map-preview-desc {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--lwa-ink-muted);
+}
+
+.lwa-map-modal-footer {
+  padding: 11px 18px 14px;
+  background: var(--lwa-surface-recessed);
+  border-top: 2px solid var(--lwa-border);
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lwa-map-confirm-btn {
+  width: 54px;
+  height: 54px;
+  min-width: 54px;
+  min-height: 54px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2.5px solid #fce36d;
+  background: linear-gradient(180deg, var(--lwa-accent-bright) 0%, var(--lwa-accent) 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.32),
+    0 4px 0 var(--lwa-accent-deep);
+  transition: transform 0.12s var(--lwa-ease-snappy);
+}
+
+.lwa-map-confirm-btn svg {
+  width: 24px;
+  height: 24px;
+}
+
+.lwa-map-confirm-btn:hover {
+  transform: translateY(-1px);
+}
+
+.lwa-map-confirm-btn:active {
+  transform: translateY(1px);
+}
+
+.lwa-play-cta:hover {
+  transform: translateY(-2px);
+}
+
+.lwa-play-cta:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.24),
+    0 1px 0 var(--lwa-accent-deep);
+}
+
+/* ==========================================================================
+   ACCOMPLISHMENTS PREVIEW MODAL (Zero Blur · Dark-Gold Tabletop Plaque)
+   ========================================================================== */
+
+.lwa-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
+  background: rgba(6, 10, 19, 0.84);
+}
+
+.lwa-modal-backdrop.hidden {
+  display: none !important;
+}
+
+.lwa-modal-panel {
+  width: min(820px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #1b2844 0%, #10192c 100%);
+  color: #f8f2e4;
+  border: 3px solid #c99a36;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 240, 153, 0.2),
+    0 6px 0 #7a5212,
+    0 24px 54px rgba(0, 0, 0, 0.75);
+  overflow: hidden;
+  animation: lwaModalIn 0.18s var(--lwa-ease-snappy);
+}
+
+.lwa-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 18px;
+  background: #141e35;
+  border-bottom: 2px solid #36476d;
+  flex-shrink: 0;
+}
+
+.lwa-modal-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #f5c23b;
+}
+
+.lwa-modal-eyebrow svg {
+  width: 15px;
+  height: 15px;
+}
+
+.lwa-modal-title {
+  margin: 2px 0 0;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.1;
+  color: #fff6dc;
+}
+
+.lwa-modal-close {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid #9e7928;
+  background: #1d2b49;
+  color: #fce36d;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s var(--lwa-ease-snappy);
+}
+
+.lwa-modal-close:hover {
+  transform: translateY(-1px);
+}
+
+.lwa-modal-close:active {
+  transform: translateY(1px);
+}
+
+.lwa-modal-body {
+  padding: 16px 18px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.lwa-acc-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: #15213a;
+  border: 2px solid #9e7928;
+  color: #f7eccd;
+}
+
+.lwa-acc-banner strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.lwa-acc-banner p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: #b7c6e4;
+  line-height: 1.38;
+}
+
+.lwa-acc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.lwa-acc-card {
+  display: flex;
+  gap: 11px;
+  padding: 11px;
+  border-radius: 14px;
+  background: #16233d;
+  border: 1.5px solid #2e4068;
+}
+
+.lwa-acc-icon {
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: #0d1527;
+  border: 1.5px solid #8a6a24;
+  padding: 4px;
+  object-fit: contain;
+}
+
+.lwa-acc-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.lwa-acc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.lwa-acc-cat {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f5c23b;
+}
+
+.lwa-acc-tier {
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #233357;
+  color: #dce6f8;
+  text-transform: uppercase;
+}
+
+.lwa-acc-name {
+  font-size: 14.5px;
+  font-weight: 900;
+  color: #fff6dc;
+}
+
+.lwa-acc-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.36;
+  color: #b8c6e0;
+}
+
+.lwa-acc-bar {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #93a7cc;
+}
+
+.lwa-acc-bar-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: #0e1629;
+  border: 1px solid #2c3e66;
+}
+
+/* ==========================================================================
+   GPU-Only Keyframes (transform + opacity only)
+   ========================================================================== */
+
+@keyframes lwaFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes lwaPulseRing {
+  0% {
+    transform: translate(-50%, -50%) scale(0.82);
+    opacity: 0.85;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(1.48);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.48);
+    opacity: 0;
+  }
+}
+
+@keyframes lwaTwinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes lwaModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lwaPillNudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  30% {
+    transform: translateX(-3px);
+  }
+  70% {
+    transform: translateX(3px);
+  }
+}
+
+/* ==========================================================================
+   PORTRAIT RESPONSIVE (9:16 Phones & Portrait Tablets — Zero Clipping)
+   ========================================================================== */
+
+@media (orientation: portrait) {
+  .lwa-crown-anchor {
+    top: 23.5%;
+    width: 90px;
+  }
+
+  .lwa-root[data-stage='menu'] .lwa-crown-anchor {
+    top: calc(25.5% + var(--safe-top) * 0.65);
+    width: 88px;
+  }
+
+  .lwa-root[data-stage='civ-picker'] .lwa-crown-anchor {
+    width: 84px;
+  }
+
+  .lwa-stage1-top-left {
+    top: calc(16px + var(--safe-top));
+    left: calc(16px + var(--safe-left));
+  }
+
+  .lwa-stage1-top-utils {
+    top: calc(16px + var(--safe-top));
+    right: calc(16px + var(--safe-right));
+  }
+
+  .lwa-stage1-lockup {
+    top: calc(14px + var(--safe-top));
+    width: calc(100% - 132px);
+  }
+
+  .lwa-brand-title {
+    font-size: clamp(22px, 6.2vw, 30px);
+  }
+
+  .lwa-brand-subtitle {
+    font-size: 11px;
+  }
+
+  .lwa-stage1-dock {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: center;
+    bottom: calc(28px + var(--safe-bottom));
+    gap: 28px;
+  }
+
+  .lwa-newgame-circle,
+  .lwa-resume-circle {
+    width: 72px;
+    height: 72px;
+    min-width: 72px;
+    min-height: 72px;
+  }
+
+  .lwa-topbar {
+    top: calc(10px + var(--safe-top));
+    left: calc(10px + var(--safe-left));
+    right: calc(10px + var(--safe-right));
+    gap: 6px;
+  }
+
+  .lwa-topbar-center {
+    padding: 4px 10px 4px 5px;
+    gap: 6px;
+  }
+
+  .lwa-topbar-title {
+    display: none;
+  }
+
+  .lwa-step-pill {
+    min-height: 26px;
+    padding: 0 8px;
+    font-size: 9.5px;
+  }
+
+  .lwa-topbar-right {
+    gap: 6px;
+  }
+
+  /* Portrait Island Pin Coordinates */
+  .lwa-pin {
+    left: var(--pin-x-p);
+    top: var(--pin-y-p);
+  }
+
+  .lwa-pin-champ-pop {
+    width: 52px;
+    height: 52px;
+    margin-bottom: -18px;
+  }
+
+  .lwa-pin-medallion {
+    width: 40px;
+    height: 40px;
+  }
+
+  .lwa-pin.is-selected .lwa-pin-medallion {
+    width: 46px;
+    height: 46px;
+  }
+
+  .lwa-pin-label {
+    font-size: 9.5px;
+    padding: 2px 7px;
+  }
+
+  /* Portrait Stage 2 Compact Civ Card in Upper Sky + Centered Circular Next CTA at Bottom */
+  .lwa-charter {
+    top: calc(68px + var(--safe-top));
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 24px - var(--safe-left) - var(--safe-right));
+    padding: 10px 12px;
+    border-radius: 20px;
+  }
+
+  .lwa-codex-icon-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+  }
+
+  .lwa-charter-champ-wrap {
+    width: 50px;
+    height: 50px;
+  }
+
+  .lwa-charter-realm {
+    font-size: 16px;
+  }
+
+  .lwa-charter-next {
+    bottom: calc(24px + var(--safe-bottom));
+  }
+
+  .lwa-next-btn {
+    width: 64px;
+    height: 64px;
+    min-width: 64px;
+    min-height: 64px;
+  }
+
+  /* Portrait Stage 3 Match Setup Plaque + Separate Play CTA */
+  .lwa-config-stage {
+    top: calc(64px + var(--safe-top));
+    right: calc(12px + var(--safe-right));
+    bottom: calc(16px + var(--safe-bottom));
+    left: calc(12px + var(--safe-left));
+  }
+
+  .lwa-config-dock {
+    gap: 26px;
+  }
+
+  .lwa-config-plaque {
+    border-radius: 22px;
+  }
+
+  .lwa-config-realm-bar {
+    padding: 11px 14px;
+    gap: 10px;
+  }
+
+  .lwa-config-avatar {
+    width: 46px;
+    height: 46px;
+  }
+
+  .lwa-config-realm-eyebrow {
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+  }
+
+  .lwa-config-realm-name {
+    font-size: 17px;
+  }
+
+  .lwa-config-body {
+    padding: 13px 14px 15px;
+    gap: 13px;
+  }
+
+  .lwa-map-trigger {
+    min-height: 58px;
+    padding: 6px 11px 6px 7px;
+    gap: 10px;
+  }
+
+  .lwa-map-trigger-thumb {
+    width: 44px;
+    height: 44px;
+  }
+
+  .lwa-map-trigger-name {
+    font-size: 14.5px;
+  }
+
+  .lwa-map-trigger-sub {
+    font-size: 11px;
+  }
+
+  .lwa-map-trigger-action {
+    padding: 4px 8px 4px 10px;
+    font-size: 10px;
+  }
+
+  .lwa-config-two-col {
+    grid-template-columns: 1fr;
+    gap: 13px;
+  }
+
+  .lwa-choice-pill {
+    min-height: 42px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+
+  .lwa-choice-pill strong {
+    font-size: 12.5px;
+  }
+
+  .lwa-choice-pill span {
+    font-size: 10px;
+  }
+
+  .lwa-play-cta {
+    width: 68px;
+    height: 68px;
+    min-width: 68px;
+    min-height: 68px;
+    padding: 0;
+  }
+
+  /* Portrait Map Picker Modal (3x2 Circular Medallions) */
+  .lwa-map-modal-panel {
+    border-radius: 22px;
+  }
+
+  .lwa-map-modal-head {
+    padding: 11px 14px;
+  }
+
+  .lwa-map-modal-title {
+    font-size: 18px;
+  }
+
+  .lwa-map-modal-body {
+    padding: 12px 12px 11px;
+    gap: 12px;
+  }
+
+  .lwa-map-medallion-grid {
+    column-gap: 8px;
+    row-gap: 13px;
+    padding: 6px 2px 0;
+  }
+
+  .lwa-map-medallion-circle {
+    max-width: 90px;
+  }
+
+  .lwa-map-medallion-name {
+    font-size: 11.5px;
+  }
+
+  .lwa-map-medallion-meta {
+    font-size: 9.5px;
+  }
+
+  .lwa-map-preview-card {
+    padding: 10px 12px;
+  }
+
+  .lwa-map-preview-name {
+    font-size: 13.5px;
+  }
+
+  .lwa-map-preview-desc {
+    font-size: 11.5px;
+  }
+
+  .lwa-map-modal-footer {
+    padding: 10px 14px 12px;
+  }
+
+  .lwa-map-confirm-btn {
+    width: 52px;
+    height: 52px;
+    min-width: 52px;
+    min-height: 52px;
+  }
+}
+
+/* Narrow viewports (Accomplishments grid & small phones) */
+@media (max-width: 640px) {
+  .lwa-acc-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .lwa-acc-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Medium-width Landscape (small tablets / split-screen) */
+@media (orientation: landscape) and (max-width: 900px) {
+  .lwa-charter {
+    width: min(380px, calc(100% - 130px - var(--safe-left) - var(--safe-right)));
+    padding: 8px 12px;
+  }
+
+  .lwa-charter-champ-wrap {
+    width: 50px;
+    height: 50px;
+  }
+
+  .lwa-charter-realm {
+    font-size: 16px;
+  }
+}
+
+/* Short Landscape Phone (e.g., 844×390 / 667×375) */
+@media (orientation: landscape) and (max-height: 540px) {
+  .lwa-stage1-lockup {
+    top: calc(8px + var(--safe-top));
+  }
+
+  .lwa-brand-star {
+    width: 18px;
+    height: 18px;
+    margin-bottom: 2px;
+  }
+
+  .lwa-brand-title {
+    font-size: 24px;
+  }
+
+  .lwa-brand-rule {
+    margin: 4px 0 3px;
+  }
+
+  .lwa-brand-subtitle {
+    font-size: 11px;
+  }
+
+  .lwa-crown-anchor {
+    width: 74px;
+    top: 34%;
+  }
+
+  .lwa-root[data-stage='civ-picker'] .lwa-crown-anchor {
+    width: 68px;
+  }
+
+  .lwa-stage1-dock {
+    bottom: calc(12px + var(--safe-bottom));
+    gap: 20px;
+  }
+
+  .lwa-newgame-circle,
+  .lwa-resume-circle {
+    width: 58px;
+    height: 58px;
+    min-width: 58px;
+    min-height: 58px;
+  }
+
+  .lwa-topbar {
+    top: calc(8px + var(--safe-top));
+  }
+
+  .lwa-topbar-title {
+    display: none;
+  }
+
+  .lwa-pin-champ-pop {
+    width: 48px;
+    height: 48px;
+    margin-bottom: -16px;
+  }
+
+  .lwa-pin-medallion {
+    width: 38px;
+    height: 38px;
+  }
+
+  .lwa-pin.is-selected .lwa-pin-medallion {
+    width: 44px;
+    height: 44px;
+  }
+
+  .lwa-charter {
+    top: calc(8px + var(--safe-top));
+    padding: 6px 11px;
+    border-radius: 18px;
+  }
+
+  .lwa-charter-champ-wrap {
+    width: 44px;
+    height: 44px;
+  }
+
+  .lwa-charter-realm {
+    font-size: 15px;
+  }
+
+  .lwa-charter-next {
+    bottom: calc(10px + var(--safe-bottom));
+  }
+
+  .lwa-next-btn {
+    width: 52px;
+    height: 52px;
+    min-width: 52px;
+    min-height: 52px;
+  }
+
+  .lwa-config-stage {
+    top: calc(56px + var(--safe-top));
+    bottom: calc(8px + var(--safe-bottom));
+  }
+
+  .lwa-config-dock {
+    gap: 16px;
+  }
+
+  .lwa-config-realm-bar {
+    padding: 8px 14px;
+  }
+
+  .lwa-config-avatar {
+    width: 40px;
+    height: 40px;
+  }
+
+  .lwa-config-realm-name {
+    font-size: 16px;
+  }
+
+  .lwa-config-body {
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .lwa-map-trigger {
+    min-height: 52px;
+    padding: 5px 10px 5px 6px;
+  }
+
+  .lwa-map-trigger-thumb {
+    width: 38px;
+    height: 38px;
+  }
+
+  .lwa-choice-pill {
+    min-height: 38px;
+  }
+
+  .lwa-play-cta {
+    width: 54px;
+    height: 54px;
+    min-width: 54px;
+    min-height: 54px;
+    padding: 0;
+  }
+
+  .lwa-map-medallion-circle {
+    max-width: 78px;
+  }
+}
+
+/* ==========================================================================
+   Android WebView GPU / Tile-Atlas Compositor Safety Overrides
+   (Zero backdrop-filter, zero blurred shadows over WebGL, full-bleed viewport)
+   ========================================================================== */
+
+html.android-webview .title-screen.lwa-root {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  height: 100% !important;
+  background: #0c1322 !important;
+  border-top: none !important;
+  padding: 0 !important;
+}
+
+html.android-webview .lwa-icon-btn,
+html.android-webview .lwa-newgame-circle,
+html.android-webview .lwa-resume-circle,
+html.android-webview .lwa-topbar-center,
+html.android-webview .lwa-pin-medallion,
+html.android-webview .lwa-pin-label,
+html.android-webview .lwa-charter,
+html.android-webview .lwa-charter-champ-wrap,
+html.android-webview .lwa-codex-icon-btn,
+html.android-webview .lwa-next-btn,
+html.android-webview .lwa-config-plaque,
+html.android-webview .lwa-config-avatar,
+html.android-webview .lwa-map-trigger,
+html.android-webview .lwa-map-trigger-thumb,
+html.android-webview .lwa-choice-pill,
+html.android-webview .lwa-play-cta,
+html.android-webview .lwa-modal-panel,
+html.android-webview .lwa-map-modal-panel,
+html.android-webview .lwa-map-medallion-circle,
+html.android-webview .lwa-map-medallion-badge,
+html.android-webview .lwa-map-confirm-btn {
+  box-shadow: none !important;
+}
+
+html.android-webview .lwa-newgame-circle,
+html.android-webview .lwa-resume-circle,
+html.android-webview .lwa-next-btn,
+html.android-webview .lwa-play-cta,
+html.android-webview .lwa-map-confirm-btn {
+  border-bottom-width: 5px;
+}
+
+html.android-webview .lwa-charter,
+html.android-webview .lwa-config-plaque,
+html.android-webview .lwa-modal-panel,
+html.android-webview .lwa-map-modal-panel {
+  border-bottom-width: 5px;
+}

@@ -7,6 +7,13 @@ export type FactionId = 'humans' | 'orcs' | 'elves' | 'dwarves';
 export type PlayerId = string;
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type MapSize = 16 | 18;
+export type PlayableMapType =
+  | 'sunlit_vales'
+  | 'silverwood'
+  | 'iron_spine'
+  | 'cinder_basin'
+  | 'twin_rivers';
+export type MapType = 'random' | PlayableMapType;
 export type PlayerAge = 1 | 2 | 3;
 
 export interface Coord {
@@ -25,6 +32,7 @@ export type TerrainType =
 export type ResourceType = 'berries' | 'game' | 'ore' | 'mithril' | 'ruins';
 
 export type ImprovementType =
+  | 'homestead'
   | 'farm'
   | 'windmill'
   | 'slag_pit'
@@ -58,76 +66,116 @@ export type UnitTrait =
   | 'flying';
 
 export type TechSlot = 'root' | 'a' | 'b' | 'capstone';
+export type TechTrack = 'civic' | 'warfare';
+export type TechTab = 'economy' | 'warfare';
+
+export type CodexBuildingId =
+  | 'granary'
+  | 'crown_works'
+  | 'garrison'
+  | 'stables'
+  | 'grand_hall'
+  | 'ash_pits'
+  | 'barracks'
+  | 'raider_camp'
+  | 'starlight_grove'
+  | 'warden_hall'
+  | 'archery'
+  | 'deep_mines'
+  | 'outrider_post';
+
+export interface TechTreeGroup {
+  tab: TechTab;
+  treeIndex: 0 | 1;
+  treeId: string;
+  treeLabel: string;
+  techs: TechDefinition[];
+}
+
+export type TechVisualAsset =
+  | { kind: 'sprite'; path: string }
+  | { kind: 'city'; path: string }
+  | { kind: 'thumb3d'; iconKey: string }
+  | { kind: 'icon'; iconName: string };
+
+export interface CodexBuildingDefinition {
+  id: CodexBuildingId;
+  faction: FactionId;
+  name: string;
+  subtitle: string;
+  order: 0 | 1 | 2 | 3 | 4;
+  visual: TechVisualAsset;
+}
 
 export type TechId =
-  // Humans (16: 4 pillars × 4)
-  | 'humans_gathering'
-  | 'humans_farming'
-  | 'humans_granaries'
-  | 'humans_milling'
-  | 'humans_roads'
-  | 'humans_shield_wall'
-  | 'humans_citadel_masonry'
-  | 'humans_stewards_citadel'
-  | 'humans_riding'
-  | 'humans_plains_charge'
-  | 'humans_chivalry'
-  | 'humans_ride_of_rohirrim'
+  // Humans (16: 5 unique buildings × 3 Ages + 1 top-level Superpower)
+  | 'humans_berries'
   | 'humans_hunting'
-  | 'humans_archery'
-  | 'humans_mountaineering'
-  | 'humans_siegecraft'
-  // Orcs (16: 4 pillars × 4)
-  | 'orcs_pillage'
-  | 'orcs_warg_riders'
-  | 'orcs_spoils_mastery'
-  | 'orcs_pack_tactics'
-  | 'orcs_clear_cutting'
+  | 'humans_homesteads'
+  | 'humans_roads'
+  | 'humans_farming'
+  | 'humans_milling'
+  | 'humans_defenders'
+  | 'humans_archers'
+  | 'humans_bastion_walls'
+  | 'humans_riding'
+  | 'humans_chivalry'
+  | 'humans_sunmark_charge'
+  | 'humans_stewards_charter'
+  | 'humans_siege'
+  | 'humans_festivals'
+  | 'humans_watchtower_power'
+  // Orcs (16: 5 unique buildings × 3 Ages + 1 top-level Superpower)
+  | 'orcs_berries'
+  | 'orcs_hunting'
+  | 'orcs_homesteads'
+  | 'orcs_ash_kilns'
   | 'orcs_dark_forges'
-  | 'orcs_siege_works'
-  | 'orcs_mount_doom'
-  | 'orcs_shield_wall'
+  | 'orcs_furnaces'
+  | 'orcs_defenders'
   | 'orcs_uruk_breeding'
-  | 'orcs_war_barracks'
-  | 'orcs_black_gate'
-  | 'orcs_snaga_archers'
-  | 'orcs_black_arrows'
-  | 'orcs_crag_climbing'
-  | 'orcs_fell_volley'
-  // Elves (16: 4 pillars × 4)
-  | 'elves_woodland_lore'
-  | 'elves_sanctuaries'
+  | 'orcs_ashen_horde'
+  | 'orcs_archers'
+  | 'orcs_wargs'
+  | 'orcs_pack_fury'
+  | 'orcs_pillage'
+  | 'orcs_siege'
+  | 'orcs_war_feasts'
+  | 'orcs_volcano_power'
+  // Elves (16: 5 unique buildings × 3 Ages + 1 top-level Superpower)
+  | 'elves_berries'
+  | 'elves_hunting'
+  | 'elves_homesteads'
   | 'elves_tree_singing'
-  | 'elves_lothlorien_sanctum'
-  | 'elves_woodland_aim'
+  | 'elves_sanctuaries'
+  | 'elves_golden_sanctum'
+  | 'elves_defenders'
+  | 'elves_steeds'
+  | 'elves_wind_grace'
+  | 'elves_starlight_lore'
   | 'elves_sentinel_order'
-  | 'elves_keen_sight'
-  | 'elves_galadhrim_precision'
-  | 'elves_elven_steeds'
-  | 'elves_wardens'
-  | 'elves_graceful_guard'
-  | 'elves_wind_riders'
-  | 'elves_high_paths'
+  | 'elves_star_bows'
   | 'elves_elven_lore'
-  | 'elves_mallorn_siege'
-  | 'elves_rings_preservation'
-  // Dwarves (16: 4 pillars × 4)
-  | 'dwarves_delving'
+  | 'elves_siege'
+  | 'elves_festivals'
+  | 'elves_eclipse_power'
+  // Dwarves (16: 5 unique buildings × 3 Ages + 1 top-level Superpower — ONLY Mining civ!)
+  | 'dwarves_berries'
+  | 'dwarves_hunting'
+  | 'dwarves_homesteads'
+  | 'dwarves_ore_delving'
   | 'dwarves_mining'
-  | 'dwarves_khazad_forges'
-  | 'dwarves_heart_of_mountain'
-  | 'dwarves_shieldbearers'
-  | 'dwarves_mithril_smithing'
+  | 'dwarves_great_forges'
+  | 'dwarves_shield_delving'
+  | 'dwarves_ironbreakers'
   | 'dwarves_runic_plate'
-  | 'dwarves_mithril_phalanx'
-  | 'dwarves_foraging'
-  | 'dwarves_stone_walls'
   | 'dwarves_crossbows'
-  | 'dwarves_deep_vaults'
   | 'dwarves_ram_riders'
-  | 'dwarves_siegecraft'
   | 'dwarves_horned_charge'
-  | 'dwarves_dragon_slayers';
+  | 'dwarves_stone_walls'
+  | 'dwarves_siege'
+  | 'dwarves_feast_halls'
+  | 'dwarves_fire_drake_power';
 
 export type CityRewardChoice =
   | 'workshop'
@@ -176,6 +224,8 @@ export interface City {
   borderRadius: 1 | 2;
   /** Number of Grand Parks built at Lv 5+ (+1 Unit Capacity & +1★/turn each). */
   parks: number;
+  /** Number of repeatable Civic Festivals hosted in this city (cost scales +2★ each). */
+  festivalsHosted?: number;
   /** Queue of city levels awaiting a player/AI reward pick. */
   pendingLevelRewards: number[];
   /** Whether connected to owner's capital (for Humans Beacon Network). */
@@ -236,6 +286,12 @@ export interface PlayerState {
   alive: boolean;
   eliminatedOnTurn: number | null;
   superpowerUsed: boolean;
+  /** Total times this player has cast their Age III superpower (free cast on 5-turn cooldown after buying the Codex skill). */
+  superpowerUses?: number;
+  /** Turn number when the superpower cooldown expires (<= current turn means ready). */
+  superpowerCooldownUntilTurn?: number;
+  /** Orc combat kill counter: every 2 kills grants +1 Pop to nearest Orc city. */
+  orcKillCounter?: number;
   /** Collected Star-Crown pieces (each player starts with their own faction's shard). */
   crownShards: FactionId[];
 }
@@ -244,6 +300,7 @@ export interface GameConfig {
   humanFaction: FactionId;
   difficulty: Difficulty;
   mapSize: MapSize;
+  mapType?: MapType;
   maxTurns: number;
   seed: number;
 }
@@ -295,14 +352,34 @@ export interface UnitDefinition {
 export interface TechDefinition {
   id: TechId;
   faction: FactionId;
+  /** Codex campus building housing this tech (`null` for the independent Top-Level Superpower card). */
+  buildingId: CodexBuildingId | null;
+  /** Progression order inside its Codex building (0 = Age I, 1 = Age II, 2 = Age III). */
+  buildingOrder: number;
+  /** True for each faction's independent Age III Top-Level Superpower card on the Codex campus. */
+  isTopLevelSuperpower?: boolean;
   pillar: string;
   pillarIndex: 0 | 1 | 2 | 3;
   tier: 1 | 2 | 3;
+  age: 1 | 2 | 3;
+  slotIndex: 0 | 1 | 2 | 3;
+  track: TechTrack;
+  /** Top-level Codex tab ('economy' | 'warfare') kept for backwards compatibility. */
+  tab: TechTab;
+  /** Building identifier mirrored onto treeId for backwards compatibility. */
+  treeId: string;
+  /** Building title mirrored onto treeLabel for backwards compatibility. */
+  treeLabel: string;
+  treeIndex: 0 | 1;
+  treeOrder: number;
+  isFactionSignature: boolean;
   slot: TechSlot;
   prerequisites: TechId[];
+  shortName: string;
   name: string;
   summary: string;
   iconKey: string;
+  visualAsset: TechVisualAsset;
   unlocksUnits: UnitType[];
   unlocksResources: ResourceType[];
   unlocksImprovements: ImprovementType[];
@@ -310,6 +387,38 @@ export interface TechDefinition {
   unlocksChopForest?: boolean;
   unlocksPlantWoods?: boolean;
   unlocksMountainPass?: boolean;
+  unlocksFestival?: boolean;
+  unlocksVeteranPromotion?: boolean;
+  unlocksSuperpower?: boolean;
+}
+
+export interface TraitDefinition {
+  id: UnitTrait;
+  name: string;
+  summary: string;
+}
+
+export interface FactionSuperpowerGuide {
+  name: string;
+  effect: string;
+  cadence: string;
+}
+
+export interface FactionGuideData {
+  /** Short 2–4 word AoE2-style archetype subtitle. */
+  archetype: string;
+  /** Compact 1-line starting kit summary (e.g., "Sunmark Riding · Rider · 5★"). */
+  startsWith: string;
+  /** 4 terse AoE-style numeric-first bullets matching exact engine mechanics. */
+  bonuses: readonly string[];
+  /** Concise unique unit role label (e.g., "Heavy Cavalry"). */
+  uniqueUnitRole: string;
+  /** Headline signature trait of this faction's unique unit. */
+  signatureTrait: UnitTrait;
+  /** 1-line signature trait definition directly readable at a glance. */
+  signatureTraitNote: string;
+  /** Age III Superpower summary matching current Codex buy-once / cooldown rules. */
+  superpower: FactionSuperpowerGuide;
 }
 
 export interface FactionPalette {
@@ -330,6 +439,7 @@ export interface FactionDefinition {
   uniqueUnit: UnitType;
   uniqueMechanicName: string;
   uniqueMechanicDescription: string;
+  guide: FactionGuideData;
   palette: FactionPalette;
   cityNames: string[];
 }
@@ -349,6 +459,7 @@ export type GameAction =
   | { type: 'TRAIN_UNIT'; cityId: string; unitType: UnitType }
   | { type: 'RESEARCH_TECH'; techId: TechId }
   | { type: 'CHOOSE_CITY_REWARD'; cityId: string; reward: CityRewardChoice }
+  | { type: 'HOST_FESTIVAL'; cityId: string }
   | { type: 'USE_SUPERPOWER'; target?: Coord }
   | { type: 'END_TURN' };
 
@@ -369,7 +480,7 @@ export type GameEvent =
       advanced: boolean;
     }
   | { type: 'UNIT_HEALED'; unitId: string; coord: Coord; amount: number; newHp: number }
-  | { type: 'UNIT_PROMOTED'; unitId: string; coord: Coord; newMaxHp: number }
+  | { type: 'UNIT_PROMOTED'; unitId: string; coord: Coord; newMaxHp: number; cost?: number }
   | {
       type: 'UNIT_TRAINED';
       unitId: string;
@@ -408,10 +519,11 @@ export type GameEvent =
       type: 'RUINS_CLAIMED';
       coord: Coord;
       playerId: PlayerId;
-      rewardKind: 'gold' | 'tech' | 'population';
+      rewardKind: 'gold' | 'tech' | 'map' | 'warrior';
       amount?: number;
       techId?: TechId;
-      cityId?: string;
+      unitId?: string;
+      revealedCount?: number;
     }
   | {
       type: 'CITY_CAPTURED';
@@ -435,12 +547,44 @@ export type GameEvent =
       type: 'SUPERPOWER_USED';
       playerId: PlayerId;
       faction: FactionId;
+      cost?: number;
       target?: Coord;
       spawnedUnitId?: string;
       affectedCoords?: Coord[];
       destroyedUnitIds?: string[];
     }
   | { type: 'SPOILS_GAINED'; playerId: PlayerId; coord: Coord; amount: number }
+  | {
+      type: 'SCORCHED_EARTH';
+      cityId: string;
+      coord: Coord;
+      playerId: PlayerId;
+      scorchedCoords: Coord[];
+      razedCount: number;
+      plunderGold: number;
+    }
+  | {
+      type: 'LAND_PURIFIED';
+      cityId: string;
+      coord: Coord;
+      playerId: PlayerId;
+      purifiedCoords: Coord[];
+    }
+  | {
+      type: 'COMBAT_POP_GAINED';
+      cityId: string;
+      coord: Coord;
+      playerId: PlayerId;
+      popGained: number;
+    }
+  | {
+      type: 'CITY_FESTIVAL_HOSTED';
+      cityId: string;
+      coord: Coord;
+      playerId: PlayerId;
+      cost: number;
+      popGained: number;
+    }
   | {
       type: 'PLAYER_ELIMINATED';
       playerId: PlayerId;

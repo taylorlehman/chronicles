@@ -1,19 +1,23 @@
 import {
-  HARVEST_COST,
-  IMPROVEMENT_DEFINITIONS,
-  PLANT_WOODS_COST,
-  ROAD_COST,
   UNIT_DEFINITIONS,
   applyAction,
+  canHostFestival,
+  canPromoteUnit,
   canResearchTech,
   canUnitCapture,
   canUnitExploreRuins,
   canUseSuperpower,
   cloneState,
   getAvailableTileActions,
+  getCityFestivalCost,
   getCityUnitCap,
   getCityUnitCount,
   getFactionTechs,
+  getHarvestCost,
+  getImprovementCost,
+  getPlantWoodsCost,
+  getPromoteUnitCost,
+  getRoadCost,
   getSuperpowerTargetCoords,
   getTechCost,
   getTile,
@@ -73,16 +77,18 @@ export interface PlanOptions {
   onStrategy?: (report: StrategyReport) => void;
 }
 
-function tileActionCost(action: GameAction): number {
+function tileActionCost(state: GameState, playerId: string, action: GameAction): number {
   switch (action.type) {
-    case 'HARVEST_TILE':
-      return HARVEST_COST;
+    case 'HARVEST_TILE': {
+      const t = getTile(state, action.coord.x, action.coord.y);
+      return t?.resource ? getHarvestCost(state, playerId, t.resource) : 2;
+    }
     case 'BUILD_IMPROVEMENT':
-      return IMPROVEMENT_DEFINITIONS[action.improvement].cost;
+      return getImprovementCost(state, playerId, action.improvement);
     case 'BUILD_ROAD':
-      return ROAD_COST;
+      return getRoadCost(state, playerId);
     case 'PLANT_ANCIENT_WOODS':
-      return PLANT_WOODS_COST;
+      return getPlantWoodsCost(state, playerId);
     default:
       return 0;
   }
@@ -208,7 +214,9 @@ export function planAITurn(
     const rich = ctx.player.gold - bestCost >= reserveGold + 15;
     const techThreshold = rich ? -Infinity : ctx.totalThreat >= 2 ? 26 : 12;
     if (!bestTech || bestTech.score < techThreshold) break;
-    const affordable = ctx.player.gold - bestCost >= reserveGold || bestTech.score >= 70;
+    const affordable =
+      ctx.player.gold - bestCost >= reserveGold ||
+      (bestTech.score >= 70 && ctx.ownUnits.length >= Math.max(3, ctx.ownCities.length));
     if (!affordable) break;
     if (!commit(bestTech.action)) break;
     techsBought++;
@@ -247,7 +255,7 @@ export function planAITurn(
           const action = tileActions[j];
           const rawScore = scoreTileAction(state, action, ctx, profile);
           if (rawScore <= 0) continue;
-          if (rawScore < 55 && ctx.player.gold - tileActionCost(action) < reserve) continue;
+          if (rawScore < 55 && ctx.player.gold - tileActionCost(state, playerId, action) < reserve) continue;
           if (
             diff.economySkipChance > 0 &&
             rawScore < 55 &&
@@ -619,6 +627,55 @@ export function planAITurn(
 
     // Spend any leftover gold on remaining economy actions (within difficulty cap)
     runEconomyPass(false);
+
+    // EL-10 Late-game star sinks: spend spare stars on Paid Veteran Promotion & Civic Festivals
+    let sinkOps = 0;
+    while (sinkOps++ < 4 && state.phase === 'playing') {
+      const sinkCtx = buildSpatialContext(state, playerId);
+      let spent = false;
+
+      // 1. Paid Veteran Promotion on strong frontline non-veteran units when gold >= cost + 5
+      const promoCandidates = sinkCtx.ownUnits
+        .filter((u) => !u.isVeteran && u.type !== 'watchtower' && canPromoteUnit(state, u.id))
+        .sort((a, b) => {
+          const scoreA = UNIT_DEFINITIONS[a.type].cost + (a.hp < a.maxHp ? 4 : 0);
+          const scoreB = UNIT_DEFINITIONS[b.type].cost + (b.hp < b.maxHp ? 4 : 0);
+          return scoreB - scoreA;
+        });
+      if (promoCandidates.length > 0) {
+        const u = promoCandidates[0];
+        const pCost = getPromoteUnitCost(state, u.id);
+        if (pCost === 0 || sinkCtx.player.gold >= pCost + 4) {
+          if (commit({ type: 'PROMOTE_UNIT', unitId: u.id })) {
+            spent = true;
+          }
+        }
+      }
+
+      // 2. Host Civic Festival on city closest to leveling up when surplus stars allow
+      if (!spent) {
+        const festCities = sinkCtx.ownCities
+          .filter((c) => canHostFestival(state, c.id))
+          .sort((a, b) => {
+            const needA = a.level + 1 - a.population;
+            const needB = b.level + 1 - b.population;
+            if (needA !== needB) return needA - needB;
+            return getCityFestivalCost(a) - getCityFestivalCost(b);
+          });
+        if (festCities.length > 0) {
+          const bestCity = festCities[0];
+          const fCost = getCityFestivalCost(bestCity);
+          if (sinkCtx.player.gold >= fCost + 4) {
+            if (commit({ type: 'HOST_FESTIVAL', cityId: bestCity.id })) {
+              resolvePendingCityRewards();
+              spent = true;
+            }
+          }
+        }
+      }
+
+      if (!spent) break;
+    }
   }
 
   if (state.phase === 'playing') {
@@ -675,6 +732,9 @@ function chooseSuperpower(
   const playerId = ctx.player.id;
 
   if (faction === 'dwarves') {
+    // Keep repeatable 5-turn cooldown Fire Drake summons punchy without flooding the map
+    const liveDrakes = ctx.ownUnits.filter((u) => u.type === 'dragon').length;
+    if (liveDrakes >= 2) return null;
     return { type: 'USE_SUPERPOWER' };
   }
 
@@ -727,6 +787,8 @@ function chooseSuperpower(
   }
 
   if (faction === 'humans') {
+    const liveTowers = ctx.ownUnits.filter((u) => u.type === 'watchtower').length;
+    if (liveTowers >= 3) return null;
     const coords = getSuperpowerTargetCoords(state, playerId);
     if (coords.length === 0) return null;
     let bestTarget: Coord | null = null;

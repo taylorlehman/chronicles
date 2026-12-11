@@ -52,8 +52,8 @@ export interface TutorialGameResult {
 /** Deterministic curated seed for the tutorial continent. */
 const TUTORIAL_SEED = 20261124;
 
-/** Human starting gold in tutorial so Turn 1 supports 2 harvests (4★) + a Tech (3-5★). */
-const TUTORIAL_STARTING_GOLD = 10;
+/** Human starting gold in tutorial so Turn 1 supports 2 harvests (4★) + Codex skill (4-5★) + Train Warrior (2★). */
+const TUTORIAL_STARTING_GOLD = 11;
 
 /** Scripted rival warrior HP so a single strike from any faction's starter unit is a 1-hit KO. */
 const TUTORIAL_ENEMY_HP = 6;
@@ -70,11 +70,11 @@ const FACTION_TUTORIAL_RESOURCES: Record<FactionId, [ResourceSpec, ResourceSpec]
   ],
   orcs: [
     { terrain: 'plains', resource: 'berries' },
-    { terrain: 'forest', resource: 'game' },
+    { terrain: 'plains', resource: 'berries' },
   ],
   elves: [
     { terrain: 'ancient_woods', resource: 'berries' },
-    { terrain: 'forest', resource: 'game' },
+    { terrain: 'forest', resource: 'berries' },
   ],
   dwarves: [
     { terrain: 'mountain', resource: 'ore' },
@@ -468,6 +468,8 @@ export function createTutorialGame(options: TutorialGameOptions): TutorialGameRe
       alive: true,
       eliminatedOnTurn: null,
       superpowerUsed: false,
+      superpowerUses: 0,
+      superpowerCooldownUntilTurn: 0,
       crownShards: [faction],
     };
   });
