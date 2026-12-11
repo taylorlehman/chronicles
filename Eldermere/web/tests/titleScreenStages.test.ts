@@ -296,6 +296,30 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     root.querySelector('[data-action="mute"]')!.dispatch('click');
     expect(onToggleMute).toHaveBeenCalledTimes(1);
 
+    // Accomplishments is a single top-left circular trophy-only icon button on Stage 1 (not in bottom dock, nor on Stages 2 & 3)
+    const accButtons = root.querySelectorAll('[data-action="open-accomplishments"]');
+    expect(accButtons).toHaveLength(1);
+    expect(accButtons[0].classList.contains('lwa-icon-btn')).toBe(true);
+
+    const stageHtml = root.children[1].innerHTML;
+    expect(stageHtml).toContain('class="lwa-stage1-top-left"');
+    expect(stageHtml).not.toContain('lwa-seal-btn');
+    const topLeftBlock = stageHtml.split('class="lwa-stage1-top-left">')[1].split('</div>')[0];
+    expect(topLeftBlock).toContain('data-action="open-accomplishments"');
+    expect(topLeftBlock).toContain('aria-label="Accomplishments"');
+    expect(topLeftBlock).toContain('title="Accomplishments"');
+    expect(topLeftBlock).toContain('<svg');
+    expect(topLeftBlock).not.toContain('lwa-soon-pip');
+    expect(topLeftBlock.replace(/<[^>]+>/g, '').trim()).toBe('');
+
+    const dockBlock = stageHtml.split('class="lwa-stage1-dock"')[1].split('<!-- STAGE 2')[0];
+    expect(dockBlock).toContain('data-action="new-game"');
+    expect(dockBlock).toContain('data-resume-slot="true"');
+    expect(dockBlock).not.toContain('open-accomplishments');
+
+    const stage2And3Html = stageHtml.split('<!-- STAGE 2')[1].split('<!-- ACCOMPLISHMENTS')[0];
+    expect(stage2And3Html).not.toContain('open-accomplishments');
+
     // Accomplishments preview modal opens & closes cleanly via Escape and handleBack
     root.querySelector('[data-action="open-accomplishments"]')!.dispatch('click');
     expect(titleScreen.isAccomplishmentsOpen()).toBe(true);

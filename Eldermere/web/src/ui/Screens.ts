@@ -886,6 +886,18 @@ export class TitleScreen {
 
       <!-- STAGE 1: NEW GAME (Living World Atlas Home) -->
       <div class="lwa-stage-panel lwa-stage-menu${this.stage === 'menu' ? '' : ' hidden'}" data-stage-panel="menu">
+        <div class="lwa-stage1-top-left">
+          <button
+            type="button"
+            class="lwa-icon-btn"
+            data-action="open-accomplishments"
+            aria-label="Accomplishments"
+            title="Accomplishments"
+          >
+            ${LWA_SVG.trophy}
+          </button>
+        </div>
+
         <div class="lwa-stage1-top-utils">
           <button
             type="button"
@@ -914,22 +926,6 @@ export class TitleScreen {
         </div>
 
         <div class="lwa-stage1-dock">
-          <button
-            type="button"
-            class="lwa-seal-btn"
-            data-action="open-accomplishments"
-            aria-label="Accomplishments"
-          >
-            <span class="lwa-seal-circle" aria-hidden="true">${LWA_SVG.trophy}</span>
-            <span class="lwa-seal-text">
-              <strong>Accomplishments</strong>
-              <span class="lwa-seal-sub">
-                <span class="tabular-nums">0/16</span>
-                <span class="lwa-soon-pip">Soon</span>
-              </span>
-            </span>
-          </button>
-
           <button type="button" class="lwa-newgame-pill" data-action="new-game">
             <span class="lwa-btn-icon" aria-hidden="true">${LWA_SVG.crossedSwords}</span>
             <span class="lwa-newgame-copy">
@@ -972,15 +968,6 @@ export class TitleScreen {
           </div>
 
           <div class="lwa-topbar-right">
-            <button
-              type="button"
-              class="lwa-icon-btn"
-              data-action="open-accomplishments"
-              aria-label="Accomplishments"
-              title="Accomplishments"
-            >
-              ${LWA_SVG.trophy}
-            </button>
             <button
               type="button"
               class="lwa-icon-btn${muted ? ' is-muted' : ''}"
@@ -1039,15 +1026,6 @@ export class TitleScreen {
           </div>
 
           <div class="lwa-topbar-right">
-            <button
-              type="button"
-              class="lwa-icon-btn"
-              data-action="open-accomplishments"
-              aria-label="Accomplishments"
-              title="Accomplishments"
-            >
-              ${LWA_SVG.trophy}
-            </button>
             <button
               type="button"
               class="lwa-icon-btn${muted ? ' is-muted' : ''}"

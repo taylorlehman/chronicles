@@ -394,9 +394,18 @@
    STAGE 1: NEW GAME (Over Full Sizzle World · Compact Pill Dock)
    ========================================================================== */
 
+.lwa-stage1-top-left {
+  position: absolute;
+  top: calc(16px + var(--safe-top));
+  left: calc(16px + var(--safe-left));
+  z-index: 12;
+  display: flex;
+  gap: 8px;
+}
+
 .lwa-stage1-top-utils {
   position: absolute;
-  top: calc(14px + var(--safe-top));
+  top: calc(16px + var(--safe-top));
   right: calc(16px + var(--safe-right));
   z-index: 12;
   display: flex;
@@ -499,64 +508,6 @@
   flex-wrap: wrap;
   gap: 12px;
   width: min(880px, calc(100% - 28px - var(--safe-left) - var(--safe-right)));
-}
-
-.lwa-seal-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 0 16px 0 8px;
-  border-radius: 999px;
-  border: 2.5px solid #d9a73e;
-  background: linear-gradient(180deg, #1d2c4d 0%, #111b32 100%);
-  color: #fff3c4;
-  text-align: left;
-  box-shadow:
-    inset 0 2px 0 rgba(255, 240, 153, 0.2),
-    0 4px 0 #0a101f,
-    0 10px 22px rgba(5, 9, 18, 0.55);
-  transition: transform 0.14s var(--lwa-ease-snappy);
-}
-
-.lwa-seal-btn:hover {
-  transform: translateY(-2px);
-}
-
-.lwa-seal-btn:active {
-  transform: translateY(2px);
-}
-
-.lwa-seal-circle {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: linear-gradient(180deg, #fce36d 0%, #cf8f1c 100%);
-  color: #241504;
-  border: 1.5px solid #fff5b8;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.lwa-seal-text strong {
-  display: block;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  line-height: 1.1;
-}
-
-.lwa-seal-sub {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 2px;
-  font-size: 10.5px;
-  font-weight: 800;
-  color: #f5c23b;
 }
 
 .lwa-newgame-pill {
@@ -1894,14 +1845,19 @@
     width: 84px;
   }
 
+  .lwa-stage1-top-left {
+    top: calc(16px + var(--safe-top));
+    left: calc(16px + var(--safe-left));
+  }
+
   .lwa-stage1-top-utils {
-    top: calc(12px + var(--safe-top));
-    right: calc(12px + var(--safe-right));
+    top: calc(16px + var(--safe-top));
+    right: calc(16px + var(--safe-right));
   }
 
   .lwa-stage1-lockup {
     top: calc(14px + var(--safe-top));
-    width: calc(100% - 116px);
+    width: calc(100% - 132px);
   }
 
   .lwa-brand-title {
@@ -1921,8 +1877,7 @@
 
   .lwa-newgame-pill,
   .lwa-resume-slot,
-  .lwa-resume-pill,
-  .lwa-seal-btn {
+  .lwa-resume-pill {
     width: 100%;
     justify-content: center;
     min-height: 48px;
@@ -2228,7 +2183,6 @@
     gap: 8px;
   }
 
-  .lwa-seal-btn,
   .lwa-resume-pill {
     min-height: 44px;
   }
@@ -2338,7 +2292,6 @@ html.android-webview .title-screen.lwa-root {
 }
 
 html.android-webview .lwa-icon-btn,
-html.android-webview .lwa-seal-btn,
 html.android-webview .lwa-newgame-pill,
 html.android-webview .lwa-resume-pill,
 html.android-webview .lwa-topbar-center,
@@ -2363,7 +2316,6 @@ html.android-webview .lwa-play-cta {
   border-bottom-width: 5px;
 }
 
-html.android-webview .lwa-seal-btn,
 html.android-webview .lwa-resume-pill,
 html.android-webview .lwa-charter,
 html.android-webview .lwa-config-plaque,
