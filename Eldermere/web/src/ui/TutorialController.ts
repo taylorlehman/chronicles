@@ -706,8 +706,10 @@ export class TutorialController {
     if (stage === 'codex' || stage === 'upgrade') {
       upcoming.push('tutorial_city_reward');
     }
-    // TODO: Re-enable tutorial_complete_<faction> preload once the 4 clips are regenerated
-    // via Gemini TTS (Algenib, mono 24kHz AAC) to match the updated Age/Superpower script.
+    if (stage === 'train' || stage === 'end_turn') {
+      const faction: FactionId = this.context.faction ?? 'humans';
+      upcoming.push(`tutorial_complete_${faction}` as AlderwickVoiceId);
+    }
     if (upcoming.length > 0) {
       void audioManager.preloadVoices(upcoming);
     }
@@ -747,8 +749,7 @@ export class TutorialController {
     const pages: AlderwickDialoguePage[] = [
       {
         pose: 'idea',
-        // TODO: Regenerate tutorial_complete_{humans,orcs,elves,dwarves}.m4a via Gemini TTS
-        // (Algenib, mono 24kHz AAC) to match this updated Age/Superpower script before re-enabling voiceId.
+        voiceId: `tutorial_complete_${playerFaction}` as AlderwickVoiceId,
         bodyHtml: `
           <p class="alderwick-bubble-lead">Oh! By the way, Commander…</p>
           <p>See the golden ring around your <strong>Codex</strong>? Learn <strong>${AGE_THRESHOLDS[2]} skills</strong> to reach <strong>Age II</strong>, and <strong>${AGE_THRESHOLDS[3]}</strong> for <strong>Age III</strong>—where you can unlock your realm’s <strong>${esc(yourPower)}</strong> superpower and unleash it every <strong>${SUPERPOWER_COOLDOWN_TURNS} turns</strong>!</p>
