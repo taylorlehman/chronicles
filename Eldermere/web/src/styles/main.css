@@ -376,11 +376,6 @@ body {
   height: 44px;
 }
 
-.thumb-dossier-unit {
-  width: 60px;
-  height: 60px;
-}
-
 .thumb-rail-unit {
   width: 46px;
   height: 46px;
@@ -441,9 +436,6 @@ body {
 .defeat-headline,
 .defeat-notice-headline,
 .reward-name,
-.dossier-mechanic-title,
-.dossier-unit-name,
-.rail-dossier-realm,
 .rail-craft-name {
   font-family: var(--font-faction);
   font-style: var(--faction-font-style);
@@ -1731,60 +1723,28 @@ body {
 }
 
 /* Each faction tab previews its own iconic Google Font */
-.emblem-tab[data-faction-pick='humans'] .emblem-tab-name,
-.dossier-tab[data-dossier-faction='humans'] .dossier-tab-name {
+.emblem-tab[data-faction-pick='humans'] .emblem-tab-name {
   font-family: var(--font-humans);
   font-weight: 400;
   font-size: 12.5px;
 }
 
-.emblem-tab[data-faction-pick='orcs'] .emblem-tab-name,
-.dossier-tab[data-dossier-faction='orcs'] .dossier-tab-name {
+.emblem-tab[data-faction-pick='orcs'] .emblem-tab-name {
   font-family: var(--font-orcs);
   font-weight: 400;
   font-size: 14.5px;
 }
 
-.emblem-tab[data-faction-pick='elves'] .emblem-tab-name,
-.dossier-tab[data-dossier-faction='elves'] .dossier-tab-name {
+.emblem-tab[data-faction-pick='elves'] .emblem-tab-name {
   font-family: var(--font-elves);
   font-weight: 400;
   font-size: 11.5px;
 }
 
-.emblem-tab[data-faction-pick='dwarves'] .emblem-tab-name,
-.dossier-tab[data-dossier-faction='dwarves'] .dossier-tab-name {
+.emblem-tab[data-faction-pick='dwarves'] .emblem-tab-name {
   font-family: var(--font-dwarves);
   font-weight: 400;
   font-size: 12px;
-}
-
-.rail-dossier {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.16);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
-}
-
-.rail-dossier-compact-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.rail-dossier-realm {
-  font-size: calc(18px * var(--faction-font-scale));
-  color: #ffffff;
-}
-
-.rail-dossier-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  align-self: center;
 }
 
 .rail-craft-name {
@@ -1987,11 +1947,6 @@ body {
   .emblem-tab {
     min-height: 52px;
     padding: 5px 3px;
-  }
-
-  .rail-dossier {
-    padding: 8px 0;
-    gap: 6px;
   }
 
   .rail-strength-item {
@@ -2635,256 +2590,6 @@ body {
   font-size: 12.5px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-}
-
-/* ==========================================================================
-   Faction Abilities Dossier Modal
-   ========================================================================== */
-
-.dossier-modal-panel {
-  width: min(620px, 100%);
-}
-
-.dossier-back-btn {
-  align-self: flex-start;
-  min-height: 28px;
-  padding: 2px 10px;
-  margin-bottom: 4px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-}
-
-.dossier-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  margin-bottom: 14px;
-}
-
-.dossier-tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 4px 6px;
-  border-radius: var(--ui-btn-radius);
-  clip-path: var(--ui-clip-sm);
-  border: 1.5px solid var(--ui-hairline);
-  background: var(--ui-surface-recessed);
-  color: var(--ui-ink-muted);
-  font-family: var(--font-ui);
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: all 120ms ease;
-}
-
-.dossier-tab.active {
-  background: var(--ui-surface-elevated);
-  border-color: var(--tab-heraldry, var(--ui-accent-bright));
-  color: var(--ui-ink);
-  box-shadow: inset 0 -2px 0 var(--tab-heraldry, var(--ui-accent-bright));
-}
-
-.dossier-tab.eliminated {
-  opacity: 0.52;
-}
-
-.dossier-tab-crest {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  color: #ffffff;
-  flex-shrink: 0;
-}
-
-.dossier-body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dossier-section {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding-top: 12px;
-  border-top: 1px solid var(--ui-hairline);
-}
-
-.dossier-section:first-child {
-  padding-top: 0;
-  border-top: none;
-}
-
-.dossier-kicker {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ui-ink-muted);
-}
-
-.dossier-mechanic-title {
-  font-size: calc(16.5px * var(--faction-font-scale));
-  color: var(--ui-gold);
-}
-
-.dossier-mechanic-desc {
-  margin: 0;
-  font-size: 13.5px;
-  color: var(--ui-ink);
-}
-
-.dossier-unit-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.dossier-unit-thumb-frame {
-  width: 64px;
-  height: 64px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  background: var(--ui-surface-recessed);
-}
-
-.dossier-unit-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.dossier-unit-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.dossier-unit-name {
-  font-size: calc(16px * var(--faction-font-scale));
-  color: var(--ui-ink);
-}
-
-.stat-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-}
-
-.stat-strip.compact {
-  gap: 12px;
-}
-
-.stat-pair {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.stat-k {
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ui-ink-muted);
-  line-height: 1;
-}
-
-.stat-v {
-  font-size: 13.5px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: var(--ui-ink);
-  line-height: 1.15;
-}
-
-.trait-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.trait-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--ui-surface-recessed);
-  color: var(--ui-ink-muted);
-  font-size: 10px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.dossier-passive-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.dossier-passive-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.dossier-passive-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.dossier-passive-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--ui-ink);
-}
-
-.dossier-passive-pillar {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--ui-ink-muted);
-  white-space: nowrap;
-}
-
-.dossier-passive-item.is-capstone .dossier-passive-name {
-  color: var(--ui-gold);
-}
-
-.dossier-passive-summary {
-  font-size: 12px;
-  color: var(--ui-ink-muted);
-  padding-left: 18px;
-}
-
-.dossier-empty-note {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--ui-ink-muted);
 }
 
 /* ==========================================================================
@@ -4068,14 +3773,6 @@ body {
     gap: 7px;
   }
 
-  /* Compact 1-row 4-crest Dossier tabs on mobile */
-  .dossier-tab {
-    flex-direction: column;
-    gap: 3px;
-    padding: 5px 2px;
-    min-height: 52px;
-  }
-
   .top-pill {
     font-size: 12.5px;
     padding: 0 8px;
@@ -4259,7 +3956,6 @@ html.android-webview .thumb-sprite {
 
   html.android-webview .rail-wordmark,
   html.android-webview .emblem-tab,
-  html.android-webview .rail-dossier,
   html.android-webview .rail-toggles,
   html.android-webview .btn-begin {
     transform: translate3d(0, 0, 0);
@@ -4267,7 +3963,6 @@ html.android-webview .thumb-sprite {
 
   html.android-webview .rail-wordmark,
   html.android-webview .faction-emblem-strip,
-  html.android-webview .rail-dossier,
   html.android-webview .rail-toggles {
     background: #0c1220;
   }

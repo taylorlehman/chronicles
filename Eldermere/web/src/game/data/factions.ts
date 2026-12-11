@@ -14,19 +14,23 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
     uniqueMechanicName: 'Beacon Network',
     uniqueMechanicDescription:
       'Link your cities with roads to earn extra stars every turn, and horsemen travel farther along roads.',
-    summaryCard: {
-      tagline:
-        'Connect your cities with roads, grow golden farms, and sweep across open plains with fast knights.',
-      startsWith: 'Rider & Riding',
-      howYouEarnStars:
-        'Link your cities with roads to earn extra stars every turn, then build Windmills next to Farms.',
-      howCitiesGrow:
-        'Build golden Farms on flat meadows and link new towns into your road network.',
-      howYouFight:
-        'Fast horsemen ride farther along roads, and Sunmark Knights can attack again right after winning a fight.',
-      watchOutFor: 'Needs open flat land for Farms and steady roads to reach full strength.',
-      lateGamePower:
-        'Raise Watchtower — builds a sturdy lookout tower that shoots approaching enemies from afar (Age III Codex, 5-turn cooldown).',
+    guide: {
+      archetype: 'Cavalry & Roads Civilization',
+      startsWith: 'Sunmark Riding · Rider · 5★',
+      bonuses: [
+        'Road-linked cities (or within 4 tiles of Capital) earn +1★/turn',
+        'Units starting their turn on a Road gain +1 move',
+        'Riders & Sunmark Knights gain +0.5 attack on Plains',
+        'Ancient Ruins star caches grant 7★ (instead of 5★)',
+      ],
+      uniqueUnitRole: 'Heavy Cavalry',
+      signatureTrait: 'persist',
+      signatureTraitNote: 'Killing a non-Stalwart enemy grants an extra attack',
+      superpower: {
+        name: 'Raise Watchtower',
+        effect: 'Builds a fortified Watchtower (25 health, range 2) inside your borders and reveals radius 2',
+        cadence: 'Age III Codex · Free · 5-turn cooldown',
+      },
     },
     palette: {
       primary: '#2563eb',
@@ -58,20 +62,23 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
     uniqueMechanicName: 'Spoils of War',
     uniqueMechanicDescription:
       'Win battles and capture towns for instant bonus stars, scorch captured lands for plunder, and grow towns from every three battle wins.',
-    summaryCard: {
-      tagline:
-        'Fuel your empire through bold raids, scorch captured towns to ash, and overwhelm rivals with fierce warriors.',
-      startsWith: 'Warrior & War-Pillage (7 ★)',
-      howYouEarnStars:
-        'Win battles and capture towns for instant bonus stars, burn enemy farms when you take cities, and run Dark Foundries.',
-      howCitiesGrow:
-        'Every three enemies you defeat help your nearest city grow — plus Ash Kilns on Orc ash and Dark Foundries fuel steady growth.',
-      howYouFight:
-        'Ironblood Berserkers strike at full fury even when badly wounded, backed by fast Direwolf Riders.',
-      watchOutFor:
-        'Slows down if you play too peacefully — stay on the attack to keep stars and growth flowing.',
-      lateGamePower:
-        'Volcanic Cataclysm — drops a fiery volcanic blast anywhere you can see, scorching enemies and land alike (Age III Codex, 5-turn cooldown).',
+    guide: {
+      archetype: 'Raiding & War-Economy Civilization',
+      startsWith: 'War-Pillage · Warrior · 7★',
+      bonuses: [
+        'Start with 7★ (+2★ bonus); earn +2★ per kill and +4★ per village or city captured',
+        'Every 3 enemy kills grant +1 growth to your nearest city',
+        'Capturing or expanding a city scorches land to Ash (+2★ per burned enemy building)',
+        'Chop Forests for +2★; build Ash Kilns & Dark Foundries on scorched Ash',
+      ],
+      uniqueUnitRole: 'Shock Infantry',
+      signatureTrait: 'bloodlust',
+      signatureTraitNote: 'Always attacks at full-health strength regardless of wounds',
+      superpower: {
+        name: 'Volcanic Cataclysm',
+        effect: '3×3 blast on any revealed tile destroys enemy units, clears structures, and scorches to Ash',
+        cadence: 'Age III Codex · Free · 5-turn cooldown',
+      },
     },
     palette: {
       primary: '#dc2626',
@@ -103,20 +110,23 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
     uniqueMechanicName: 'Woodland Grace',
     uniqueMechanicDescription:
       'Move freely through forests without slowing down, earn stars from Ancient Woods, and heal Orc ash back to green when capturing towns.',
-    summaryCard: {
-      tagline:
-        'Glide through ancient forests, discount every skill and soldier with starlight wisdom, and strike from the trees.',
-      startsWith: 'Archer & Starlight Lore',
-      howYouEarnStars:
-        'Untouched Ancient Woods inside your borders produce stars every turn — and Sanctuaries keep that bonus alive.',
-      howCitiesGrow:
-        'Weave Sanctuaries in forests and Ancient Woods — stronger inside Ancient Woods — and heal Orc ash back to green when retaking towns.',
-      howYouFight:
-        'Move freely through forests without slowing down, shoot farther from trees, and dart away with Elven Sentinels.',
-      watchOutFor:
-        'Lighter armor in open battles — stay near trees and use Starlight Wisdom to outpace rivals.',
-      lateGamePower:
-        'Starlit Eclipse — calls down starlit twilight for 3 turns, making every Elven soldier faster and stronger (Age III Codex, 5-turn cooldown).',
+    guide: {
+      archetype: 'Woodland & Archery Civilization',
+      startsWith: 'Starlight Lore · Archer · 5★',
+      bonuses: [
+        'Units cross Forests & Ancient Woods with no movement penalty',
+        'Ranged units gain +0.5 attack when firing from Forest or Ancient Woods',
+        'Ancient Woods (untouched or with Sanctuary) yield +1★/turn (up to 3★/city)',
+        'Capturing a city purifies Orc Ash in its 3×3 ring back to Plains',
+      ],
+      uniqueUnitRole: 'Skirmish Archer',
+      signatureTrait: 'skirmish',
+      signatureTraitNote: 'Strikes from range 2, then moves again to safety',
+      superpower: {
+        name: 'Starlit Eclipse',
+        effect: 'All Elven units gain +1 attack and +1 move for 3 turns',
+        cadence: 'Age III Codex · Free · 5-turn cooldown',
+      },
     },
     palette: {
       primary: '#10b981',
@@ -148,20 +158,23 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
     uniqueMechanicName: 'Deep Mines',
     uniqueMechanicDescription:
       'Climb mountain peaks right from Turn 1 with extra protection, and build Mountain Mines and Great Forges for rich star wealth.',
-    summaryCard: {
-      tagline:
-        'Claim the high mountain peaks from Turn 1, stack rich Mines and Great Forges, and march behind unbreakable shields.',
-      startsWith: 'Defender & Shield-Delving',
-      howYouEarnStars:
-        'Carve Mines into mountain peaks and link them to Great Forges for steady star wealth every turn.',
-      howCitiesGrow:
-        'Harvest rich ore and Starsteel from peaks, build Homesteads and Mountain Mines, and fortify holds with Stone Walls.',
-      howYouFight:
-        'Climb mountains right away with heavy armor, and field Ironbreakers who stop enemy knight charges cold.',
-      watchOutFor:
-        'Starts with a slower shield guard — unlock Ram Riders early to explore and claim distant villages.',
-      lateGamePower:
-        'Awaken Fire Drake — summons a mighty flying dragon from your mountain peaks to rule the skies (Age III Codex, 5-turn cooldown).',
+    guide: {
+      archetype: 'Mountain & Fortress Civilization',
+      startsWith: 'Shield-Delving · Defender · 5★',
+      bonuses: [
+        'Cross Mountains from Turn 1 with 1.75× defense (vs 1.5×) and radius-2 sight',
+        'Defenders gain +2 max health (17); harvest Ore & Starsteel from Turn 1',
+        'Mountain Mines yield +1★/turn and boost adjacent Great Forges (+2 growth each)',
+        'Stone Walls fortify Level 2+ holds with free 2× defense walls (+1 health/turn)',
+      ],
+      uniqueUnitRole: 'Heavy Infantry',
+      signatureTrait: 'stalwart',
+      signatureTraitNote: 'Blocks Persist attack chains and takes -1 ranged damage',
+      superpower: {
+        name: 'Awaken Fire Drake',
+        effect: 'Summons a flying Fire Drake (20 health, 4.5 attack, 3 move, range 2) on the nearest Mountain and reveals radius 2',
+        cadence: 'Age III Codex · Free · 5-turn cooldown',
+      },
     },
     palette: {
       primary: '#d97706',

@@ -20,7 +20,6 @@ import {
   type TechTab,
   type TechTreeGroup,
 } from '../game';
-import { renderRealmGuideSections } from './RealmGuideCard';
 import { FACTION_HERALDRY } from './Screens';
 import {
   renderFactionCrest,
@@ -44,6 +43,7 @@ export interface TechModalViewModel {
 
 export interface TechModalCallbacks {
   onResearch: (techId: TechId) => void;
+  onOpenCivGuide?: (faction: FactionId) => void;
   onClose: () => void;
 }
 
@@ -112,7 +112,6 @@ export class TechModal {
   private readonly root: HTMLElement;
   private readonly callbacks: TechModalCallbacks;
   private openState = false;
-  private activeView: 'skills' | 'guide' = 'skills';
   private activeTab: TechTab = 'economy';
   private selectedTechId: TechId | null = null;
   private lastVm: TechModalViewModel | null = null;
@@ -129,9 +128,7 @@ export class TechModal {
 
     this.root.addEventListener('click', (e) => {
       if (e.target === this.root) {
-        if (this.activeView === 'guide') {
-          this.setActiveView('skills');
-        } else if (this.selectedTechId) {
+        if (this.selectedTechId) {
           this.dismissPreview();
         } else {
           this.close();
@@ -141,10 +138,7 @@ export class TechModal {
 
     this.onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && this.openState) {
-        if (this.activeView === 'guide') {
-          e.stopPropagation();
-          this.setActiveView('skills');
-        } else if (this.selectedTechId) {
+        if (this.selectedTechId) {
           e.stopPropagation();
           this.dismissPreview();
         } else {
@@ -168,7 +162,6 @@ export class TechModal {
   public open(vm: TechModalViewModel): void {
     this.openState = true;
     this.syncOpenClass();
-    this.activeView = 'skills';
     const tutorialTarget = vm.tutorialTargetTechId
       ? TECH_DEFINITIONS[vm.tutorialTargetTechId]
       : undefined;
@@ -185,7 +178,6 @@ export class TechModal {
   public openToTech(vm: TechModalViewModel, techId: TechId): void {
     this.openState = true;
     this.syncOpenClass();
-    this.activeView = 'skills';
     const target = TECH_DEFINITIONS[techId];
     if (target && target.faction === vm.player.faction) {
       this.activeTab = target.tab;
@@ -222,7 +214,6 @@ export class TechModal {
     if (!this.openState) return;
     this.openState = false;
     this.syncOpenClass();
-    this.activeView = 'skills';
     this.activeTab = 'economy';
     this.selectedTechId = null;
     this.root.classList.add('hidden');
@@ -234,17 +225,6 @@ export class TechModal {
     this.syncOpenClass();
     window.removeEventListener('keydown', this.onKeyDown);
     this.root.remove();
-  }
-
-  private setActiveView(view: 'skills' | 'guide'): void {
-    if (this.activeView === view) return;
-    this.activeView = view;
-    if (view === 'guide') {
-      this.selectedTechId = null;
-    }
-    if (this.openState && this.lastVm) {
-      this.render(this.lastVm);
-    }
   }
 
   private setActiveTab(tab: TechTab): void {
@@ -572,108 +552,57 @@ export class TechModal {
       .map((group) => this.renderTreeColumn(vm, group, researchedSet, playerAge))
       .join('');
 
-    const isGuideView = this.activeView === 'guide';
-    const previewDrawerHtml =
-      !isGuideView && this.selectedTechId
-        ? this.renderSlideUpPreview(vm, this.selectedTechId, researchedSet, heraldry)
-        : '';
+    const previewDrawerHtml = this.selectedTechId
+      ? this.renderSlideUpPreview(vm, this.selectedTechId, researchedSet, heraldry)
+      : '';
 
     const hasPreview = Boolean(previewDrawerHtml);
 
-    const headerTitleHtml = isGuideView
-      ? `
-          <div class="codex-v2-title-col">
-            <h2 class="codex-v2-title">${esc(factionDef.name)} Guide</h2>
-            <span class="codex-v2-age-pill">${esc(factionDef.realm)}</span>
-          </div>
-        `
-      : `
-          <div class="codex-v2-title-col">
-            <h2 class="codex-v2-title">${esc(factionDef.name)} Codex</h2>
-            <span class="codex-v2-age-pill">${esc(ageBadgeText)}</span>
-          </div>
-        `;
-
-    const guideToggleHtml = isGuideView
-      ? `
-          <button
-            type="button"
-            class="codex-v2-guide-btn is-active"
-            data-action="toggle-guide"
-            aria-pressed="true"
-            aria-label="Back to Codex Skills"
-          >
-            <span>&larr; Skills</span>
-          </button>
-        `
-      : `
-          <button
-            type="button"
-            class="codex-v2-guide-btn"
-            data-action="toggle-guide"
-            aria-pressed="false"
-            aria-label="Open ${esc(factionDef.name)} Play Guide"
-          >
-            ${renderIcon('codex', 'icon icon-xs')}
-            <span>Guide</span>
-          </button>
-        `;
-
-    const bodyAndFooterHtml = isGuideView
-      ? `
-          <div class="codex-v2-body codex-v2-guide-body" data-codex-guide-body="true">
-            ${renderRealmGuideSections(player.faction)}
-          </div>
-          <div class="codex-v2-guide-footer">
-            <button type="button" class="rgc-got-it-btn" data-action="toggle-guide">
-              Back to Codex Skills
-            </button>
-          </div>
-        `
-      : `
-          ${this.renderAgeProgressBanner(player, totalFactionTechs)}
-          ${this.renderTabBar(vm, researchedSet, econTechs, warTechs)}
-          <div class="codex-v2-body" data-codex-grid-body="true" data-active-tab="${this.activeTab}">
-            <div class="codex-trees-grid" role="tabpanel" data-codex-tab-panel="${this.activeTab}">
-              ${treesHtml}
-            </div>
-          </div>
-          ${
-            hasPreview
-              ? previewDrawerHtml
-              : `<div class="codex-v2-whisper">Tap any skill to see what it unlocks</div>`
-          }
-        `;
-
     this.root.innerHTML = `
-      <div class="modal-panel tech-modal-panel codex-v2-panel${hasPreview ? ' has-preview' : ''}${isGuideView ? ' is-guide-view' : ''}" style="--codex-heraldry: ${heraldry};">
+      <div class="modal-panel tech-modal-panel codex-v2-panel${hasPreview ? ' has-preview' : ''}" style="--codex-heraldry: ${heraldry};">
         <div class="sheet-handle" aria-hidden="true"></div>
         <div class="codex-v2-header">
           <div class="codex-v2-title-group">
             <span class="faction-crest-badge codex-v2-crest" style="background: ${heraldry};">
               ${renderFactionCrest(player.faction, 'icon icon-crest-sm')}
             </span>
-            ${headerTitleHtml}
+            <div class="codex-v2-title-col">
+              <h2 class="codex-v2-title">${esc(factionDef.name)} Codex</h2>
+              <span class="codex-v2-age-pill">${esc(ageBadgeText)}</span>
+            </div>
           </div>
           <div class="codex-v2-header-right">
-            ${guideToggleHtml}
-            ${
-              isGuideView
-                ? ''
-                : `
-              <span class="codex-v2-stars-pill" aria-label="${player.gold} stars">
-                ${renderIcon('star', 'icon icon-xs icon-star')}
-                <span>${player.gold}</span>
-              </span>
-            `
-            }
+            <button
+              type="button"
+              class="codex-v2-civ-guide-btn"
+              data-action="open-civ-guide"
+              aria-label="Open Civ Guide for ${esc(factionDef.name)}"
+            >
+              ${renderIcon('codex', 'icon icon-xs')}
+              <span>Civ Guide</span>
+            </button>
+            <span class="codex-v2-stars-pill" aria-label="${player.gold} stars">
+              ${renderIcon('star', 'icon icon-xs icon-star')}
+              <span>${player.gold}</span>
+            </span>
             <button type="button" class="btn btn-icon modal-close-btn codex-v2-close" data-action="close" aria-label="Close Codex">
               ${renderIcon('close', 'icon')}
             </button>
           </div>
         </div>
 
-        ${bodyAndFooterHtml}
+        ${this.renderAgeProgressBanner(player, totalFactionTechs)}
+        ${this.renderTabBar(vm, researchedSet, econTechs, warTechs)}
+        <div class="codex-v2-body" data-codex-grid-body="true" data-active-tab="${this.activeTab}">
+          <div class="codex-trees-grid" role="tabpanel" data-codex-tab-panel="${this.activeTab}">
+            ${treesHtml}
+          </div>
+        </div>
+        ${
+          hasPreview
+            ? previewDrawerHtml
+            : `<div class="codex-v2-whisper">Tap any skill to see what it unlocks</div>`
+        }
       </div>
     `;
 
@@ -777,11 +706,11 @@ export class TechModal {
         this.close();
       });
 
-    this.root.querySelectorAll<HTMLButtonElement>('[data-action="toggle-guide"]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.setActiveView(this.activeView === 'guide' ? 'skills' : 'guide');
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="open-civ-guide"]')
+      ?.addEventListener('click', () => {
+        this.callbacks.onOpenCivGuide?.(vm.player.faction);
       });
-    });
 
     this.root
       .querySelector<HTMLButtonElement>('[data-action="tab-economy"]')

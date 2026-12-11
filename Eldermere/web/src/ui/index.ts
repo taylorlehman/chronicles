@@ -29,6 +29,7 @@ export {
   FactionDossierModal,
   type FactionDossierModalCallbacks,
   type FactionDossierModalViewModel,
+  type FactionDossierOrigin,
 } from './FactionDossierModal';
 export {
   LeaderboardModal,
@@ -47,6 +48,7 @@ export {
   type ScoreBreakdown,
   type StartGameOptions,
   type TitleScreenCallbacks,
+  type TitleScreenStage,
 } from './Screens';
 export {
   renderActionIcon,

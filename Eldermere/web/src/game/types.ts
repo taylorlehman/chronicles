@@ -347,14 +347,33 @@ export interface TechDefinition {
   unlocksSuperpower?: boolean;
 }
 
-export interface FactionSummaryCard {
-  tagline: string;
+export interface TraitDefinition {
+  id: UnitTrait;
+  name: string;
+  summary: string;
+}
+
+export interface FactionSuperpowerGuide {
+  name: string;
+  effect: string;
+  cadence: string;
+}
+
+export interface FactionGuideData {
+  /** Short 2–4 word AoE2-style archetype subtitle. */
+  archetype: string;
+  /** Compact 1-line starting kit summary (e.g., "Sunmark Riding · Rider · 5★"). */
   startsWith: string;
-  howYouEarnStars: string;
-  howCitiesGrow: string;
-  howYouFight: string;
-  watchOutFor: string;
-  lateGamePower: string;
+  /** 4 terse AoE-style numeric-first bullets matching exact engine mechanics. */
+  bonuses: readonly string[];
+  /** Concise unique unit role label (e.g., "Heavy Cavalry"). */
+  uniqueUnitRole: string;
+  /** Headline signature trait of this faction's unique unit. */
+  signatureTrait: UnitTrait;
+  /** 1-line signature trait definition directly readable at a glance. */
+  signatureTraitNote: string;
+  /** Age III Superpower summary matching current Codex buy-once / cooldown rules. */
+  superpower: FactionSuperpowerGuide;
 }
 
 export interface FactionPalette {
@@ -375,7 +394,7 @@ export interface FactionDefinition {
   uniqueUnit: UnitType;
   uniqueMechanicName: string;
   uniqueMechanicDescription: string;
-  summaryCard: FactionSummaryCard;
+  guide: FactionGuideData;
   palette: FactionPalette;
   cityNames: string[];
 }

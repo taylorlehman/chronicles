@@ -1,4 +1,52 @@
-import type { UnitDefinition, UnitType } from '../types';
+import type { TraitDefinition, UnitDefinition, UnitTrait, UnitType } from '../types';
+
+export const TRAIT_DEFINITIONS: Record<UnitTrait, TraitDefinition> = {
+  dash: {
+    id: 'dash',
+    name: 'Dash',
+    summary: 'Can attack after moving on the same turn.',
+  },
+  fortify: {
+    id: 'fortify',
+    name: 'Fortify',
+    summary: 'Gains 1.5× defense while garrisoned in a friendly city (2× with City Walls).',
+  },
+  escape: {
+    id: 'escape',
+    name: 'Escape',
+    summary: 'Can move again after attacking.',
+  },
+  persist: {
+    id: 'persist',
+    name: 'Persist',
+    summary: 'Killing a non-Stalwart enemy grants an immediate extra attack.',
+  },
+  bloodlust: {
+    id: 'bloodlust',
+    name: 'Bloodlust',
+    summary: 'Always attacks at full-health strength regardless of wounds.',
+  },
+  skirmish: {
+    id: 'skirmish',
+    name: 'Skirmish',
+    summary: 'Strikes from range 2 and can move again after attacking.',
+  },
+  stalwart: {
+    id: 'stalwart',
+    name: 'Stalwart',
+    summary: 'Blocks Persist attack chains and takes -1 damage from ranged attacks and retaliation.',
+  },
+  flying: {
+    id: 'flying',
+    name: 'Flying',
+    summary: 'Moves freely over Water and Mountains without terrain penalties.',
+  },
+  siege: {
+    id: 'siege',
+    name: 'Siege',
+    summary: 'Ignores City Walls (2× defense), but cannot move and attack on the same turn.',
+  },
+};
 
 export const UNIT_DEFINITIONS: Record<UnitType, UnitDefinition> = {
   warrior: {

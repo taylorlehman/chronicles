@@ -979,7 +979,7 @@ html.android-webview .codex-age-numeral {
 .modal-title,
 .tech-pillar-title,
 .leaderboard-title,
-.dossier-title,
+.civ-guide-name,
 .reward-modal-title,
 .gameover-title {
   font-family: var(--font-ui) !important;
@@ -1115,25 +1115,31 @@ html.android-webview .tt-faction-showcase {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 11px;
+  padding: 11px 12px;
   background: var(--ui-surface-elevated);
   border: 2.5px solid var(--ui-rim);
   border-bottom: 4px solid var(--ui-rim-deep);
-  border-radius: 12px;
+  border-radius: 13px;
   color: var(--ui-ink);
+  cursor: pointer;
+  transition: transform var(--btn-transition), background-color 120ms ease;
+}
+
+.tt-resume-card:active {
+  transform: translateY(1px);
 }
 
 .tt-resume-meta {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
 }
 
 .tt-resume-crest {
-  width: 34px;
-  height: 34px;
-  flex: 0 0 34px;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
   border-radius: 50%;
   border: 2px solid var(--ui-rim);
   color: #ffffff;
@@ -1144,13 +1150,28 @@ html.android-webview .tt-faction-showcase {
 .tt-resume-text {
   display: flex;
   flex-direction: column;
+  gap: 1px;
   min-width: 0;
+}
+
+.tt-resume-eyebrow {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.05;
+  color: var(--ui-accent);
+}
+
+[data-faction='orcs'] .tt-resume-eyebrow,
+[data-faction='dwarves'] .tt-resume-eyebrow {
+  color: var(--ui-gold);
 }
 
 .tt-resume-title {
   font-size: 14.5px;
   font-weight: 900;
-  line-height: 1.1;
+  line-height: 1.15;
   color: var(--ui-ink);
   white-space: nowrap;
   overflow: hidden;
@@ -3186,361 +3207,730 @@ html.android-webview .chronicle-alderwick-avatar {
   color: var(--ui-ink);
 }
 
-.tt-opt2-blurb {
+.tt-showcase-archetype {
   margin: 2px 0 0;
   font-size: 12.5px;
+  font-style: italic;
   font-weight: 700;
   color: var(--ui-ink-muted);
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
-.tt-how-to-play-btn {
+.tt-civ-guide-btn {
   appearance: none;
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 14px;
-  border-radius: 11px;
-  background: linear-gradient(180deg, #f6d57a 0%, #e0ab3c 100%);
-  border: 2px solid #9e6b12;
-  box-shadow: 0 3px 0 #7a5009;
-  color: #3a2304;
-  font-size: 14.5px;
-  font-weight: 900;
-  letter-spacing: 0.01em;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: var(--ui-surface-elevated);
+  border: 1.5px solid var(--ui-gold);
+  box-shadow: 0 2px 0 var(--ui-border-strong);
+  color: var(--ui-ink);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
   cursor: pointer;
-  transition: transform 0.1s ease;
+  white-space: nowrap;
+  transition: transform 0.1s ease, background-color 0.12s ease;
 }
 
-.tt-how-to-play-btn:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #7a5009;
+.tt-civ-guide-btn:hover {
+  background: var(--ui-surface-solid);
 }
 
-.tt-how-to-play-btn .icon {
-  color: #4f2f04;
+.tt-civ-guide-btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.tt-civ-guide-btn .icon {
+  color: var(--ui-gold);
   flex-shrink: 0;
 }
 
-/* ==========================================================================
-   SHARED BOARD-GAME REALM GUIDE CARD (Start Screen Overlay + In-Codex Guide)
-   ========================================================================== */
-.tt-guide-overlay {
-  position: fixed !important;
-  inset: 0 !important;
-  z-index: 60 !important;
-  background: rgba(11, 17, 30, 0.72) !important;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px 12px;
+@media (max-width: 370px) {
+  .tt-opt2-row {
+    flex-wrap: wrap;
+  }
+
+  .tt-civ-guide-btn {
+    width: 100%;
+  }
 }
 
-.tt-guide-overlay.hidden {
+/* ==========================================================================
+   TWO-STAGE TITLE SCREEN (Stage 1: New Game / Resume · Stage 2: Civ Picker)
+   ========================================================================== */
+.tt-stage-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.tt-stage-panel.hidden,
+.title-screen[data-stage='menu'] [data-stage-panel='civ-picker'],
+.title-screen[data-stage='civ-picker'] [data-stage-panel='menu'] {
   display: none !important;
 }
 
-.rgc-modal-panel {
-  width: min(440px, 94vw) !important;
-  max-height: 88dvh !important;
-  padding: 12px 13px 13px !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 10px !important;
-  overflow: hidden !important;
-  background: var(--ui-surface-solid) !important;
-  border: 3px solid var(--ui-gold) !important;
-  border-radius: 18px !important;
-  color: var(--ui-ink) !important;
-}
-
-.rgc-modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1.5px solid var(--ui-border-color);
-  flex-shrink: 0;
-}
-
-.rgc-modal-title-group {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-
-.rgc-modal-crest {
-  width: 34px !important;
-  height: 34px !important;
-  flex-shrink: 0;
-}
-
-.rgc-modal-title-col {
-  min-width: 0;
-}
-
-.rgc-modal-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 900;
-  line-height: 1.1;
-  color: var(--ui-ink);
-}
-
-.rgc-modal-realm {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ui-ink-muted);
-  margin-top: 1px;
-}
-
-.rgc-modal-close {
-  width: 34px !important;
-  height: 34px !important;
-  min-width: 34px !important;
-  flex-shrink: 0;
-}
-
-.rgc-modal-scroll {
-  overflow-y: auto;
-  flex: 1 1 auto;
-  min-height: 0;
-  padding-right: 1px;
-}
-
-.rgc-sections {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.rgc-hero-banner {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 9px 11px;
-  border-radius: 12px;
-  background: var(--ui-surface-recessed);
-  border: 2px solid var(--ui-border-color);
-}
-
-.rgc-hero-art {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.rgc-banner-city {
-  width: 48px;
-  height: 48px;
-  object-fit: contain;
-}
-
-.rgc-banner-unit {
-  width: 42px;
-  height: 42px;
-  object-fit: contain;
-  margin-left: -6px;
-}
-
-.rgc-banner-tagline {
-  margin: 0;
-  font-size: 12.8px;
-  font-weight: 800;
-  line-height: 1.3;
-  color: var(--ui-ink);
-}
-
-.rgc-card-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 9px 11px;
-  border-radius: 12px;
-  background: var(--ui-surface-elevated);
-  border: 1.5px solid var(--ui-border-color);
-}
-
-.rgc-row-icon {
-  width: 30px;
-  height: 30px;
-  min-width: 30px;
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 1px;
-}
-
-.rgc-row-icon.is-heraldry {
-  background: var(--ui-surface-recessed);
-  color: var(--rgc-heraldry, var(--ui-accent));
-}
-
-.rgc-row-icon.is-gold {
-  background: #fef3c7;
-  color: #b45309;
-}
-
-.rgc-row-icon.is-growth {
-  background: #dcfce7;
-  color: #15803d;
-}
-
-.rgc-row-icon.is-battle {
-  background: #fee2e2;
-  color: #b91c1c;
-}
-
-.rgc-hero-frame {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  border-radius: 10px;
-  background: var(--ui-surface-solid);
-  border: 1.5px solid var(--ui-border-color);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.rgc-hero-unit {
-  width: 34px;
-  height: 34px;
-  object-fit: contain;
-}
-
-.rgc-row-copy {
-  flex: 1;
-  min-width: 0;
-}
-
-.rgc-row-title {
-  font-size: 12.5px;
-  font-weight: 900;
-  color: var(--ui-ink);
-  line-height: 1.15;
-}
-
-.rgc-row-desc {
-  margin: 2px 0 0;
-  font-size: 12.2px;
-  font-weight: 700;
-  color: var(--ui-ink-muted);
-  line-height: 1.32;
-}
-
-.rgc-row-desc strong {
-  color: var(--ui-ink);
-  font-weight: 900;
-}
-
-.rgc-power-inline-icon {
-  display: inline-flex;
-  vertical-align: -2px;
-  color: var(--rgc-heraldry, var(--ui-accent));
-  margin-right: 2px;
-}
-
-.rgc-watchout-strip {
-  padding: 8px 11px;
-  border-radius: 10px;
-  background: var(--ui-surface-recessed);
-  border: 1.5px solid var(--ui-gold);
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ui-ink-muted);
-  line-height: 1.3;
-}
-
-.rgc-watchout-strip strong {
-  color: var(--ui-ink);
-  font-weight: 900;
-}
-
-.rgc-modal-footer,
-.codex-v2-guide-footer {
-  flex-shrink: 0;
+.tt-stage-menu {
+  gap: 12px;
   padding-top: 2px;
 }
 
-.rgc-got-it-btn {
-  appearance: none;
+.tt-menu-new-btn {
   width: 100%;
-  min-height: 42px;
-  padding: 9px 14px;
-  border-radius: 11px;
-  background: var(--rgc-heraldry, var(--codex-heraldry, var(--ui-accent)));
-  border: 2px solid var(--ui-border-strong);
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.28);
-  color: #ffffff;
-  font-size: 14.5px;
-  font-weight: 900;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  cursor: pointer;
+  flex: 0 0 auto;
 }
 
-.rgc-got-it-btn:active {
+.tt-menu-new-btn.is-secondary {
+  min-height: 50px;
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  background: var(--ui-surface-elevated);
+  color: var(--ui-ink);
+  border: 2.5px solid var(--ui-border-color);
+  box-shadow:
+    0 4px 0 var(--ui-border-strong),
+    0 6px 14px rgba(0, 0, 0, 0.22),
+    inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.tt-menu-new-btn.is-secondary .icon {
+  width: 20px;
+  height: 20px;
+  color: var(--ui-accent);
+}
+
+[data-faction='orcs'] .tt-menu-new-btn.is-secondary .icon,
+[data-faction='dwarves'] .tt-menu-new-btn.is-secondary .icon {
+  color: var(--ui-gold);
+}
+
+.tt-menu-new-btn.is-secondary:active {
   transform: translateY(2px);
+  box-shadow:
+    0 2px 0 var(--ui-border-strong),
+    inset 0 2px 0 rgba(255, 255, 255, 0.25);
+}
+
+.tt-stage-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-top: -2px;
+}
+
+.tt-stage-back-btn {
+  justify-self: start;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--ui-surface-elevated);
+  border: 2px solid var(--ui-border-color);
+  box-shadow: 0 2px 0 var(--ui-border-strong);
+  color: var(--ui-ink);
+  font-family: var(--font-ui) !important;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform var(--btn-transition), background-color 120ms ease;
+}
+
+.tt-stage-back-btn:hover {
+  background: var(--ui-surface-solid);
+}
+
+.tt-stage-back-btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.tt-stage-title {
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ui-ink-muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tt-stage-header-spacer {
+  justify-self: end;
+}
+
+html.android-webview .tt-menu-new-btn.is-secondary {
+  box-shadow: none !important;
+  border-bottom: 4px solid var(--ui-border-strong) !important;
+}
+
+html.android-webview .tt-stage-back-btn {
+  box-shadow: none !important;
+  border-bottom: 3px solid var(--ui-border-strong) !important;
 }
 
 /* ==========================================================================
-   BOARD-GAME GUIDE MODAL (EL-21 — Opened from Crown Leaderboard)
+   UNIFIED AoE2-STYLE CIVILIZATION GUIDE MODAL
+   (Single shared modal: Start Screen, In-Game Codex, Star-Crown Leaderboard)
    ========================================================================== */
-.guide-intro-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.modal-backdrop.dossier-modal {
+  z-index: 75;
 }
 
-.guide-intro-copy {
-  flex: 1;
+.modal-panel.civ-guide-panel {
+  width: min(560px, 95vw) !important;
+  max-height: min(90dvh, 760px) !important;
+  padding: 14px 18px 16px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+  background: var(--ui-surface) !important;
+  border: 2.5px solid var(--ui-gold) !important;
+  border-radius: 16px !important;
+  color: var(--ui-ink) !important;
+  box-sizing: border-box !important;
+}
+
+.civ-guide-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.civ-guide-topbar-left {
+  display: flex;
+  align-items: center;
   min-width: 0;
 }
 
-.guide-grid-2 {
+.civ-guide-window-kicker {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ui-ink-muted);
+}
+
+.civ-guide-back-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--ui-surface-recessed);
+  border: 1.5px solid var(--ui-border-color);
+  color: var(--ui-ink);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.civ-guide-back-btn:hover {
+  background: var(--ui-surface-elevated);
+}
+
+.civ-guide-close-btn {
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  min-height: 30px !important;
+  flex-shrink: 0;
+}
+
+.civ-guide-tabs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  border-bottom: 1.5px solid var(--ui-hairline);
+  margin-bottom: 12px;
+  flex-shrink: 0;
 }
 
-.guide-box {
-  margin-bottom: 0 !important;
+.civ-guide-tab {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 6px 8px;
+  background: transparent;
+  border: none;
+  border-bottom: 2.5px solid transparent;
+  margin-bottom: -1.5px;
+  color: var(--ui-ink-muted);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color 120ms ease, border-color 120ms ease;
 }
 
-.guide-box .dossier-kicker {
+.civ-guide-tab:hover {
+  color: var(--ui-ink);
+}
+
+.civ-guide-tab.is-active {
+  color: var(--ui-ink);
+  font-weight: 900;
+  border-bottom-color: var(--tab-heraldry, var(--ui-gold));
+}
+
+.civ-guide-tab.is-eliminated {
+  opacity: 0.5;
+}
+
+.civ-guide-tab-crest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.civ-guide-tab-crest .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.civ-guide-tab-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.civ-guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.civ-guide-section {
+  padding: 11px 0;
+  border-top: 1px solid var(--ui-hairline);
+}
+
+.civ-guide-section:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.civ-guide-section:last-child {
+  padding-bottom: 2px;
+}
+
+.civ-guide-identity-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.civ-guide-identity-left {
   display: flex;
   align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.civ-guide-crest {
+  width: 34px !important;
+  height: 34px !important;
+  flex-shrink: 0;
+}
+
+.civ-guide-identity-text {
+  min-width: 0;
+}
+
+.civ-guide-name-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px;
+  line-height: 1.1;
+}
+
+.civ-guide-name {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+  color: var(--ui-ink);
+}
+
+.civ-guide-realm {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ui-ink-muted);
+}
+
+.civ-guide-archetype {
+  margin-top: 2px;
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 700;
+  color: var(--ui-ink-muted);
+  line-height: 1.2;
+}
+
+.civ-guide-status {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-ink-muted);
+  padding-top: 2px;
+  white-space: nowrap;
+}
+
+.civ-guide-status.is-eliminated {
+  opacity: 0.72;
+}
+
+.civ-guide-starts-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.civ-guide-starts-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ui-ink-muted);
+}
+
+.civ-guide-starts-value {
+  font-weight: 800;
+  color: var(--ui-ink);
+}
+
+.civ-guide-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.civ-guide-section-title {
+  margin: 0 0 6px;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--ui-ink-muted);
+}
+
+.civ-guide-section-head .civ-guide-section-title {
+  margin-bottom: 0;
+}
+
+.civ-guide-bonus-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
   gap: 5px;
 }
 
-.guide-box.is-watchout {
-  border-color: var(--ui-gold);
+.civ-guide-bonus-item {
+  position: relative;
+  padding-left: 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.36;
+  color: var(--ui-ink);
 }
 
-.guide-power-line {
+.civ-guide-bonus-item::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  background: var(--civ-heraldry, var(--ui-gold));
+}
+
+.civ-guide-unit-row {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  margin-top: 4px;
+  gap: 12px;
 }
 
-.guide-power-icon {
-  color: var(--guide-heraldry, var(--ui-accent));
+.civ-guide-unit-thumb {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  border-radius: 10px;
+  background: var(--ui-surface-recessed);
+  border: 1px solid var(--ui-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
   margin-top: 2px;
 }
 
-@media (max-width: 420px) {
-  .guide-grid-2 {
-    grid-template-columns: 1fr;
+.civ-guide-unit-img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+
+.civ-guide-unit-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.civ-guide-unit-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.civ-guide-unit-title {
+  font-size: 14.5px;
+  color: var(--ui-ink);
+  line-height: 1.2;
+}
+
+.civ-guide-unit-title strong {
+  font-weight: 900;
+}
+
+.civ-guide-unit-role {
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 600;
+  color: var(--ui-ink-muted);
+}
+
+.civ-guide-unit-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13.5px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-ink);
+  white-space: nowrap;
+}
+
+.civ-guide-unit-stats {
+  font-size: 12.2px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-ink-muted);
+  line-height: 1.25;
+}
+
+.civ-guide-traits-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.civ-trait-chip {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: transparent;
+  border: 1px solid var(--ui-border-color);
+  color: var(--ui-ink-muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.civ-trait-chip.is-signature {
+  color: var(--ui-ink);
+  border-color: var(--civ-heraldry, var(--ui-gold));
+}
+
+.civ-trait-chip:hover,
+.civ-trait-chip.is-active {
+  background: var(--ui-surface-recessed);
+  border-color: var(--civ-heraldry, var(--ui-gold));
+  color: var(--ui-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .civ-trait-chip[data-tooltip]:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    z-index: 20;
+    width: max-content;
+    max-width: 240px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: var(--ui-surface-solid);
+    border: 1px solid var(--ui-border-strong);
+    color: var(--ui-ink);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: normal;
+    text-align: left;
+    white-space: normal;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    pointer-events: none;
+  }
+}
+
+.civ-trait-detail {
+  margin-top: 3px;
+  padding: 5px 8px;
+  border-left: 2px solid var(--civ-heraldry, var(--ui-gold));
+  background: var(--ui-surface-recessed);
+  border-radius: 0 6px 6px 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.32;
+  color: var(--ui-ink);
+}
+
+.civ-trait-detail strong {
+  font-weight: 900;
+}
+
+.civ-guide-signature-note {
+  margin: 2px 0 0;
+  font-size: 12.8px;
+  font-weight: 600;
+  line-height: 1.32;
+  color: var(--ui-ink);
+}
+
+.civ-guide-signature-note strong {
+  font-weight: 900;
+  color: var(--civ-heraldry, var(--ui-ink));
+}
+
+.civ-guide-power-cadence {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ui-ink-muted);
+}
+
+.civ-guide-power-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.civ-guide-power-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--civ-heraldry, var(--ui-gold));
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.civ-guide-power-text {
+  margin: 0;
+  font-size: 13.2px;
+  font-weight: 600;
+  line-height: 1.36;
+  color: var(--ui-ink);
+}
+
+.civ-guide-power-text strong {
+  font-weight: 900;
+}
+
+@media (max-width: 767px) {
+  .modal-backdrop.dossier-modal {
+    align-items: center;
+    padding: calc(var(--safe-top) + 12px) 10px calc(var(--safe-bottom) + 12px);
+  }
+
+  .modal-panel.civ-guide-panel {
+    width: min(560px, 100%) !important;
+    max-height: min(90dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px)) !important;
+    border-radius: 16px !important;
+    border-bottom: 2.5px solid var(--ui-gold) !important;
+    padding: 12px 14px 14px !important;
+  }
+
+  .civ-guide-panel .sheet-handle {
+    display: none;
+  }
+
+  .civ-guide-tab {
+    gap: 4px;
+    padding: 6px 3px 7px;
+    font-size: 12px;
+  }
+
+  .civ-guide-tab-crest {
+    width: 17px;
+    height: 17px;
+  }
+
+  .civ-guide-tab-crest .icon {
+    width: 10px;
+    height: 10px;
+  }
+
+  .civ-guide-name {
+    font-size: 17.5px;
+  }
+
+  .civ-guide-bonus-item {
+    font-size: 13px;
   }
 }
 
@@ -3621,7 +4011,7 @@ html.android-webview .chronicle-alderwick-avatar {
   flex-shrink: 0;
 }
 
-.codex-v2-guide-btn {
+.codex-v2-civ-guide-btn {
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -3629,30 +4019,28 @@ html.android-webview .chronicle-alderwick-avatar {
   height: 30px;
   padding: 0 10px;
   border-radius: 10px;
-  background: linear-gradient(180deg, #f6d57a 0%, #e0ab3c 100%);
-  border: 1.5px solid #9e6b12;
-  box-shadow: 0 2px 0 #7a5009;
-  color: #3a2304;
+  background: var(--ui-surface-elevated);
+  border: 1.5px solid var(--ui-gold);
+  box-shadow: 0 2px 0 var(--ui-border-strong);
+  color: var(--ui-ink);
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
 }
 
-.codex-v2-guide-btn:active {
+.codex-v2-civ-guide-btn:hover {
+  background: var(--ui-surface-solid);
+}
+
+.codex-v2-civ-guide-btn:active {
   transform: translateY(1px);
   box-shadow: none;
 }
 
-.codex-v2-guide-btn.is-active {
-  background: var(--ui-surface-elevated);
-  border-color: var(--ui-border-strong);
-  box-shadow: 0 2px 0 var(--ui-border-color);
-  color: var(--ui-ink);
-}
-
-.codex-v2-guide-body {
-  padding: 2px 1px 6px;
+.codex-v2-civ-guide-btn .icon {
+  color: var(--ui-gold);
+  flex-shrink: 0;
 }
 
 .codex-v2-stars-pill {
@@ -4561,13 +4949,12 @@ html.android-webview .chronicle-alderwick-avatar {
 
 /* Android WebView Safety Overrides for Codex & Start/Guide UI */
 html.android-webview .tt-opt2-card,
-html.android-webview .tt-how-to-play-btn,
-html.android-webview .tt-guide-overlay,
-html.android-webview .rgc-modal-panel,
-html.android-webview .rgc-card-row,
-html.android-webview .rgc-got-it-btn,
+html.android-webview .tt-civ-guide-btn,
+html.android-webview .civ-guide-panel,
+html.android-webview .civ-guide-back-btn,
+html.android-webview .civ-trait-chip,
 html.android-webview .codex-v2-panel,
-html.android-webview .codex-v2-guide-btn,
+html.android-webview .codex-v2-civ-guide-btn,
 html.android-webview .codex-tab-btn,
 html.android-webview .codex-tree-col,
 html.android-webview .codex-pic-tile,

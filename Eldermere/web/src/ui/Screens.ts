@@ -9,7 +9,7 @@ import {
 import { ALL_FACTIONS, FACTION_DEFINITIONS, UNIT_DEFINITIONS } from '../game/data';
 import type { Difficulty, FactionId, GameState, MapSize, PlayerAge, PlayerId } from '../game/types';
 import { mountAlderwickDialogue } from './AlderwickSpeech';
-import { renderRealmGuideModalPanel } from './RealmGuideCard';
+import { FactionDossierModal } from './FactionDossierModal';
 import { renderStarCrownVictory } from './StarCrown';
 import {
   ALDERWICK_FULL_TITLE,
@@ -32,11 +32,15 @@ export interface StartGameOptions {
   mapSize: MapSize;
 }
 
+export type TitleScreenStage = 'menu' | 'civ-picker';
+
 export interface TitleScreenCallbacks {
   onStartGame: (options: StartGameOptions) => void;
   onResumeGame?: () => void;
   onSelectFaction?: (faction: FactionId) => void;
+  onOpenCivGuide?: (faction: FactionId) => void;
   onToggleMute?: () => void;
+  isOverlayOpen?: () => boolean;
 }
 
 export interface ScoreBreakdown {
@@ -102,19 +106,10 @@ export function nextDifficulty(difficulty: Difficulty): Difficulty {
   return DIFFICULTY_CYCLE[(idx + 1) % DIFFICULTY_CYCLE.length];
 }
 
-/** Crisp 1-line plain-English realm blurb for the Option 2 Start Screen strip (matches Slide 7) */
-const START_STRIP_BLURB: Record<FactionId, string> = {
-  humans: 'Fast road builders who grow rich, connected cities.',
-  orcs: 'Fierce raiders who earn stars from battles and burned towns.',
-  elves: 'Forest archers who glide through trees and learn skills for less.',
-  dwarves: 'Mountain builders with deep mines and unbreakable shields.',
-};
-
 function renderStartShowcaseStrip(factionId: FactionId): string {
   const activeDef = FACTION_DEFINITIONS[factionId];
   const uniqueUnit = UNIT_DEFINITIONS[activeDef.uniqueUnit];
   const startUnit = UNIT_DEFINITIONS[activeDef.startingUnit];
-  const blurb = START_STRIP_BLURB[factionId];
 
   const unitVisualHtml = renderUnitThumbOrIcon(
     startUnit.type,
@@ -125,24 +120,23 @@ function renderStartShowcaseStrip(factionId: FactionId): string {
 
   return `
     <div class="tt-opt2-row">
-      <div class="tt-champion-frame" title="${esc(startUnit.name)} · Hero: ${esc(uniqueUnit.name)}">
+      <div class="tt-champion-frame" title="${esc(startUnit.name)} · Unique Unit: ${esc(uniqueUnit.name)}">
         ${unitVisualHtml}
       </div>
       <div class="tt-opt2-copy">
         <div class="tt-showcase-realm">${esc(activeDef.realm)}</div>
-        <p class="tt-opt2-blurb">${esc(blurb)}</p>
+        <div class="tt-showcase-archetype">${esc(activeDef.guide.archetype)}</div>
       </div>
+      <button
+        type="button"
+        class="tt-civ-guide-btn"
+        data-action="open-guide"
+        aria-label="Open Civ Guide for ${esc(activeDef.name)}"
+      >
+        ${renderIcon('codex', 'icon icon-xs')}
+        <span>Civ Guide</span>
+      </button>
     </div>
-    <button
-      type="button"
-      class="tt-how-to-play-btn"
-      data-action="open-guide"
-      aria-label="How ${esc(activeDef.name)} Play"
-    >
-      ${renderIcon('codex', 'icon icon-sm')}
-      <span>How They Play</span>
-      ${renderIcon('chevronRight', 'icon icon-xs')}
-    </button>
   `;
 }
 
@@ -187,27 +181,30 @@ function renderConfettiHtml(heraldryColor: string): string {
 }
 
 export class TitleScreen {
+  private readonly container: HTMLElement;
   private readonly root: HTMLElement;
   private readonly railEl: HTMLElement;
   private readonly muteBtn: HTMLButtonElement;
-  private readonly guideOverlayEl: HTMLElement;
   private readonly callbacks: TitleScreenCallbacks;
   private readonly unsubscribeMuteChange: () => void;
   private readonly onKeyDown: (e: KeyboardEvent) => void;
+  private fallbackGuideModal: FactionDossierModal | null = null;
+  private stage: TitleScreenStage = 'menu';
   private selectedFaction: FactionId = 'humans';
   private difficulty: Difficulty = 'normal';
   private mapSize: MapSize = 16;
   private savedCampaign: SavedCampaignSummary | null = null;
-  private guideOpen = false;
   private dwarfResetTaps = 0;
   private lastDwarfTapMs = 0;
   private isResettingState = false;
 
   constructor(container: HTMLElement, callbacks: TitleScreenCallbacks) {
+    this.container = container;
     this.callbacks = callbacks;
     this.root = document.createElement('div');
     this.root.className = 'title-screen hidden';
     this.root.setAttribute('data-faction', this.selectedFaction);
+    this.root.setAttribute('data-stage', this.stage);
 
     this.muteBtn = document.createElement('button');
     this.muteBtn.type = 'button';
@@ -233,23 +230,12 @@ export class TitleScreen {
     this.railEl.setAttribute('aria-label', 'Campaign Setup');
     this.root.appendChild(this.railEl);
 
-    this.guideOverlayEl = document.createElement('div');
-    this.guideOverlayEl.className = 'modal-backdrop tt-guide-overlay hidden';
-    this.guideOverlayEl.setAttribute('role', 'dialog');
-    this.guideOverlayEl.setAttribute('aria-modal', 'true');
-    this.guideOverlayEl.setAttribute('aria-label', 'Realm Play Guide');
-    this.guideOverlayEl.addEventListener('click', (e) => {
-      if (e.target === this.guideOverlayEl) {
-        this.closeGuideOverlay();
-      }
-    });
-    this.root.appendChild(this.guideOverlayEl);
-
     this.onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && this.guideOpen) {
-        e.stopPropagation();
-        this.closeGuideOverlay();
-      }
+      if (e.key !== 'Escape') return;
+      if (!this.isVisible() || this.stage !== 'civ-picker') return;
+      if (this.fallbackGuideModal?.isOpen() || this.callbacks.isOverlayOpen?.()) return;
+      e.stopPropagation();
+      this.returnToMenu();
     };
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.onKeyDown);
@@ -263,6 +249,35 @@ export class TitleScreen {
     return this.selectedFaction;
   }
 
+  public getStage(): TitleScreenStage {
+    return this.stage;
+  }
+
+  public isVisible(): boolean {
+    return !this.root.classList.contains('hidden');
+  }
+
+  public openCivPicker(): void {
+    this.setStage('civ-picker', true);
+  }
+
+  public returnToMenu(): void {
+    this.setStage('menu', true);
+  }
+
+  public handleBack(): boolean {
+    if (!this.isVisible()) return false;
+    if (this.fallbackGuideModal?.isOpen()) {
+      this.fallbackGuideModal.close();
+      return true;
+    }
+    if (this.stage === 'civ-picker') {
+      this.setStage('menu', true);
+      return true;
+    }
+    return false;
+  }
+
   public setSavedCampaign(summary: SavedCampaignSummary | null): void {
     this.savedCampaign = summary;
     this.syncResumeBanner();
@@ -272,15 +287,17 @@ export class TitleScreen {
     this.dwarfResetTaps = 0;
     this.lastDwarfTapMs = 0;
     this.isResettingState = false;
-    this.closeGuideOverlay(true);
+    this.stage = 'menu';
+    this.fallbackGuideModal?.close();
     this.root.classList.remove('hidden');
     this.syncMuteButton(audioManager.isMuted());
+    this.syncStage();
     this.syncSelectionState();
     audioManager.playMusic('civ-select');
   }
 
   public hide(): void {
-    this.closeGuideOverlay(true);
+    this.fallbackGuideModal?.close();
     this.root.classList.add('hidden');
   }
 
@@ -288,38 +305,49 @@ export class TitleScreen {
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.onKeyDown);
     }
+    this.fallbackGuideModal?.destroy();
+    this.fallbackGuideModal = null;
     this.unsubscribeMuteChange();
     this.root.remove();
   }
 
-  private openGuideOverlay(): void {
-    this.guideOpen = true;
-    this.renderGuideOverlay();
-    this.guideOverlayEl.classList.remove('hidden');
+  private setStage(nextStage: TitleScreenStage, withFeedback = false): void {
+    if (this.stage === nextStage) return;
+    this.stage = nextStage;
+    this.dwarfResetTaps = 0;
+    this.lastDwarfTapMs = 0;
+    this.syncStage();
+    if (withFeedback) {
+      triggerAndroidHaptic('tap');
+      if (!audioManager.isMuted()) {
+        audioManager.playSfx((ctx) => playUiTap(ctx));
+      }
+    }
+  }
+
+  private syncStage(): void {
+    this.root.setAttribute('data-stage', this.stage);
+    const menuPanel = this.root.querySelector<HTMLElement>('[data-stage-panel="menu"]');
+    const civPanel = this.root.querySelector<HTMLElement>('[data-stage-panel="civ-picker"]');
+    menuPanel?.classList.toggle('hidden', this.stage !== 'menu');
+    civPanel?.classList.toggle('hidden', this.stage !== 'civ-picker');
+  }
+
+  private handleOpenCivGuide(): void {
     if (!audioManager.isMuted()) {
       audioManager.playSfx((ctx) => playUiTap(ctx));
     }
-  }
-
-  private closeGuideOverlay(silent = false): void {
-    if (!this.guideOpen) return;
-    this.guideOpen = false;
-    this.guideOverlayEl.classList.add('hidden');
-    if (!silent && !audioManager.isMuted()) {
-      audioManager.playSfx((ctx) => playUiTap(ctx));
+    if (this.callbacks.onOpenCivGuide) {
+      this.callbacks.onOpenCivGuide(this.selectedFaction);
+      return;
     }
-  }
-
-  private renderGuideOverlay(): void {
-    this.guideOverlayEl.innerHTML = renderRealmGuideModalPanel({
-      factionId: this.selectedFaction,
-      closeButtonLabel: 'Got It — Back to Map',
-    });
-    this.guideOverlayEl
-      .querySelectorAll<HTMLButtonElement>('[data-action="close-guide"]')
-      .forEach((btn) => {
-        btn.addEventListener('click', () => this.closeGuideOverlay());
+    // Standalone fallback when TitleScreen is mounted outside AppController
+    if (!this.fallbackGuideModal) {
+      this.fallbackGuideModal = new FactionDossierModal(this.container, {
+        onClose: () => {},
       });
+    }
+    this.fallbackGuideModal.open({ origin: 'title' }, this.selectedFaction);
   }
 
   private syncMuteButton(muted: boolean): void {
@@ -363,50 +391,85 @@ export class TitleScreen {
         <h1 class="rail-title">Chronicles of Eldermere</h1>
       </header>
       <div class="tt-start-console">
-        <div class="faction-emblem-strip" role="group" aria-label="Select Civilization">
-          ${emblemTabsHtml}
+        <div class="tt-stage-panel tt-stage-menu${this.stage === 'menu' ? '' : ' hidden'}" data-stage-panel="menu">
+          <div class="tt-resume-slot hidden" data-resume-slot="true"></div>
+
+          <button type="button" class="tt-play-btn tt-menu-new-btn" data-action="new-game">
+            ${renderIcon('playSword', 'icon')}
+            <span>New Game</span>
+          </button>
         </div>
 
-        <section
-          class="tt-faction-showcase tt-opt2-card"
-          data-showcase-active="true"
-          aria-live="polite"
-        >
-          ${renderStartShowcaseStrip(this.selectedFaction)}
-        </section>
+        <div class="tt-stage-panel tt-stage-civ${this.stage === 'civ-picker' ? '' : ' hidden'}" data-stage-panel="civ-picker">
+          <div class="tt-stage-header">
+            <button
+              type="button"
+              class="tt-stage-back-btn"
+              data-action="back-to-menu"
+              aria-label="Back to Start Menu"
+            >
+              <span aria-hidden="true">&larr;</span>
+              <span>Back</span>
+            </button>
+            <div class="tt-stage-title">Choose Civilization</div>
+            <span class="tt-stage-header-spacer" aria-hidden="true"></span>
+          </div>
 
-        <div class="tt-resume-slot hidden" data-resume-slot="true"></div>
+          <div class="faction-emblem-strip" role="group" aria-label="Select Civilization">
+            ${emblemTabsHtml}
+          </div>
 
-        <div class="tt-start-actions">
-          <button
-            type="button"
-            class="tt-cycle-btn"
-            data-cycle-difficulty="true"
-            title="Switch AI Difficulty (Easy / Normal / Hard)"
-            aria-label="AI Difficulty: ${diffLabel}"
+          <section
+            class="tt-faction-showcase tt-opt2-card"
+            data-showcase-active="true"
+            aria-live="polite"
           >
-            <span class="tt-cycle-medallion" aria-hidden="true">${renderIcon('helm', 'icon')}</span>
-            <span class="tt-cycle-label" data-difficulty-label="true">${diffLabel}</span>
-          </button>
+            ${renderStartShowcaseStrip(this.selectedFaction)}
+          </section>
 
-          <button
-            type="button"
-            class="tt-cycle-btn"
-            data-cycle-mapsize="true"
-            title="Switch Map Size (16×16 / 18×18)"
-            aria-label="Map Size: ${mapLabel}"
-          >
-            <span class="tt-cycle-medallion" aria-hidden="true">${renderIcon('mapGrid', 'icon')}</span>
-            <span class="tt-cycle-label" data-mapsize-label="true">${mapLabel}</span>
-          </button>
+          <div class="tt-start-actions">
+            <button
+              type="button"
+              class="tt-cycle-btn"
+              data-cycle-difficulty="true"
+              title="Switch AI Difficulty (Easy / Normal / Hard)"
+              aria-label="AI Difficulty: ${diffLabel}"
+            >
+              <span class="tt-cycle-medallion" aria-hidden="true">${renderIcon('helm', 'icon')}</span>
+              <span class="tt-cycle-label" data-difficulty-label="true">${diffLabel}</span>
+            </button>
 
-          <button type="button" class="tt-play-btn" data-action="begin">
-            ${renderIcon('playSword', 'icon')}
-            <span data-begin-label="true">Play</span>
-          </button>
+            <button
+              type="button"
+              class="tt-cycle-btn"
+              data-cycle-mapsize="true"
+              title="Switch Map Size (16×16 / 18×18)"
+              aria-label="Map Size: ${mapLabel}"
+            >
+              <span class="tt-cycle-medallion" aria-hidden="true">${renderIcon('mapGrid', 'icon')}</span>
+              <span class="tt-cycle-label" data-mapsize-label="true">${mapLabel}</span>
+            </button>
+
+            <button type="button" class="tt-play-btn" data-action="begin">
+              ${renderIcon('playSword', 'icon')}
+              <span data-begin-label="true">Play</span>
+            </button>
+          </div>
         </div>
       </div>
     `;
+
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="new-game"]')
+      ?.addEventListener('click', () => {
+        this.openCivPicker();
+      });
+
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="back-to-menu"]')
+      ?.addEventListener('click', () => {
+        this.returnToMenu();
+      });
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-faction-pick]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -468,13 +531,14 @@ export class TitleScreen {
     });
 
     this.bindGuideTrigger();
+    this.syncStage();
   }
 
   private bindGuideTrigger(): void {
     this.root
       .querySelector<HTMLButtonElement>('[data-action="open-guide"]')
       ?.addEventListener('click', () => {
-        this.openGuideOverlay();
+        this.handleOpenCivGuide();
       });
   }
 
@@ -489,9 +553,6 @@ export class TitleScreen {
     if (showcaseEl) {
       showcaseEl.innerHTML = renderStartShowcaseStrip(this.selectedFaction);
       this.bindGuideTrigger();
-    }
-    if (this.guideOpen) {
-      this.renderGuideOverlay();
     }
     const diffLabel = formatDifficultyLabel(this.difficulty);
     const diffEl = this.root.querySelector<HTMLElement>('[data-difficulty-label]');
@@ -509,13 +570,15 @@ export class TitleScreen {
 
   private syncResumeBanner(): void {
     const slot = this.root.querySelector<HTMLElement>('[data-resume-slot]');
+    const newGameBtn = this.root.querySelector<HTMLButtonElement>('[data-action="new-game"]');
     const beginLabel = this.root.querySelector<HTMLElement>('[data-begin-label]');
+    if (beginLabel) beginLabel.textContent = 'Play';
     if (!slot) return;
 
     if (!this.savedCampaign || !this.callbacks.onResumeGame) {
       slot.classList.add('hidden');
       slot.innerHTML = '';
-      if (beginLabel) beginLabel.textContent = 'Play';
+      newGameBtn?.classList.remove('is-secondary');
       return;
     }
 
@@ -529,12 +592,13 @@ export class TitleScreen {
 
     slot.classList.remove('hidden');
     slot.innerHTML = `
-      <div class="tt-resume-card">
+      <div class="tt-resume-card" data-resume-card="true">
         <div class="tt-resume-meta">
           <span class="tt-resume-crest" style="background: ${heraldry};" aria-hidden="true">
             ${renderFactionCrest(saved.faction, 'icon icon-crest-sm')}
           </span>
           <div class="tt-resume-text">
+            <span class="tt-resume-eyebrow">Resume Game</span>
             <span class="tt-resume-title">${esc(def.name)} · ${esc(def.realm)}</span>
             <span class="tt-resume-sub">${esc(diffLabel)} · ${esc(citiesLabel)} · ${esc(crownLabel)}</span>
           </div>
@@ -545,10 +609,15 @@ export class TitleScreen {
         </button>
       </div>
     `;
-    slot.querySelector<HTMLButtonElement>('[data-action="resume"]')?.addEventListener('click', () => {
+    const resumeBtn = slot.querySelector<HTMLButtonElement>('[data-action="resume"]');
+    resumeBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
       this.callbacks.onResumeGame?.();
     });
-    if (beginLabel) beginLabel.textContent = 'New Game';
+    slot.querySelector<HTMLElement>('[data-resume-card]')?.addEventListener('click', () => {
+      this.callbacks.onResumeGame?.();
+    });
+    newGameBtn?.classList.add('is-secondary');
   }
 }
 

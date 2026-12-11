@@ -135,8 +135,18 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
 
     for (const faction of ALL_FACTIONS) {
       const def = FACTION_DEFINITIONS[faction];
-      const cardText = Object.values(def.summaryCard).join(' ');
-      expect(cardText).not.toMatch(bannedJargon);
+      const guideText = [
+        def.guide.archetype,
+        def.guide.startsWith,
+        ...def.guide.bonuses,
+        def.guide.uniqueUnitRole,
+        def.guide.signatureTraitNote,
+        def.guide.superpower.name,
+        def.guide.superpower.effect,
+        def.guide.superpower.cadence,
+      ].join(' ');
+      expect(guideText).not.toMatch(bannedJargon);
+      expect(def.guide.bonuses).toHaveLength(4);
 
       const techs = getFactionTechs(faction);
       expect(techs).toHaveLength(14);

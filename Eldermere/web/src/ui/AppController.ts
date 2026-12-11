@@ -104,7 +104,11 @@ import {
 import { AgeUpModal } from './AgeUpModal';
 import { CityRewardModal } from './CityRewardModal';
 import { DefeatNoticeModal } from './DefeatNoticeModal';
-import { FactionDossierModal, type FactionDossierModalViewModel } from './FactionDossierModal';
+import {
+  FactionDossierModal,
+  type FactionDossierModalViewModel,
+  type FactionDossierOrigin,
+} from './FactionDossierModal';
 import { LeaderboardModal, type LeaderboardModalViewModel } from './LeaderboardModal';
 import {
   GameOverOverlay,
@@ -271,9 +275,13 @@ export class AppController {
         this.applyFactionTheme(faction);
         this.focusTitleOnFaction(faction, false);
       },
+      onOpenCivGuide: (faction) => {
+        this.openFactionDossier(faction, 'title');
+      },
       onToggleMute: () => {
         audioManager.toggleMute();
       },
+      isOverlayOpen: () => this.factionDossierModal.isOpen(),
     });
 
     this.gameOverOverlay = new GameOverOverlay(this.hudRoot, {
@@ -326,6 +334,9 @@ export class AppController {
       onResearch: (techId) => {
         void this.handleHumanAction({ type: 'RESEARCH_TECH', techId });
       },
+      onOpenCivGuide: (faction) => {
+        this.openFactionDossier(faction, 'codex');
+      },
       onClose: () => {
         this.resumeSceneAfterOpaqueSheet();
       },
@@ -365,9 +376,8 @@ export class AppController {
     });
 
     this.factionDossierModal = new FactionDossierModal(this.hudRoot, {
-      onBack: () => {
-        this.factionDossierModal.close();
-        this.openLeaderboardModal();
+      onBack: (origin) => {
+        this.handleFactionDossierBack(origin);
       },
       onClose: () => {
         this.resumeSceneAfterOpaqueSheet();
@@ -377,7 +387,7 @@ export class AppController {
     this.leaderboardModal = new LeaderboardModal(this.hudRoot, {
       onSelectFaction: (faction) => {
         this.leaderboardModal.close();
-        this.openFactionDossier(faction);
+        this.openFactionDossier(faction, 'crown');
       },
       onEndTutorial: () => {
         triggerAndroidHaptic('tap');
@@ -525,8 +535,7 @@ export class AppController {
       return true;
     }
     if (this.factionDossierModal.isOpen()) {
-      this.factionDossierModal.close();
-      this.openLeaderboardModal();
+      this.handleFactionDossierBack(this.factionDossierModal.getOrigin());
       return true;
     }
     if (this.leaderboardModal.isOpen()) {
@@ -554,6 +563,9 @@ export class AppController {
     if (this.selectedCoord !== null) {
       this.clearSelection();
       triggerAndroidHaptic('tap');
+      return true;
+    }
+    if (this.titleScreen.handleBack()) {
       return true;
     }
     return false;
@@ -901,7 +913,7 @@ export class AppController {
         } else if (this.techModal.isOpen()) {
           this.techModal.close();
         } else if (this.factionDossierModal.isOpen()) {
-          this.factionDossierModal.close();
+          this.handleFactionDossierBack(this.factionDossierModal.getOrigin());
         } else if (this.leaderboardModal.isOpen()) {
           this.leaderboardModal.close();
         } else if (this.isSuperpowerTargeting) {
@@ -2924,13 +2936,31 @@ export class AppController {
     this.sceneManager?.setObscured?.(false);
   }
 
-  private openFactionDossier(focusFaction?: FactionId): void {
+  private handleFactionDossierBack(origin: FactionDossierOrigin): void {
+    this.factionDossierModal.close();
+    if (origin === 'crown') {
+      this.openLeaderboardModal();
+    } else if (origin === 'codex') {
+      this.openTechModal();
+    }
+  }
+
+  private openFactionDossier(
+    focusFaction?: FactionId,
+    origin: FactionDossierOrigin = 'crown',
+  ): void {
+    if (origin === 'title') {
+      triggerAndroidHaptic('tap');
+      this.pauseSceneBehindOpaqueSheet();
+      this.factionDossierModal.open({ origin: 'title' }, focusFaction);
+      return;
+    }
     if (!this.state || this.state.phase !== 'playing') return;
     triggerAndroidHaptic('tap');
     this.cancelSuperpowerTargeting();
     this.techModal.close();
     this.leaderboardModal.close();
-    const vm = this.buildFactionDossierViewModel();
+    const vm = this.buildFactionDossierViewModel(origin);
     if (vm) {
       this.pauseSceneBehindOpaqueSheet();
       this.factionDossierModal.open(vm, focusFaction);
@@ -3094,13 +3124,16 @@ export class AppController {
     this.rewardToastEl.classList.add('hidden');
   }
 
-  private buildFactionDossierViewModel(): FactionDossierModalViewModel | null {
+  private buildFactionDossierViewModel(
+    origin?: FactionDossierOrigin,
+  ): FactionDossierModalViewModel | null {
     if (!this.state) return null;
     const human = getPlayer(this.state, this.humanPlayerId);
     if (!human) return null;
     return {
       humanPlayer: human,
       allPlayers: this.state.players,
+      origin,
     };
   }
 

@@ -868,7 +868,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       topBar.destroy();
     });
 
-    it('embeds a 1-tap Realm Guide inside TechModal that toggles cleanly back to Skills', () => {
+    it('triggers unified Civ Guide from Codex header instead of swapping to an embedded guide view', () => {
       installMockDom();
       const state = createGame({
         humanFaction: 'humans',
@@ -879,8 +879,10 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       });
       const human = state.players.find((p) => p.isHuman)!;
       const container = new MockElement();
+      const onOpenCivGuide = vi.fn();
       const modal = new TechModal(container as unknown as HTMLElement, {
         onResearch: vi.fn(),
+        onOpenCivGuide,
         onClose: vi.fn(),
       });
       modal.open({
@@ -891,30 +893,22 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       });
 
       const root = container.children[0];
-      expect(root.innerHTML).toContain('data-action="toggle-guide"');
+      expect(root.innerHTML).toContain('data-action="open-civ-guide"');
+      expect(root.innerHTML).toContain('Civ Guide');
       expect(root.innerHTML).toContain('codex-pic-tile');
+      expect(root.innerHTML).not.toContain('data-action="toggle-guide"');
+      expect(root.innerHTML).not.toContain('data-codex-guide-body');
 
-      // Tap Guide -> displays full plain-English Board-Game Realm Guide inside Codex
-      const openGuideBtn = root.querySelector('[data-action="toggle-guide"]');
+      // Tap Civ Guide -> delegates to unified 4-civ modal with player's faction
+      const openGuideBtn = root.querySelector('[data-action="open-civ-guide"]');
       expect(openGuideBtn).not.toBeNull();
       openGuideBtn!.dispatch('click');
-      expect(root.innerHTML).toContain('data-codex-guide-body="true"');
-      expect(root.innerHTML).toContain('Starting Advantage');
-      expect(root.innerHTML).toContain('How You Earn Stars');
-      expect(root.innerHTML).toContain('How Cities Grow');
-      expect(root.innerHTML).toContain('Signature Hero');
-      expect(root.innerHTML).toContain('Back to Codex Skills');
-
-      // Tap Back/Skills -> returns cleanly to the 12-tile Skills grid
-      const backBtn = root.querySelector('[data-action="toggle-guide"]');
-      expect(backBtn).not.toBeNull();
-      backBtn!.dispatch('click');
-      expect(root.innerHTML).toContain('data-codex-grid-body="true"');
-      expect(root.innerHTML).toContain('codex-pic-tile');
+      expect(onOpenCivGuide).toHaveBeenCalledTimes(1);
+      expect(onOpenCivGuide).toHaveBeenCalledWith('humans');
       modal.destroy();
     });
 
-    it('renders Option 2 Start Screen with compact strip, gold How They Play button, and dismissible Guide overlay', () => {
+    it('renders compact Start Screen with archetype subtitle and Civ Guide button opening unified 4-civ modal', () => {
       installMockDom();
       const container = new MockElement();
       const titleScreen = new TitleScreen(container as unknown as HTMLElement, {
@@ -923,29 +917,36 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
 
       const root = container.children[0];
       const rail = root.children[1];
-      const overlay = root.children[2];
 
-      // Compact Option 2 strip + prominent gold How They Play button (no old tall 4-box inline grid)
+      // Compact Start Screen strip: realm name + AoE archetype subtitle + clean Civ Guide button
       expect(rail.innerHTML).toContain('tt-opt2-card');
-      expect(rail.innerHTML).toContain('How They Play');
+      expect(rail.innerHTML).toContain('Valoria &amp; Sunmark');
+      expect(rail.innerHTML).toContain('Cavalry &amp; Roads Civilization');
+      expect(rail.innerHTML).toContain('Civ Guide');
       expect(rail.innerHTML).toContain('data-action="open-guide"');
+      expect(rail.innerHTML).not.toContain('How They Play');
       expect(rail.innerHTML).not.toContain('tt-summary-grid');
-      expect(overlay.classList.contains('hidden')).toBe(true);
 
-      // Tap "How They Play" -> Guide Card overlay opens
-      const howBtn = rail.querySelector('[data-action="open-guide"]');
-      expect(howBtn).not.toBeNull();
-      howBtn!.dispatch('click');
-      expect(overlay.classList.contains('hidden')).toBe(false);
-      expect(overlay.innerHTML).toContain('Humans Guide');
-      expect(overlay.innerHTML).toContain('Starting Advantage');
-      expect(overlay.innerHTML).toContain('Got It — Back to Map');
+      // Tap "Civ Guide" -> unified 4-civ AoE Civ Guide modal opens to Humans with all 4 tabs
+      const guideBtn = rail.querySelector('[data-action="open-guide"]');
+      expect(guideBtn).not.toBeNull();
+      guideBtn!.dispatch('click');
 
-      // Tap close -> Guide Card overlay dismisses cleanly back to Start Screen
-      const closeBtn = overlay.querySelector('[data-action="close-guide"]');
+      const modalRoot = container.children[1];
+      expect(modalRoot).toBeDefined();
+      expect(modalRoot.classList.contains('hidden')).toBe(false);
+      expect(modalRoot.innerHTML).toContain('data-civ-guide="true"');
+      expect(modalRoot.innerHTML).toContain('Civilization Bonuses');
+      expect(modalRoot.innerHTML).toContain('Unique Unit');
+      expect(modalRoot.innerHTML).toContain('Age III Superpower');
+      expect(modalRoot.innerHTML).toContain('data-dossier-faction="orcs"');
+      expect(modalRoot.innerHTML).not.toContain('Got It');
+
+      // Tap close -> dismisses cleanly back to Start Screen
+      const closeBtn = modalRoot.querySelector('[data-action="close"]');
       expect(closeBtn).not.toBeNull();
       closeBtn!.dispatch('click');
-      expect(overlay.classList.contains('hidden')).toBe(true);
+      expect(modalRoot.classList.contains('hidden')).toBe(true);
       titleScreen.destroy();
     });
   });
