@@ -519,7 +519,7 @@ function createUnitEntity(
 
 export function createGame(config: GameConfig): GameState {
   const seed = normalizeSeed(config.seed);
-  const generated = generateMap(config.mapSize, seed);
+  const generated = generateMap(config.mapSize, seed, config.mapType);
 
   // Place human faction first so activePlayerIndex 0 is always the human player
   const factionOrder: FactionId[] = [
@@ -549,8 +549,12 @@ export function createGame(config: GameConfig): GameState {
     };
   });
 
+  const resolvedConfig: GameConfig = generated.mapType
+    ? { ...config, mapType: generated.mapType }
+    : { ...config };
+
   const state: GameState = {
-    config: { ...config },
+    config: resolvedConfig,
     mapSize: config.mapSize,
     turn: 1,
     activePlayerIndex: 0,

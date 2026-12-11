@@ -304,33 +304,6 @@
   object-fit: contain;
 }
 
-.lwa-crown-layer.is-dormant {
-  opacity: 0.72;
-}
-
-.lwa-crown-layer.is-ignited {
-  opacity: 1;
-  transform: scale(1.04);
-  transition: transform 0.25s var(--lwa-ease-bounce), opacity 0.2s ease;
-}
-
-.lwa-crown-gem-tag {
-  position: absolute;
-  left: 50%;
-  bottom: -10px;
-  transform: translateX(-50%);
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: rgba(11, 17, 32, 0.92);
-  border: 1.5px solid var(--lwa-jewel-mid);
-  color: #fff6cf;
-  font-size: 9.5px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
 /* ==========================================================================
    Shared Circular Utility Button & Soon Pip (Zero Blur)
    ========================================================================== */
@@ -857,14 +830,24 @@
    STAGE 2: UNCLUTTERED REALM CHARTER DOCK (Bottom of Civ Selection)
    ========================================================================== */
 
-.lwa-charter {
+.lwa-civ-dock {
   position: absolute;
   left: calc(16px + var(--safe-left));
   right: calc(16px + var(--safe-right));
   bottom: calc(14px + var(--safe-bottom));
   z-index: 16;
-  max-width: 1020px;
+  max-width: 880px;
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.lwa-charter {
+  position: relative;
+  width: 100%;
   padding: 12px 16px;
   border-radius: 24px;
   background: var(--lwa-surface-grad);
@@ -875,9 +858,10 @@
     0 5px 0 var(--lwa-border-strong),
     0 16px 32px rgba(5, 9, 18, 0.65);
   display: grid;
-  grid-template-columns: minmax(220px, 1.1fr) minmax(260px, 1.45fr) auto;
+  grid-template-columns: minmax(220px, 1.05fr) minmax(280px, 1.35fr);
   gap: 14px;
   align-items: center;
+  pointer-events: auto;
 }
 
 .lwa-charter-id {
@@ -932,7 +916,11 @@
 [data-faction='orcs'] .lwa-config-realm-eyebrow,
 [data-faction='dwarves'] .lwa-config-realm-eyebrow,
 [data-faction='orcs'] .lwa-section-label,
-[data-faction='dwarves'] .lwa-section-label {
+[data-faction='dwarves'] .lwa-section-label,
+[data-faction='orcs'] .lwa-map-modal-eyebrow,
+[data-faction='dwarves'] .lwa-map-modal-eyebrow,
+[data-faction='orcs'] .lwa-map-trigger-action,
+[data-faction='dwarves'] .lwa-map-trigger-action {
   color: var(--lwa-gold);
 }
 
@@ -961,7 +949,42 @@
   text-overflow: ellipsis;
 }
 
-/* Strictly Pill Codex Button */
+/* Circular Icon-Only Codex Button (Stage 2 Civ Card) */
+.lwa-codex-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--lwa-border);
+  background: var(--lwa-surface-recessed);
+  color: var(--lwa-ink);
+  flex-shrink: 0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 2px 0 var(--lwa-border-strong);
+  transition: transform 0.12s var(--lwa-ease-snappy), border-color 0.14s ease;
+}
+
+.lwa-codex-icon-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--lwa-gold-mid);
+}
+
+.lwa-codex-icon-btn:active {
+  transform: translateY(1px);
+}
+
+.lwa-codex-icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Strictly Pill Codex Button (Stage 3 Match Setup) */
 .lwa-codex-pill {
   display: inline-flex;
   align-items: center;
@@ -1047,27 +1070,33 @@
   text-overflow: ellipsis;
 }
 
-/* Right: Bold Faction-Accented Pill NEXT CTA */
+/* Separate Pill NEXT CTA Below Civ Card */
 .lwa-charter-next {
   display: flex;
   align-items: center;
+  justify-content: center;
+  width: 100%;
+  pointer-events: none;
 }
 
 .lwa-next-btn {
+  pointer-events: auto;
   min-height: 54px;
-  padding: 0 10px 0 22px;
+  min-width: 260px;
+  padding: 0 10px 0 24px;
   border-radius: 999px;
   border: 2.5px solid #fce36d;
   background: linear-gradient(180deg, var(--lwa-accent-bright) 0%, var(--lwa-accent) 100%);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
   white-space: nowrap;
   box-shadow:
     inset 0 2px 0 rgba(255, 255, 255, 0.34),
     0 4px 0 var(--lwa-accent-deep),
-    0 8px 18px rgba(6, 10, 20, 0.42);
+    0 10px 22px rgba(6, 10, 20, 0.52);
   transition: transform 0.14s var(--lwa-ease-snappy);
 }
 
@@ -1132,9 +1161,18 @@
   justify-content: center;
 }
 
-.lwa-config-plaque {
-  width: min(840px, 100%);
+.lwa-config-dock {
+  width: min(760px, 100%);
   max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.lwa-config-plaque {
+  width: 100%;
+  max-height: calc(100% - 68px);
   display: flex;
   flex-direction: column;
   border-radius: 26px;
@@ -1152,9 +1190,9 @@
 .lwa-config-realm-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
-  padding: 12px 20px;
+  padding: 13px 20px;
   background: var(--lwa-surface-recessed);
   border-bottom: 2px solid var(--lwa-border);
   flex-shrink: 0;
@@ -1214,48 +1252,11 @@
   text-overflow: ellipsis;
 }
 
-.lwa-config-realm-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.lwa-change-realm-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 36px;
-  padding: 0 15px;
-  border-radius: 999px;
-  border: 2px solid var(--lwa-border);
-  background: var(--lwa-surface-solid);
-  color: var(--lwa-ink);
-  font-size: 11.5px;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    0 2px 0 var(--lwa-border-strong);
-  transition: transform 0.12s var(--lwa-ease-snappy), border-color 0.14s ease;
-}
-
-.lwa-change-realm-pill:hover {
-  transform: translateY(-1px);
-  border-color: var(--lwa-gold-mid);
-}
-
-.lwa-change-realm-pill:active {
-  transform: translateY(1px);
-}
-
 .lwa-config-body {
-  padding: 15px 20px;
+  padding: 16px 20px 18px;
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 16px;
   overflow-y: auto;
   min-height: 0;
 }
@@ -1290,9 +1291,71 @@
   height: 15px;
 }
 
-.lwa-section-hint,
-.lwa-section-note {
-  font-size: 11.5px;
+/* Map Picker Trigger Button (Opens Tech-Tree-Style Medallion Modal) */
+.lwa-map-trigger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 7px 14px 7px 8px;
+  border-radius: 999px;
+  border: 2.5px solid var(--lwa-border);
+  background: var(--lwa-surface-recessed);
+  color: var(--lwa-ink);
+  text-align: left;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 3px 0 var(--lwa-border-strong);
+  transition: transform 0.12s var(--lwa-ease-snappy), border-color 0.14s ease;
+}
+
+.lwa-map-trigger:hover {
+  transform: translateY(-1px);
+  border-color: var(--lwa-gold-mid);
+}
+
+.lwa-map-trigger:active {
+  transform: translateY(1px);
+}
+
+.lwa-map-trigger-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 2.5px solid var(--lwa-gold-mid);
+  background: #10182b;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 2px 0 var(--lwa-border-strong);
+}
+
+.lwa-map-trigger-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lwa-map-trigger-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.lwa-map-trigger-name {
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.12;
+  color: var(--lwa-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lwa-map-trigger-sub {
+  font-size: 12px;
   font-weight: 700;
   color: var(--lwa-ink-muted);
   white-space: nowrap;
@@ -1300,111 +1363,25 @@
   text-overflow: ellipsis;
 }
 
-.lwa-section-hint.is-alert {
-  color: var(--lwa-accent);
-  font-weight: 900;
-}
-
-[data-faction='orcs'] .lwa-section-hint.is-alert,
-[data-faction='dwarves'] .lwa-section-hint.is-alert {
-  color: #fce36d;
-}
-
-/* Map Selection Pill Grid */
-.lwa-map-pills-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
-}
-
-.lwa-map-pill {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 46px;
-  padding: 5px 12px 5px 7px;
-  border-radius: 999px;
-  border: 2px solid var(--lwa-border);
-  background: var(--lwa-surface-recessed);
-  color: var(--lwa-ink);
-  text-align: left;
-  transition: transform 0.12s var(--lwa-ease-snappy), border-color 0.14s ease, opacity 0.14s ease;
-}
-
-.lwa-map-pill.is-active {
-  background: linear-gradient(180deg, var(--lwa-accent-bright) 0%, var(--lwa-accent) 100%);
-  color: #ffffff;
-  border-color: var(--lwa-gold-top);
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.3),
-    0 3px 0 var(--lwa-accent-deep);
-}
-
-.lwa-map-pill.is-locked {
-  opacity: 0.78;
-  border-style: dashed;
-}
-
-.lwa-map-pill.is-locked:hover {
-  opacity: 0.96;
-  transform: translateY(-1px);
-}
-
-.lwa-map-pill.is-nudged {
-  animation: lwaPillNudge 0.24s ease;
-}
-
-.lwa-map-pill-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: rgba(12, 19, 34, 0.2);
-  border: 1.5px solid rgba(255, 255, 255, 0.35);
+.lwa-map-trigger-action {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.lwa-map-pill.is-active .lwa-map-pill-icon {
-  background: rgba(255, 255, 255, 0.22);
-  border-color: #fff3b0;
-  color: #fff6cf;
-}
-
-.lwa-map-pill.is-locked .lwa-map-pill-icon {
-  background: var(--lwa-surface-solid);
-  border-color: var(--lwa-border);
-  color: var(--lwa-ink-muted);
-}
-
-.lwa-map-pill-name {
-  flex: 1;
-  min-width: 0;
-  font-size: 13.5px;
-  font-weight: 900;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lwa-map-pill-tag {
-  padding: 2px 8px;
+  gap: 3px;
+  padding: 5px 10px 5px 12px;
   border-radius: 999px;
-  font-size: 9.5px;
+  background: var(--lwa-surface-solid);
+  border: 1.5px solid var(--lwa-border);
+  color: var(--lwa-accent);
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  background: var(--lwa-surface-solid);
-  border: 1.5px solid var(--lwa-border);
-  color: var(--lwa-ink-muted);
   flex-shrink: 0;
 }
 
-.lwa-map-pill-tag.is-live {
-  background: linear-gradient(180deg, #fce36d 0%, #d99b26 100%);
-  border-color: #fff5b8;
-  color: #1f1404;
+.lwa-map-trigger-action svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* Map Size & AI Difficulty Side-by-Side Row */
@@ -1477,40 +1454,19 @@
   opacity: 0.94;
 }
 
-/* Stage 3 Footer CTA Row */
-.lwa-config-footer {
+/* Separate Play CTA Below Match Setup Card */
+.lwa-config-play-row {
+  width: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 12px 20px 14px;
-  background: var(--lwa-surface-recessed);
-  border-top: 2px solid var(--lwa-border);
-  flex-shrink: 0;
-}
-
-.lwa-config-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  font-weight: 800;
-  color: var(--lwa-ink-muted);
-  min-width: 0;
-}
-
-.lwa-summary-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--lwa-accent);
-  border: 1.5px solid var(--lwa-gold-mid);
+  justify-content: center;
   flex-shrink: 0;
 }
 
 .lwa-play-cta {
-  min-height: 52px;
-  padding: 0 28px;
+  min-height: 54px;
+  min-width: 280px;
+  padding: 0 32px;
   border-radius: 999px;
   border: 3px solid #fce36d;
   background: linear-gradient(180deg, var(--lwa-accent-bright) 0%, var(--lwa-accent) 100%);
@@ -1527,8 +1483,308 @@
   box-shadow:
     inset 0 2px 0 rgba(255, 255, 255, 0.36),
     0 4px 0 var(--lwa-accent-deep),
-    0 10px 22px rgba(6, 10, 20, 0.45);
+    0 12px 26px rgba(6, 10, 20, 0.58);
   transition: transform 0.14s var(--lwa-ease-snappy);
+}
+
+/* ==========================================================================
+   SECONDARY MAP PICKER MODAL (Tech-Tree-Style 3x2 Circular Medallions)
+   ========================================================================== */
+
+.lwa-map-modal-panel {
+  width: min(620px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 24px;
+  background: var(--lwa-surface-grad);
+  color: var(--lwa-ink);
+  border: 3px solid var(--lwa-border);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.24),
+    0 6px 0 var(--lwa-border-strong),
+    0 24px 54px rgba(0, 0, 0, 0.78);
+  overflow: hidden;
+  animation: lwaModalIn 0.18s var(--lwa-ease-snappy);
+}
+
+.lwa-map-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 18px;
+  background: var(--lwa-surface-recessed);
+  border-bottom: 2px solid var(--lwa-border);
+  flex-shrink: 0;
+}
+
+.lwa-map-modal-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--lwa-accent);
+}
+
+.lwa-map-modal-eyebrow svg {
+  width: 14px;
+  height: 14px;
+}
+
+.lwa-map-modal-title {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.08;
+  color: var(--lwa-ink);
+}
+
+.lwa-map-modal-close {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid var(--lwa-border);
+  background: var(--lwa-surface-solid);
+  color: var(--lwa-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s var(--lwa-ease-snappy), border-color 0.14s ease;
+}
+
+.lwa-map-modal-close:hover {
+  transform: translateY(-1px);
+  border-color: var(--lwa-gold-mid);
+}
+
+.lwa-map-modal-close:active {
+  transform: translateY(1px);
+}
+
+.lwa-map-modal-body {
+  padding: 16px 18px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+/* 3x2 Circular Medallion Grid (Matches Tech Tree Codex Campus) */
+.lwa-map-medallion-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 12px;
+  row-gap: 16px;
+  padding: 8px 4px 2px;
+  align-items: start;
+}
+
+.lwa-map-medallion {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  color: var(--lwa-ink);
+  min-width: 0;
+  width: 100%;
+  transition: transform 0.12s var(--lwa-ease-snappy);
+}
+
+.lwa-map-medallion:hover {
+  transform: translateY(-2px);
+}
+
+.lwa-map-medallion:active {
+  transform: scale(0.96);
+}
+
+.lwa-map-medallion-circle {
+  position: relative;
+  width: 100%;
+  max-width: 112px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: var(--lwa-surface-recessed);
+  border: 3px solid var(--lwa-border);
+  box-shadow:
+    0 4px 0 var(--lwa-border-strong),
+    inset 0 2px 0 rgba(255, 255, 255, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s var(--lwa-ease-snappy);
+}
+
+.lwa-map-medallion.is-selected .lwa-map-medallion-circle {
+  border: 3.5px solid var(--lwa-gold-top);
+  background: linear-gradient(180deg, var(--lwa-accent-bright) 0%, var(--lwa-accent) 100%);
+  box-shadow:
+    0 0 0 3px rgba(252, 227, 109, 0.42),
+    0 4px 0 var(--lwa-accent-deep);
+  transform: scale(1.03);
+}
+
+.lwa-map-medallion-art {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  display: block;
+  background: #0f192d;
+  pointer-events: none;
+}
+
+.lwa-map-medallion-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.lwa-map-medallion-badge {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fce36d 0%, #d99b26 100%);
+  border: 2px solid #fff6cf;
+  color: #1f1404;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 0 #7a470e;
+}
+
+.lwa-map-medallion-name {
+  margin-top: 7px;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: var(--lwa-ink);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lwa-map-medallion-meta {
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--lwa-ink-muted);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Selected Map Detail Strip */
+.lwa-map-preview-card {
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: var(--lwa-surface-recessed);
+  border: 1.5px solid var(--lwa-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lwa-map-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lwa-map-preview-name {
+  font-size: 14.5px;
+  font-weight: 900;
+  color: var(--lwa-ink);
+}
+
+.lwa-map-preview-traits {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lwa-map-trait-pip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--lwa-surface-solid);
+  border: 1.5px solid var(--lwa-border);
+  color: var(--lwa-ink);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.lwa-map-preview-desc {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--lwa-ink-muted);
+}
+
+.lwa-map-modal-footer {
+  padding: 11px 18px 14px;
+  background: var(--lwa-surface-recessed);
+  border-top: 2px solid var(--lwa-border);
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lwa-map-confirm-btn {
+  width: 100%;
+  max-width: 300px;
+  min-height: 46px;
+  padding: 0 24px;
+  border-radius: 999px;
+  border: 2.5px solid #fce36d;
+  background: linear-gradient(180deg, var(--lwa-accent-bright) 0%, var(--lwa-accent) 100%);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.32),
+    0 3px 0 var(--lwa-accent-deep);
+  transition: transform 0.12s var(--lwa-ease-snappy);
+}
+
+.lwa-map-confirm-btn:hover {
+  transform: translateY(-1px);
+}
+
+.lwa-map-confirm-btn:active {
+  transform: translateY(1px);
 }
 
 .lwa-play-cta:hover {
@@ -1936,15 +2192,26 @@
     padding: 2px 7px;
   }
 
-  /* Portrait Stage 2 Realm Charter in Lower Abyss Safe Zone (y: 74%-100%) */
-  .lwa-charter {
+  /* Portrait Stage 2 Realm Charter + Separate Next CTA in Lower Safe Zone */
+  .lwa-civ-dock {
     left: calc(10px + var(--safe-left));
     right: calc(10px + var(--safe-right));
     bottom: calc(10px + var(--safe-bottom));
+    gap: 10px;
+  }
+
+  .lwa-charter {
     padding: 10px 12px;
     grid-template-columns: 1fr;
     gap: 8px;
     border-radius: 20px;
+  }
+
+  .lwa-codex-icon-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
   }
 
   .lwa-charter-champ-wrap {
@@ -1973,7 +2240,8 @@
 
   .lwa-next-btn {
     width: 100%;
-    min-height: 46px;
+    min-width: 0;
+    min-height: 48px;
     justify-content: space-between;
     padding: 0 7px 0 18px;
   }
@@ -1993,12 +2261,16 @@
     height: 32px;
   }
 
-  /* Portrait Stage 3 Match Setup Plaque */
+  /* Portrait Stage 3 Match Setup Plaque + Separate Play CTA */
   .lwa-config-stage {
-    top: calc(60px + var(--safe-top));
-    right: calc(10px + var(--safe-right));
-    bottom: calc(12px + var(--safe-bottom));
-    left: calc(10px + var(--safe-left));
+    top: calc(64px + var(--safe-top));
+    right: calc(12px + var(--safe-right));
+    bottom: calc(16px + var(--safe-bottom));
+    left: calc(12px + var(--safe-left));
+  }
+
+  .lwa-config-dock {
+    gap: 12px;
   }
 
   .lwa-config-plaque {
@@ -2006,71 +2278,60 @@
   }
 
   .lwa-config-realm-bar {
-    padding: 10px 12px;
-    gap: 8px;
+    padding: 11px 14px;
+    gap: 10px;
   }
 
   .lwa-config-avatar {
-    width: 44px;
-    height: 44px;
+    width: 46px;
+    height: 46px;
   }
 
   .lwa-config-realm-eyebrow {
     font-size: 9.5px;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.06em;
   }
 
   .lwa-config-realm-name {
-    font-size: 16px;
-  }
-
-  .lwa-config-realm-actions .lwa-codex-pill {
-    display: none;
-  }
-
-  .lwa-change-realm-pill {
-    min-height: 34px;
-    padding: 0 11px;
-    font-size: 10px;
+    font-size: 17px;
   }
 
   .lwa-config-body {
-    padding: 11px 12px;
-    gap: 11px;
+    padding: 13px 14px 15px;
+    gap: 13px;
   }
 
-  .lwa-section-hint {
-    max-width: 100%;
-    font-size: 10.5px;
+  .lwa-map-trigger {
+    min-height: 58px;
+    padding: 6px 11px 6px 7px;
+    gap: 10px;
   }
 
-  .lwa-map-pills-grid {
-    grid-template-columns: 1fr;
-    gap: 6px;
+  .lwa-map-trigger-thumb {
+    width: 44px;
+    height: 44px;
   }
 
-  .lwa-map-pill {
-    min-height: 40px;
-    padding: 4px 10px 4px 6px;
-    gap: 8px;
+  .lwa-map-trigger-name {
+    font-size: 14.5px;
   }
 
-  .lwa-map-pill-icon {
-    width: 28px;
-    height: 28px;
+  .lwa-map-trigger-sub {
+    font-size: 11px;
   }
 
-  .lwa-map-pill-name {
-    font-size: 12.5px;
+  .lwa-map-trigger-action {
+    padding: 4px 8px 4px 10px;
+    font-size: 10px;
   }
 
   .lwa-config-two-col {
     grid-template-columns: 1fr;
-    gap: 11px;
+    gap: 13px;
   }
 
   .lwa-choice-pill {
-    min-height: 40px;
+    min-height: 42px;
     padding: 0 10px;
     font-size: 12.5px;
   }
@@ -2083,21 +2344,70 @@
     font-size: 10px;
   }
 
-  .lwa-config-footer {
-    padding: 10px 12px 12px;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .lwa-config-summary {
-    font-size: 11px;
-  }
-
   .lwa-play-cta {
     width: 100%;
-    min-height: 48px;
-    font-size: 14.5px;
-    padding: 0 18px;
+    min-width: 0;
+    min-height: 50px;
+    font-size: 15px;
+    padding: 0 20px;
+  }
+
+  /* Portrait Map Picker Modal (3x2 Circular Medallions) */
+  .lwa-map-modal-panel {
+    border-radius: 22px;
+  }
+
+  .lwa-map-modal-head {
+    padding: 11px 14px;
+  }
+
+  .lwa-map-modal-title {
+    font-size: 18px;
+  }
+
+  .lwa-map-modal-body {
+    padding: 12px 12px 11px;
+    gap: 12px;
+  }
+
+  .lwa-map-medallion-grid {
+    column-gap: 8px;
+    row-gap: 13px;
+    padding: 6px 2px 0;
+  }
+
+  .lwa-map-medallion-circle {
+    max-width: 90px;
+  }
+
+  .lwa-map-medallion-name {
+    font-size: 11.5px;
+  }
+
+  .lwa-map-medallion-meta {
+    font-size: 9.5px;
+  }
+
+  .lwa-map-preview-card {
+    padding: 10px 12px;
+  }
+
+  .lwa-map-preview-name {
+    font-size: 13.5px;
+  }
+
+  .lwa-map-preview-desc {
+    font-size: 11.5px;
+  }
+
+  .lwa-map-modal-footer {
+    padding: 10px 14px 12px;
+  }
+
+  .lwa-map-confirm-btn {
+    max-width: 100%;
+    min-height: 44px;
+    font-size: 13.5px;
   }
 }
 
@@ -2116,7 +2426,7 @@
 /* Medium-width Landscape (small tablets / split-screen) */
 @media (orientation: landscape) and (max-width: 900px) {
   .lwa-charter {
-    grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.3fr) auto;
+    grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.3fr);
     gap: 10px;
     padding: 10px 12px;
   }
@@ -2216,9 +2526,13 @@
     height: 44px;
   }
 
-  .lwa-charter {
+  .lwa-civ-dock {
     bottom: calc(8px + var(--safe-bottom));
-    padding: 8px 12px;
+    gap: 6px;
+  }
+
+  .lwa-charter {
+    padding: 7px 12px;
     gap: 10px;
     border-radius: 18px;
   }
@@ -2233,13 +2547,18 @@
   }
 
   .lwa-next-btn {
-    min-height: 44px;
-    padding: 0 8px 0 16px;
+    min-height: 40px;
+    min-width: 220px;
+    padding: 0 7px 0 18px;
   }
 
   .lwa-config-stage {
     top: calc(56px + var(--safe-top));
     bottom: calc(8px + var(--safe-bottom));
+  }
+
+  .lwa-config-dock {
+    gap: 8px;
   }
 
   .lwa-config-realm-bar {
@@ -2260,19 +2579,29 @@
     gap: 10px;
   }
 
-  .lwa-map-pill,
+  .lwa-map-trigger {
+    min-height: 52px;
+    padding: 5px 10px 5px 6px;
+  }
+
+  .lwa-map-trigger-thumb {
+    width: 38px;
+    height: 38px;
+  }
+
   .lwa-choice-pill {
     min-height: 38px;
   }
 
-  .lwa-config-footer {
-    padding: 8px 14px 10px;
-  }
-
   .lwa-play-cta {
-    min-height: 44px;
+    min-height: 42px;
+    min-width: 240px;
     font-size: 14px;
     padding: 0 22px;
+  }
+
+  .lwa-map-medallion-circle {
+    max-width: 78px;
   }
 }
 
@@ -2299,26 +2628,33 @@ html.android-webview .lwa-pin-medallion,
 html.android-webview .lwa-pin-label,
 html.android-webview .lwa-charter,
 html.android-webview .lwa-charter-champ-wrap,
+html.android-webview .lwa-codex-icon-btn,
 html.android-webview .lwa-next-btn,
 html.android-webview .lwa-config-plaque,
 html.android-webview .lwa-config-avatar,
-html.android-webview .lwa-change-realm-pill,
-html.android-webview .lwa-map-pill,
+html.android-webview .lwa-map-trigger,
+html.android-webview .lwa-map-trigger-thumb,
 html.android-webview .lwa-choice-pill,
 html.android-webview .lwa-play-cta,
-html.android-webview .lwa-modal-panel {
+html.android-webview .lwa-modal-panel,
+html.android-webview .lwa-map-modal-panel,
+html.android-webview .lwa-map-medallion-circle,
+html.android-webview .lwa-map-medallion-badge,
+html.android-webview .lwa-map-confirm-btn {
   box-shadow: none !important;
 }
 
 html.android-webview .lwa-newgame-pill,
 html.android-webview .lwa-next-btn,
-html.android-webview .lwa-play-cta {
+html.android-webview .lwa-play-cta,
+html.android-webview .lwa-map-confirm-btn {
   border-bottom-width: 5px;
 }
 
 html.android-webview .lwa-resume-pill,
 html.android-webview .lwa-charter,
 html.android-webview .lwa-config-plaque,
-html.android-webview .lwa-modal-panel {
+html.android-webview .lwa-modal-panel,
+html.android-webview .lwa-map-modal-panel {
   border-bottom-width: 5px;
 }

@@ -6,7 +6,7 @@ export * from './data';
 
 // RNG & Map Generation
 export { nextInt, nextRandom, normalizeSeed, shuffleArray } from './rng';
-export { generateMap, type GeneratedMap } from './mapGen';
+export { generateMap, resolvePlayableMapType, type GeneratedMap } from './mapGen';
 
 // Combat Prediction
 export {

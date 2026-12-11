@@ -796,6 +796,7 @@ export class AppController {
       humanFaction: options.humanFaction,
       difficulty: options.difficulty,
       mapSize: options.mapSize,
+      mapType: options.mapType,
       maxTurns: 0,
       seed,
     });

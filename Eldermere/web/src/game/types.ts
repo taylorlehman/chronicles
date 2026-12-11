@@ -7,6 +7,13 @@ export type FactionId = 'humans' | 'orcs' | 'elves' | 'dwarves';
 export type PlayerId = string;
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type MapSize = 16 | 18;
+export type PlayableMapType =
+  | 'sunlit_vales'
+  | 'silverwood'
+  | 'iron_spine'
+  | 'cinder_basin'
+  | 'twin_rivers';
+export type MapType = 'random' | PlayableMapType;
 export type PlayerAge = 1 | 2 | 3;
 
 export interface Coord {
@@ -293,6 +300,7 @@ export interface GameConfig {
   humanFaction: FactionId;
   difficulty: Difficulty;
   mapSize: MapSize;
+  mapType?: MapType;
   maxTurns: number;
   seed: number;
 }

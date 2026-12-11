@@ -79,6 +79,18 @@ class MockElement {
       () => '[data-accomplishments-modal]',
     );
     registerTag(
+      /<div\b[^>]*data-map-picker-modal="true"[^>]*>/g,
+      () => '[data-map-picker-modal]',
+    );
+    registerTag(
+      /<button\b[^>]*data-map-trigger="true"[^>]*>/g,
+      () => '[data-map-trigger]',
+    );
+    registerTag(
+      /<div\b[^>]*data-map-preview="true"[^>]*>/g,
+      () => '[data-map-preview]',
+    );
+    registerTag(
       /<section\b[^>]*data-showcase-active="true"[^>]*>/g,
       () => '[data-showcase-active]',
     );
@@ -395,11 +407,35 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     expect(configPanel.classList.contains('hidden')).toBe(true);
     expect(crownAnchor.classList.contains('hidden')).toBe(false);
 
-    // Select Elves via island pin -> updates faction, theme, and charter
+    // Stage 2 crown stays solid full golden crown without dormant stone shards or gem tag
+    const stageHtml = root.children[1].innerHTML;
+    expect(stageHtml).toContain('crown-full.webp');
+    expect(crownAnchor.innerHTML).not.toContain('is-dormant');
+    expect(crownAnchor.innerHTML).not.toContain('lwa-crown-gem-tag');
+
+    // Stage 2 topbar has no center step pill, Codex button is icon-only, and Next CTA is separate below .lwa-charter
+    const stage2Html = stageHtml.split('<!-- STAGE 2')[1].split('<!-- STAGE 3')[0];
+    expect(stage2Html).not.toContain('lwa-topbar-center');
+    expect(stage2Html).not.toContain('step-to-config');
+    expect(stage2Html).toContain('class="lwa-civ-dock"');
+    const charterSection = stage2Html.split('<section')[1].split('</section>')[0];
+    const afterCharterSection = stage2Html.split('</section>')[1];
+    expect(charterSection).toContain('class="lwa-codex-icon-btn"');
+    expect(charterSection).not.toContain('<span>Codex</span>');
+    expect(charterSection).not.toContain('to-match-config');
+    expect(afterCharterSection).toContain('class="lwa-charter-next"');
+    expect(afterCharterSection).toContain('data-action="to-match-config"');
+
+    // Select Elves via island pin -> updates faction, theme, and charter while keeping solid crown & separate Next CTA
     root.querySelector('[data-faction-pick="elves"]')!.dispatch('click');
     expect(titleScreen.getSelectedFaction()).toBe('elves');
     expect(root.getAttribute('data-faction')).toBe('elves');
     expect(onSelectFaction).toHaveBeenCalledWith('elves');
+    expect(crownAnchor.innerHTML).not.toContain('lwa-crown-gem-tag');
+    const updatedCharter = root.querySelector('[data-showcase-active]')!;
+    expect(updatedCharter.innerHTML).toContain('class="lwa-codex-icon-btn"');
+    expect(updatedCharter.innerHTML).not.toContain('<span>Codex</span>');
+    expect(updatedCharter.innerHTML).not.toContain('to-match-config');
 
     // Stage 2 -> Stage 3 (Match Setup) via NEXT pill
     const nextBtn = root.querySelector('[data-action="to-match-config"]')!;
@@ -411,21 +447,56 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     expect(configPanel.classList.contains('hidden')).toBe(false);
     expect(crownAnchor.classList.contains('hidden')).toBe(true);
 
-    // Locked Map Selection pill shows inline coming-soon hint without breaking active map
-    const mapHint = root.querySelector('[data-map-hint]')!;
-    const pangeaPill = root.querySelector('[data-map-pick="pangea"]')!;
-    pangeaPill.dispatch('click');
-    expect(mapHint.textContent).toContain('Pangea Heartland');
-    expect(mapHint.textContent).toContain('Coming soon');
-    expect(mapHint.classList.contains('is-alert')).toBe(true);
+    // Stage 3 cleanup: no topbar center pill, no Change Realm, no Grid Dimensions / 4-Realm Match notes, and Play CTA is separate below card
+    const stage3Html = stageHtml.split('<!-- STAGE 3')[1].split('<!-- SECONDARY MAP PICKER')[0];
+    expect(stage3Html).not.toContain('lwa-topbar-center');
+    expect(stage3Html).not.toContain('Change Realm');
+    expect(stage3Html).not.toContain('Grid Dimensions');
+    expect(stage3Html).not.toContain('4-Realm Match');
+    expect(stage3Html).not.toContain('lwa-config-summary');
+    expect(stage3Html).not.toContain('lwa-config-footer');
+    const plaqueSection = stage3Html.split('<section')[1].split('</section>')[0];
+    const afterPlaqueSection = stage3Html.split('</section>')[1];
+    expect(plaqueSection).not.toContain('data-action="begin"');
+    expect(afterPlaqueSection).toContain('class="lwa-config-play-row"');
+    expect(afterPlaqueSection).toContain('data-action="begin"');
+
+    // Default map type is 'random', and Map Selection opens the secondary circular-medallion Map Picker modal
+    expect(titleScreen.getMapType()).toBe('random');
+    expect(titleScreen.isMapPickerOpen()).toBe(false);
+    const mapModal = root.querySelector('[data-map-picker-modal]')!;
+    expect(mapModal.classList.contains('hidden')).toBe(true);
+
+    const openMapBtn = root.querySelector('[data-action="open-map-picker"]')!;
+    openMapBtn.dispatch('click');
+    expect(titleScreen.isMapPickerOpen()).toBe(true);
+    expect(mapModal.classList.contains('hidden')).toBe(false);
+    expect(mapModal.innerHTML).toContain('lwa-map-medallion-grid');
+    expect(mapModal.innerHTML).toContain('assets/maps/map_random.webp');
+    expect(mapModal.innerHTML).toContain('assets/maps/map_iron_spine.webp');
+
+    // Selecting Iron Spine inside the modal updates selection, preview, and Stage 3 trigger
+    mapModal.querySelector('[data-map-pick="iron_spine"]')!.dispatch('click');
+    expect(titleScreen.getMapType()).toBe('iron_spine');
+    expect(mapModal.innerHTML).toContain('Select Iron Spine');
+    expect(root.querySelector('[data-map-trigger]')!.innerHTML).toContain('Iron Spine');
+
+    // Escape closes Map Picker modal first without leaving Match Setup
+    pressEscape();
+    expect(titleScreen.isMapPickerOpen()).toBe(false);
+    expect(mapModal.classList.contains('hidden')).toBe(true);
+    expect(titleScreen.getStage()).toBe('match-config');
+
+    // Re-open and close via Android handleBack()
+    openMapBtn.dispatch('click');
+    expect(titleScreen.isMapPickerOpen()).toBe(true);
+    expect(titleScreen.handleBack()).toBe(true);
+    expect(titleScreen.isMapPickerOpen()).toBe(false);
+    expect(titleScreen.getStage()).toBe('match-config');
 
     // Map Size pill (18x18) & Difficulty pill (Hard) wire cleanly
     root.querySelector('[data-map-size="18"]')!.dispatch('click');
     root.querySelector('[data-difficulty="hard"]')!.dispatch('click');
-    const summaryEl = root.querySelector('[data-config-summary]')!;
-    expect(summaryEl.textContent).toContain('18×18');
-    expect(summaryEl.textContent).toContain('Hard');
-    expect(summaryEl.textContent).toContain('Classic Archipelago');
 
     // Escape does NOT leave match-config when external overlay (Civ Guide) is open
     overlayOpen = true;
@@ -449,7 +520,7 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     expect(titleScreen.handleBack()).toBe(true);
     expect(titleScreen.getStage()).toBe('menu');
 
-    // Launch game from Stage 3 preserves Elves / Hard / 18x18
+    // Launch game from Stage 3 preserves Elves / Hard / 18x18 / Iron Spine
     newGameBtn.dispatch('click');
     root.querySelector('[data-action="to-match-config"]')!.dispatch('click');
     const beginLabel = root.querySelector('[data-begin-label]')!;
@@ -459,6 +530,7 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
       humanFaction: 'elves',
       difficulty: 'hard',
       mapSize: 18,
+      mapType: 'iron_spine',
     });
 
     // Calling show() resets cleanly back to Stage 1 (menu)

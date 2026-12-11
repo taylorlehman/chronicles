@@ -1,4 +1,4 @@
-import { ALL_FACTIONS } from './data';
+import { ALL_FACTIONS, PLAYABLE_MAP_TYPES } from './data';
 import { nextInt, nextRandom, shuffleArray } from './rng';
 import { chebyshevDist } from './rules';
 import {
@@ -6,6 +6,8 @@ import {
   type Coord,
   type FactionId,
   type MapSize,
+  type MapType,
+  type PlayableMapType,
   type TerrainType,
   type Tile,
 } from './types';
@@ -14,6 +16,21 @@ export interface GeneratedMap {
   tiles: Tile[];
   capitalCoords: Record<FactionId, Coord>;
   rngState: number;
+  mapType?: PlayableMapType;
+}
+
+export function resolvePlayableMapType(
+  mapType: MapType | undefined,
+  rngState: number,
+): { resolved: PlayableMapType | undefined; nextState: number } {
+  if (!mapType) {
+    return { resolved: undefined, nextState: rngState };
+  }
+  if (mapType === 'random') {
+    const pick = nextInt(rngState, 0, PLAYABLE_MAP_TYPES.length - 1);
+    return { resolved: PLAYABLE_MAP_TYPES[pick.value], nextState: pick.nextState };
+  }
+  return { resolved: mapType, nextState: rngState };
 }
 
 interface NoiseField {
@@ -256,8 +273,60 @@ function classifyDramaticTerrain(
   elev: number,
   moist: number,
   detail: number,
+  mapType?: PlayableMapType,
 ): TerrainType {
-  // Dramatic elevation mountain ridges
+  if (mapType === 'sunlit_vales') {
+    // Open sunlit meadows, gentle hills, clustered groves, sparse outer crags
+    if (elev > (biome === 'dwarves' ? 0.72 : 0.86)) return 'mountain';
+    if (elev < 0.17 && moist > 0.62) return 'water';
+    if (biome === 'orcs' && elev > 0.62 && moist < 0.45) return 'wasteland';
+    if (biome === 'elves' && moist > 0.66 && detail > 0.56) return 'ancient_woods';
+    if (moist > 0.64 && detail > 0.46) return 'forest';
+    return 'plains';
+  }
+
+  if (mapType === 'silverwood') {
+    // Vast enchanted woodland canopy with luminous ancient groves & tranquil glades
+    if (elev > (biome === 'dwarves' ? 0.66 : 0.82)) return 'mountain';
+    if (elev < 0.2 && moist > 0.6) return 'water';
+    if (moist > 0.54 && detail > 0.48) return 'ancient_woods';
+    if (moist > 0.24 || detail > 0.32) return 'forest';
+    return biome === 'orcs' && moist < 0.2 ? 'wasteland' : 'plains';
+  }
+
+  if (mapType === 'iron_spine') {
+    // Rugged alpine ridges & high passes with pine-lined valleys
+    const mountainCut = biome === 'dwarves' ? 0.47 : biome === 'orcs' ? 0.58 : 0.64;
+    if (elev > mountainCut) return 'mountain';
+    if (elev < 0.16 && moist > 0.66) return 'water';
+    if (biome === 'orcs' && moist < 0.52) return 'wasteland';
+    if (biome === 'elves' && moist > 0.62 && detail > 0.48) return 'ancient_woods';
+    if (moist > 0.52 && detail > 0.34) return 'forest';
+    return 'plains';
+  }
+
+  if (mapType === 'cinder_basin') {
+    // Harsh volcanic badlands, craggy outcrops & scorched open flanks
+    const mountainCut = biome === 'dwarves' ? 0.54 : biome === 'orcs' ? 0.62 : 0.69;
+    if (elev > mountainCut) return 'mountain';
+    if (moist < 0.52 || elev > 0.46) return 'wasteland';
+    if (biome === 'elves' && moist > 0.72 && detail > 0.54) return 'ancient_woods';
+    if (moist > 0.66 && detail > 0.42) return 'forest';
+    return 'plains';
+  }
+
+  if (mapType === 'twin_rivers') {
+    // Lush fertile river valleys, forested banks & moderate flanking ridges
+    const mountainCut = biome === 'dwarves' ? 0.58 : 0.76;
+    if (elev > mountainCut) return 'mountain';
+    if (elev < 0.22 && moist > 0.56) return 'water';
+    if (biome === 'orcs' && moist < 0.46) return 'wasteland';
+    if (biome === 'elves' && moist > 0.62 && detail > 0.45) return 'ancient_woods';
+    if (moist > 0.54 && detail > 0.36) return 'forest';
+    return 'plains';
+  }
+
+  // Dramatic elevation mountain ridges (classic default)
   const mountainCut =
     biome === 'dwarves' ? 0.54 : biome === 'orcs' ? 0.67 : biome === 'humans' ? 0.77 : 0.78;
   if (elev > mountainCut) {
@@ -818,8 +887,307 @@ function ensureLandConnectivity(
   }
 }
 
-export function generateMap(mapSize: MapSize, initialRngState: number): GeneratedMap {
-  let rng = initialRngState;
+function sculptMapTypeLandmarks(
+  tiles: Tile[],
+  mapSize: MapSize,
+  primarySeeds: MacroRegionSeed[],
+  elevField: NoiseField,
+  mapType: PlayableMapType,
+  initialRng: number,
+): number {
+  let rng = initialRng;
+  const center = (mapSize - 1) / 2;
+
+  const isNearPrimary = (x: number, y: number, radius = 1): boolean =>
+    primarySeeds.some((s) => chebyshevDist({ x, y }, s) <= radius);
+
+  if (mapType === 'sunlit_vales') {
+    // Open sunlit meadow heart with gentle brooks & stone-fordable crossings
+    for (const t of tiles) {
+      if (t.terrain === 'mountain' && Math.hypot(t.x - center, t.y - center) < mapSize * 0.35) {
+        t.terrain = 'plains';
+      }
+    }
+
+    // Carve two gentle meandering brooks with regular dry ford crossings
+    const horizRoll = nextRandom(rng);
+    rng = horizRoll.nextState;
+    const horizontal = horizRoll.value < 0.5;
+    const phaseRoll = nextRandom(rng);
+    rng = phaseRoll.nextState;
+    const phase = phaseRoll.value * Math.PI * 2;
+    const fordSteps = new Set([
+      Math.floor(mapSize * 0.25),
+      Math.floor(mapSize * 0.5),
+      Math.floor(mapSize * 0.75),
+    ]);
+
+    for (let i = 1; i < mapSize - 1; i++) {
+      const wave = Math.round(center + Math.sin(i * 0.42 + phase) * 2.3);
+      const x = horizontal ? i : wave;
+      const y = horizontal ? wave : i;
+      const t = getTileAt(tiles, mapSize, x, y);
+      if (!t || isNearPrimary(x, y, 1)) continue;
+      if (fordSteps.has(i)) {
+        t.terrain = 'plains';
+      } else {
+        t.terrain = 'water';
+      }
+    }
+
+    // Add 3 cozy woodland copses tucked across the rolling hills
+    for (let c = 0; c < 3; c++) {
+      const cx = nextInt(rng, 2, mapSize - 3);
+      const cy = nextInt(cx.nextState, 2, mapSize - 3);
+      rng = cy.nextState;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const t = getTileAt(tiles, mapSize, cx.value + dx, cy.value + dy);
+          if (!t || t.terrain === 'water' || t.terrain === 'mountain') continue;
+          const r = nextRandom(rng);
+          rng = r.nextState;
+          if (r.value < 0.68) t.terrain = 'forest';
+        }
+      }
+    }
+    return rng;
+  }
+
+  if (mapType === 'silverwood') {
+    // Deep continuous ancient canopy with sunlit glade clearings & serene forest pools
+    for (let y = 0; y < mapSize; y++) {
+      for (let x = 0; x < mapSize; x++) {
+        const t = getTileAt(tiles, mapSize, x, y);
+        if (!t || t.terrain === 'water' || t.terrain === 'mountain') continue;
+        const r = nextRandom(rng);
+        rng = r.nextState;
+        const distCenter = Math.hypot(x - center, y - center);
+        if (distCenter < mapSize * 0.36 && r.value < 0.46) {
+          t.terrain = 'ancient_woods';
+          t.biome = 'elves';
+        } else if (r.value < 0.64 && t.terrain === 'plains') {
+          t.terrain = 'forest';
+        }
+      }
+    }
+
+    // Carve 2 tranquil woodland pools nestled inside the canopy
+    const poolCount = mapSize === 18 ? 3 : 2;
+    for (let p = 0; p < poolCount; p++) {
+      const px = nextInt(rng, 3, mapSize - 4);
+      const py = nextInt(px.nextState, 3, mapSize - 4);
+      rng = py.nextState;
+      const poolOffsets: Coord[] = [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 0, y: 1 },
+        { x: -1, y: 0 },
+      ];
+      for (const off of poolOffsets) {
+        const tx = px.value + off.x;
+        const ty = py.value + off.y;
+        if (isNearPrimary(tx, ty, 2)) continue;
+        const t = getTileAt(tiles, mapSize, tx, ty);
+        if (t) t.terrain = 'water';
+      }
+    }
+    return rng;
+  }
+
+  if (mapType === 'iron_spine') {
+    // Monumental snow-capped mountain spine cleaving the center with 3 guarded high passes
+    const diagRoll = nextRandom(rng);
+    const wavePhaseRoll = nextRandom(diagRoll.nextState);
+    rng = wavePhaseRoll.nextState;
+    const reverseDiag = diagRoll.value < 0.5;
+    const wavePhase = wavePhaseRoll.value * Math.PI * 2;
+
+    const passIndices = [
+      Math.floor(mapSize * 0.22),
+      Math.floor(mapSize * 0.5),
+      Math.floor(mapSize * 0.78),
+    ];
+    const isPassStep = (step: number): boolean =>
+      passIndices.some((p) => Math.abs(step - p) <= 0);
+
+    for (let step = 0; step < mapSize; step++) {
+      const wobble = Math.round(Math.sin(step * 0.45 + wavePhase) * 1.3);
+      const sx = step;
+      const sy = Math.max(
+        1,
+        Math.min(mapSize - 2, (reverseDiag ? mapSize - 1 - step : step) + wobble),
+      );
+
+      if (isPassStep(step)) {
+        // Guarantee a clear 2-tile-wide mountain pass
+        for (let dy = -1; dy <= 1; dy++) {
+          const pt = getTileAt(tiles, mapSize, sx, sy + dy);
+          if (pt && pt.terrain !== 'water') {
+            pt.terrain = 'plains';
+          }
+        }
+        continue;
+      }
+
+      const mainTile = getTileAt(tiles, mapSize, sx, sy);
+      if (mainTile && !isNearPrimary(sx, sy, 1)) {
+        mainTile.terrain = 'mountain';
+        mainTile.biome = 'dwarves';
+      }
+
+      // Thicken select spine peaks into towering 2-tile shoulders
+      const thicken = nextRandom(rng);
+      rng = thicken.nextState;
+      if (thicken.value < 0.55) {
+        const shoulderY = sy + (step % 2 === 0 ? 1 : -1);
+        const shoulder = getTileAt(tiles, mapSize, sx, shoulderY);
+        if (shoulder && !isNearPrimary(sx, shoulderY, 1)) {
+          shoulder.terrain = 'mountain';
+          shoulder.biome = 'dwarves';
+        }
+      }
+    }
+
+    // Add one small alpine tarn lake in a low valley
+    const tarnX = nextInt(rng, 2, mapSize - 3);
+    const tarnY = nextInt(tarnX.nextState, 2, mapSize - 3);
+    rng = tarnY.nextState;
+    for (const off of [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 0, y: 1 },
+    ]) {
+      const tx = tarnX.value + off.x;
+      const ty = tarnY.value + off.y;
+      if (isNearPrimary(tx, ty, 2)) continue;
+      const t = getTileAt(tiles, mapSize, tx, ty);
+      if (t && t.terrain !== 'mountain') t.terrain = 'water';
+    }
+    return rng;
+  }
+
+  if (mapType === 'cinder_basin') {
+    // Dramatic volcanic caldera rim enclosing a scorched central ashland arena
+    const gateRotRoll = nextRandom(rng);
+    rng = gateRotRoll.nextState;
+    const gateOffset = gateRotRoll.value < 0.5 ? 0 : Math.PI / 4;
+    const innerR = mapSize * 0.26;
+    const outerR = mapSize * 0.37;
+
+    for (let y = 0; y < mapSize; y++) {
+      for (let x = 0; x < mapSize; x++) {
+        const t = getTileAt(tiles, mapSize, x, y);
+        if (!t) continue;
+        const dx = x - center;
+        const dy = y - center;
+        const dist = Math.hypot(dx, dy);
+        const jitter = (fbm2D(x, y, 0.24, elevField) - 0.5) * 1.4;
+        const r = dist + jitter;
+
+        if (r <= innerR) {
+          t.biome = 'orcs';
+          t.terrain = 'wasteland';
+        } else if (r <= outerR) {
+          // Check if this angle aligns with one of the 4 wide volcanic breach gates
+          const angle = Math.atan2(dy, dx);
+          let inGate = false;
+          for (let g = 0; g < 4; g++) {
+            const gateAngle = gateOffset + (g * Math.PI) / 2;
+            const diff = Math.atan2(Math.sin(angle - gateAngle), Math.cos(angle - gateAngle));
+            if (Math.abs(diff) < 0.26) {
+              inGate = true;
+              break;
+            }
+          }
+          if (inGate || isNearPrimary(x, y, 1)) {
+            t.terrain = 'wasteland';
+            t.biome = 'orcs';
+          } else {
+            t.terrain = 'mountain';
+            t.biome = 'orcs';
+          }
+        } else if (t.terrain === 'water') {
+          t.terrain = clearLandTerrainForBiome(t.biome);
+        }
+      }
+    }
+    return rng;
+  }
+
+  // twin_rivers: Grand sweeping river & delta branch forming a central river island with 4 natural fords
+  const axisRoll = nextRandom(rng);
+  const phaseRoll = nextRandom(axisRoll.nextState);
+  rng = phaseRoll.nextState;
+  const vertical = axisRoll.value < 0.5;
+  const phase = phaseRoll.value * Math.PI * 2;
+  const fordSteps = new Set([
+    Math.floor(mapSize * 0.2),
+    Math.floor(mapSize * 0.44),
+    Math.floor(mapSize * 0.64),
+    Math.floor(mapSize * 0.84),
+  ]);
+
+  const setRiverTile = (x: number, y: number, isFord: boolean) => {
+    const t = getTileAt(tiles, mapSize, x, y);
+    if (!t || isNearPrimary(x, y, 1)) return;
+    if (isFord) {
+      t.terrain = 'plains';
+    } else {
+      t.terrain = 'water';
+    }
+  };
+
+  for (let i = 0; i < mapSize; i++) {
+    const isFord = fordSteps.has(i);
+    const primaryShift = Math.sin(i * 0.36 + phase) * 2.1;
+    // Split into twin channels around the middle to form a lush central River Island
+    const distFromMid = Math.abs(i - center) / (mapSize * 0.5);
+    const splitSpread = distFromMid < 0.58 ? (1 - distFromMid / 0.58) * 2.4 : 0;
+
+    const cA = Math.round(center + primaryShift - splitSpread);
+    const cB = Math.round(center + primaryShift + splitSpread);
+
+    if (vertical) {
+      setRiverTile(cA, i, isFord);
+      if (splitSpread > 0.55) {
+        setRiverTile(cB, i, isFord);
+      } else if (!isFord && i % 3 === 0) {
+        // Slight estuary widening outside the island
+        setRiverTile(cA + 1, i, false);
+      }
+    } else {
+      setRiverTile(i, cA, isFord);
+      if (splitSpread > 0.55) {
+        setRiverTile(i, cB, isFord);
+      } else if (!isFord && i % 3 === 0) {
+        setRiverTile(i, cA + 1, false);
+      }
+    }
+  }
+
+  // Ensure the central river island interior stays fertile dry land
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const ix = Math.round(center) + dx;
+      const iy = Math.round(center) + dy;
+      const it = getTileAt(tiles, mapSize, ix, iy);
+      if (it && it.terrain === 'water') {
+        it.terrain = 'plains';
+      }
+    }
+  }
+
+  return rng;
+}
+
+export function generateMap(
+  mapSize: MapSize,
+  initialRngState: number,
+  requestedMapType?: MapType,
+): GeneratedMap {
+  const resolvedRes = resolvePlayableMapType(requestedMapType, initialRngState);
+  const resolvedMapType = resolvedRes.resolved;
+  let rng = resolvedRes.nextState;
 
   // 1. Seed smooth 2D noise fields for domain warping, elevation, and moisture
   const warpXRes = makeNoiseField(rng);
@@ -865,7 +1233,13 @@ export function generateMap(mapSize: MapSize, initialRngState: number): Generate
       const detailRoll = nextRandom(rng);
       rng = detailRoll.nextState;
 
-      const terrain = classifyDramaticTerrain(chosenBiome, elev, moist, detailRoll.value);
+      const terrain = classifyDramaticTerrain(
+        chosenBiome,
+        elev,
+        moist,
+        detailRoll.value,
+        resolvedMapType,
+      );
 
       tiles.push({
         x,
@@ -883,8 +1257,10 @@ export function generateMap(mapSize: MapSize, initialRngState: number): Generate
     }
   }
 
-  // 4. Sculpt dramatic landmark features (mountain ranges, dense forest canopy, wide plains, lakes & river)
-  rng = sculptContinentLandmarks(tiles, mapSize, primarySeeds, elevField, rng);
+  // 4. Sculpt dramatic landmark features (classic continent or bespoke map type landmarks)
+  rng = resolvedMapType
+    ? sculptMapTypeLandmarks(tiles, mapSize, primarySeeds, elevField, resolvedMapType, rng)
+    : sculptContinentLandmarks(tiles, mapSize, primarySeeds, elevField, rng);
 
   // 5. Place each civilization on the terrain BEST suited for them while keeping spacing strictly fair
   const placementRes = placeCivsOnBestTerrain(tiles, mapSize, primarySeeds, rng);
@@ -1104,8 +1480,8 @@ export function generateMap(mapSize: MapSize, initialRngState: number): Generate
     }
   }
 
-  // 9. Place fair Ancient Ruins (6 on 16x16, 8 on 18x18)
-  const ruinsCount = mapSize === 18 ? 8 : 6;
+  // 9. Place fair Ancient Ruins (6 on 16x16, 8 on 18x18; Cinder Basin adds +2 contested caldera ruins)
+  const ruinsCount = (mapSize === 18 ? 8 : 6) + (resolvedMapType === 'cinder_basin' ? 2 : 0);
   const ruinsCoords: Coord[] = [];
 
   const isEligibleRuinsTile = (t: Tile, minSpacing: number): boolean => {
@@ -1117,6 +1493,25 @@ export function generateMap(mapSize: MapSize, initialRngState: number): Generate
     if (ruinsCoords.some((rc) => chebyshevDist(t, rc) < minSpacing)) return false;
     return true;
   };
+
+  if (resolvedMapType === 'cinder_basin') {
+    const center = (mapSize - 1) / 2;
+    const calderaCandidates = shuffleArray(
+      tiles.filter(
+        (t) =>
+          isEligibleRuinsTile(t, 2) &&
+          Math.hypot(t.x - center, t.y - center) <= mapSize * 0.26,
+      ),
+      rng,
+    );
+    rng = calderaCandidates.nextState;
+    for (const t of calderaCandidates.result) {
+      if (ruinsCoords.length >= 3) break;
+      if (!isEligibleRuinsTile(t, 2)) continue;
+      t.resource = 'ruins';
+      ruinsCoords.push({ x: t.x, y: t.y });
+    }
+  }
 
   for (const faction of factionOrder.result) {
     if (ruinsCoords.length >= ruinsCount) break;
@@ -1166,12 +1561,17 @@ export function generateMap(mapSize: MapSize, initialRngState: number): Generate
     const r = nextRandom(rng);
     rng = r.nextState;
 
-    if (t.terrain === 'plains' && r.value < 0.22) {
+    const plainsResChance = resolvedMapType === 'sunlit_vales' ? 0.27 : 0.22;
+    const forestResChance = resolvedMapType === 'silverwood' ? 0.36 : 0.30;
+    const mountainResChance = resolvedMapType === 'iron_spine' ? 0.66 : 0.48;
+    const mithrilCut = resolvedMapType === 'iron_spine' ? 0.24 : 0.15;
+
+    if (t.terrain === 'plains' && r.value < plainsResChance) {
       t.resource = 'berries';
-    } else if ((t.terrain === 'forest' || t.terrain === 'ancient_woods') && r.value < 0.30) {
+    } else if ((t.terrain === 'forest' || t.terrain === 'ancient_woods') && r.value < forestResChance) {
       t.resource = r.value < 0.10 ? 'berries' : 'game';
-    } else if (t.terrain === 'mountain' && r.value < 0.48) {
-      t.resource = r.value < 0.15 ? 'mithril' : 'ore';
+    } else if (t.terrain === 'mountain' && r.value < mountainResChance) {
+      t.resource = r.value < mithrilCut ? 'mithril' : 'ore';
     }
   }
 
@@ -1218,5 +1618,7 @@ export function generateMap(mapSize: MapSize, initialRngState: number): Generate
   ];
   ensureLandConnectivity(tiles, mapSize, anchor, allImportant);
 
-  return { tiles, capitalCoords, rngState: rng };
+  return resolvedMapType
+    ? { tiles, capitalCoords, rngState: rng, mapType: resolvedMapType }
+    : { tiles, capitalCoords, rngState: rng };
 }
