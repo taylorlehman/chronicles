@@ -161,7 +161,7 @@ describe('Campaign Persistence & Guided Tutorial', () => {
 
     expect(
       normalizePlayerTechs(['dwarves_delving', 'dwarves_khazad_forges', 'dwarves_heart_of_deep'], 'dwarves'),
-    ).toEqual(['dwarves_shield_delving', 'dwarves_great_forges', 'dwarves_deep_vaults']);
+    ).toEqual(['dwarves_shield_delving', 'dwarves_great_forges']);
 
     const state = createGame({
       humanFaction: 'dwarves',

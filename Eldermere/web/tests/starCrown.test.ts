@@ -434,7 +434,7 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
       expect(docEl.classList.contains('alderwick-spotlight-shard')).toBe(false);
       expect(docEl.classList.contains('alderwick-spotlight-crown')).toBe(false);
       expect(modalEl.innerHTML).toContain('Codex');
-      expect(modalEl.innerHTML).toContain('4 skills');
+      expect(modalEl.innerHTML).toContain('3 skills');
       expect(modalEl.innerHTML).toContain('Raise Watchtower');
       expect(modalEl.innerHTML).toContain('5 turns');
 

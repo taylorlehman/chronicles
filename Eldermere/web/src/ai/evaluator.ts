@@ -293,27 +293,15 @@ export function scoreTech(
     score += remainingTechs * 5 + 14;
   }
 
-  // Age II focused economic / military synergies
+  // Age I/II focused economic / military synergies
   if (techId === 'humans_bastion_walls' || techId === 'dwarves_stone_walls') {
     score += ctx.ownCities.filter((c) => c.level >= 2).length * 8;
   } else if (techId === 'orcs_spoils_mastery') {
     score += 12 + ctx.ownCities.length * 6 + ctx.enemyUnits.length * 3;
+  } else if (techId === 'humans_stewards_charter') {
+    score += ctx.ownCities.filter((c) => c.level >= 3).length * 8 + 8;
   } else if (techId === 'dwarves_great_forges') {
     score += ctx.ownCities.length * 6;
-  } else if (techId === 'humans_stewards_charter') {
-    score += ctx.ownCities.filter((c) => c.level >= 3).length * 7 + 8;
-  } else if (techId === 'elves_silver_groves') {
-    score += ctx.ownCities.length * 6 + 6;
-  } else if (
-    techId === 'humans_longbows' ||
-    techId === 'orcs_black_arrows' ||
-    techId === 'dwarves_bolt_smiths'
-  ) {
-    const archers = ctx.ownUnits.filter((u) => u.type === 'archer').length;
-    score += archers * 6 + 6;
-  } else if (techId === 'orcs_pack_tactics' || techId === 'dwarves_horned_charge') {
-    const riders = ctx.ownUnits.filter((u) => u.type === 'rider').length;
-    score += riders * 6 + 6;
   }
 
   // Prerequisite-climb value: once a healthy standing army exists, gently reward stepping stones
@@ -349,15 +337,18 @@ export function scoreTech(
         (u) => u.type === 'rider' || u.type === 'rohirrim_knight',
       ).length;
       score += cavCount * 6 + 10;
-    } else if (techId === 'elves_golden_sanctum' || techId === 'dwarves_deep_vaults') {
+    } else if (techId === 'orcs_pack_fury' || techId === 'dwarves_horned_charge') {
+      const riders = ctx.ownUnits.filter((u) => u.type === 'rider').length;
+      score += riders * 6 + 6;
+    } else if (techId === 'elves_golden_sanctum' || techId === 'orcs_furnaces') {
       score += ctx.ownCities.length * 6;
     } else if (
       techId === 'elves_star_bows' ||
-      techId === 'elves_wind_riders' ||
+      techId === 'elves_wind_grace' ||
       techId === 'dwarves_runic_plate'
     ) {
       score += ctx.ownUnits.length * 4;
-    } else if (tech.unlocksFestival || tech.unlocksVeteranPromotion) {
+    } else if (tech.unlocksFestival) {
       score += ctx.player.gold >= 18 ? 18 : 8;
     }
   }
@@ -412,10 +403,7 @@ export function scoreTileAction(
     if (action.improvement === 'windmill' && ctx.player.techs.includes('humans_milling')) {
       impGold += adjMatches;
     }
-    if (
-      (action.improvement === 'mine' || action.improvement === 'great_forge') &&
-      ctx.player.techs.includes('dwarves_deep_vaults')
-    ) {
+    if (action.improvement === 'foundry' && ctx.player.techs.includes('orcs_furnaces')) {
       impGold += 1;
     }
     if (action.improvement === 'sanctuary' && ctx.player.techs.includes('elves_golden_sanctum')) {

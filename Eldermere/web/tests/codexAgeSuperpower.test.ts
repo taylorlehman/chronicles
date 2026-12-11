@@ -428,8 +428,8 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
     );
   });
 
-  describe('2. Two-Level Building-Campus Codex, Decoupled Skills & Inspectable Locked Nodes', () => {
-    it('opens to 6-building campus, drills into Granary & Grand Hall, returns cleanly, routes openToTech, and renders Superpower callout', () => {
+  describe('2. Unique 5-Building + Top-Level Superpower Campus & Age I -> II -> III Arrow Chain', () => {
+    it('opens to 5 unique buildings + Card 6 Top-Level Superpower, drills into Granary (3-Age arrow chain), inspects Superpower directly on Campus, and routes openToTech', () => {
       installMockDom();
       const state = createGame({
         humanFaction: 'humans',
@@ -458,24 +458,41 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       expect(root.innerHTML).toContain('codex-age-progress-banner');
       expect(root.innerHTML).toContain('data-codex-campus="true"');
 
-      // Level 1 Campus renders all 6 buildings
+      // Level 1 Campus renders Humans' exact 5 unique buildings + Card 6 Top-Level Superpower
       const buildingBtns = root.querySelectorAll('[data-codex-building]');
-      expect(buildingBtns).toHaveLength(6);
+      expect(buildingBtns).toHaveLength(5);
       expect(root.innerHTML).toContain('data-codex-building="granary"');
-      expect(root.innerHTML).toContain('data-codex-building="mines"');
-      expect(root.innerHTML).toContain('data-codex-building="barracks"');
-      expect(root.innerHTML).toContain('data-codex-building="archery"');
+      expect(root.innerHTML).toContain('data-codex-building="crown_works"');
+      expect(root.innerHTML).toContain('data-codex-building="garrison"');
       expect(root.innerHTML).toContain('data-codex-building="stables"');
       expect(root.innerHTML).toContain('data-codex-building="grand_hall"');
+      expect(root.innerHTML).toContain('data-codex-superpower-card="true"');
 
-      // Drill into Granary -> 5 decoupled Humans skills (Berries, Hunting, Homesteads, Farming, Windmills)
-      const granaryBtn = buildingBtns.find((b) => b.dataset.codexBuilding === 'granary');
+      // Tapping Card 6 Top-Level Superpower opens Slide-Up Preview directly on Campus!
+      const spTech = getFactionSuperpowerTech('humans')!;
+      const spCampusBtn = root
+        .querySelectorAll('[data-research-tech]')
+        .find((b) => b.dataset.researchTech === spTech.id);
+      expect(spCampusBtn).toBeDefined();
+      spCampusBtn!.dispatch('click');
+      expect(root.innerHTML).toContain('data-codex-campus="true"');
+      expect(root.innerHTML).toContain('codex-slide-drawer');
+      expect(root.innerHTML).toContain('codex-drawer-superpower-callout');
+      expect(root.innerHTML).toContain(`${SUPERPOWER_COOLDOWN_TURNS}-turn cooldown`);
+
+      // Drill into Granary -> exact 3-step Age I -> Age II -> Age III chain with 2 directional arrows
+      const granaryBtn = root
+        .querySelectorAll('[data-codex-building]')
+        .find((b) => b.dataset.codexBuilding === 'granary');
       expect(granaryBtn).toBeDefined();
       granaryBtn!.dispatch('click');
       expect(root.innerHTML).toContain('data-codex-building-grid="granary"');
       expect(root.innerHTML).toContain('data-action="back-to-buildings"');
+      expect(root.innerHTML).toContain('codex-age-chain');
       const granaryTiles = root.innerHTML.match(/data-research-tech="[^"]+"/g) ?? [];
-      expect(granaryTiles).toHaveLength(5);
+      expect(granaryTiles).toHaveLength(3);
+      const chainArrows = root.innerHTML.match(/data-chain-arrow="[^"]+"/g) ?? [];
+      expect(chainArrows).toHaveLength(2);
       expect(root.innerHTML).toContain('data-research-tech="humans_berries"');
       expect(root.innerHTML).toContain('data-research-tech="humans_hunting"');
       expect(root.innerHTML).toContain('data-research-tech="humans_homesteads"');
@@ -500,29 +517,16 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       backBtn!.dispatch('click');
       expect(root.innerHTML).toContain('data-codex-campus="true"');
 
-      // Drill into Grand Hall -> Superpower badge & 5-turn cooldown callout in preview drawer
-      const grandHallBtn = root
-        .querySelectorAll('[data-codex-building]')
-        .find((b) => b.dataset.codexBuilding === 'grand_hall');
-      expect(grandHallBtn).toBeDefined();
-      grandHallBtn!.dispatch('click');
-      expect(root.innerHTML).toContain('data-codex-building-grid="grand_hall"');
-      expect(root.innerHTML).toContain('codex-node-sp-badge');
-
-      const spTech = getFactionSuperpowerTech('humans')!;
-      const spBtn = root
-        .querySelectorAll('[data-research-tech]')
-        .find((b) => b.dataset.researchTech === spTech.id);
-      expect(spBtn).toBeDefined();
-      spBtn!.dispatch('click');
-      expect(root.innerHTML).toContain('codex-drawer-superpower-callout');
-      expect(root.innerHTML).toContain(`${SUPERPOWER_COOLDOWN_TURNS}-turn cooldown`);
-
-      // openToTech automatically drills straight into the target tech's building with preview open
+      // openToTech automatically drills straight into Crown Works with Golden Farming preview open
       modal.openToTech({ player: human, cityCount: 1, isHumanTurn: true, state }, 'humans_farming');
-      expect(root.innerHTML).toContain('data-codex-building-grid="granary"');
+      expect(root.innerHTML).toContain('data-codex-building-grid="crown_works"');
       expect(root.innerHTML).toContain('codex-slide-drawer');
       expect(root.innerHTML).toContain('Golden Farming');
+
+      // openToTech for the Top-Level Superpower stays on Campus with the Superpower preview open
+      modal.openToTech({ player: human, cityCount: 1, isHumanTurn: true, state }, spTech.id);
+      expect(root.innerHTML).toContain('data-codex-campus="true"');
+      expect(root.innerHTML).toContain('codex-drawer-superpower-callout');
 
       modal.destroy();
     });
@@ -670,15 +674,13 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         seed: 21,
       });
       const human = baseState.players[0];
-      // 7 valid techs with met prerequisites so eligible Age I/II techs remain; next free tech reaches 8 (Age III!)
+      // 5 valid techs with met prerequisites so eligible Age I/II techs remain; next free tech reaches 6 (Age III!)
       human.techs = [
         'orcs_pillage',
         'orcs_berries',
-        'orcs_hunting',
-        'orcs_homesteads',
-        'orcs_ore_delving',
         'orcs_ash_kilns',
         'orcs_archers',
+        'orcs_spoils_mastery',
       ];
 
       const unit = Object.values(baseState.units).find((u) => u.ownerId === human.id)!;

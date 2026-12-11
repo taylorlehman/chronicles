@@ -147,9 +147,13 @@ describe('AI strategy & production (regressions for "civs stop producing units")
       });
       expect(rec.illegalActions).toBe(0);
       for (const p of rec.players) {
+        const totalTrained = p.buckets.reduce((s, x) => s + x.trained, 0);
+        expect(totalTrained, `${diff} ${p.faction} trained 0 units all match`).toBeGreaterThan(0);
         for (let b = 1; b < p.buckets.length; b++) {
           const bucket = p.buckets[b];
           if (bucket.samples < 10) continue;
+          // If every city was at its unit cap for all 10 turns, training is legally impossible (not a stall).
+          if (bucket.cappedCityTurns >= bucket.cityTurns) continue;
           expect(bucket.trained, `${diff} ${p.faction} stalled in turns ${b * 10 + 1}-${b * 10 + 10}`).toBeGreaterThan(0);
         }
         const idleCouldTrain = p.buckets.reduce((a, x) => a + x.idleGoldCouldTrain, 0);
@@ -277,13 +281,11 @@ describe('AI tactics', () => {
       const state = createGame({ humanFaction: 'dwarves', difficulty: diff, mapSize: 16, maxTurns: 0, seed: 13 });
       state.turn = 24;
       const dw = state.players[0];
-      // Age III WITHOUT dwarves_fire_drake_power must NOT cast USE_SUPERPOWER
+      // Age III (6 techs) WITHOUT dwarves_fire_drake_power must NOT cast USE_SUPERPOWER
       dw.techs.push(
         'dwarves_berries',
         'dwarves_ore_delving',
-        'dwarves_quarry',
-        'dwarves_archers',
-        'dwarves_ram_riders',
+        'dwarves_stone_walls',
         'dwarves_mining',
         'dwarves_ironbreakers',
       );

@@ -23,14 +23,9 @@ export function getEffectiveAttack(state: GameState, attacker: Unit): number {
     atk += 0.5;
   }
 
-  // Humans Sunmark Longbows (Age II): Archers gain +0.75 attack
-  if (hasTech(owner, 'humans_longbows') && attacker.type === 'archer') {
+  // Orcs Pack Fury (Age III): Direwolf Riders gain +0.75 attack
+  if (hasTech(owner, 'orcs_pack_fury') && attacker.type === 'rider') {
     atk += 0.75;
-  }
-
-  // Orcs Pack Fury (Age II): Direwolf Riders gain +0.5 attack
-  if (hasTech(owner, 'orcs_pack_tactics') && attacker.type === 'rider') {
-    atk += 0.5;
   }
 
   // Elves Starlight Lore (Age I): Ranged units gain +0.5 attack from Forest / Ancient Woods
@@ -51,14 +46,9 @@ export function getEffectiveAttack(state: GameState, attacker: Unit): number {
     atk += 1.0;
   }
 
-  // Dwarves Starsteel Bolts (Age II): Crossbowmen gain +0.75 attack
-  if (hasTech(owner, 'dwarves_bolt_smiths') && attacker.type === 'archer') {
-    atk += 0.75;
-  }
-
-  // Dwarves Horned Charge (Age II): Ram Riders gain +0.75 attack
+  // Dwarves Horned Charge (Age III): Ram Riders gain +1.0 attack
   if (hasTech(owner, 'dwarves_horned_charge') && attacker.type === 'rider') {
-    atk += 0.75;
+    atk += 1.0;
   }
 
   // Elves Starlit Eclipse Superpower: all Elven units gain +1 attack while active
@@ -71,9 +61,14 @@ export function getEffectiveAttack(state: GameState, attacker: Unit): number {
 
 export function getEffectiveDefense(state: GameState, defender: Unit): number {
   const def = UNIT_DEFINITIONS[defender.type];
-  const defense = def.defense;
+  let defense = def.defense;
   const owner = getPlayer(state, defender.ownerId);
   if (!owner) return defense;
+
+  // Dwarves Runic Plate (Age III): Dwarven melee units gain +0.5 defense
+  if (owner.faction === 'dwarves' && hasTech(owner, 'dwarves_runic_plate') && def.range === 1) {
+    defense += 0.5;
+  }
 
   return defense;
 }
@@ -141,7 +136,6 @@ export function predictCombat(
 
   const atkRange = getUnitRange(state, attacker);
   const defRange = getUnitRange(state, defender);
-  const attackerOwner = getPlayer(state, attacker.ownerId);
 
   const effAtk = getEffectiveAttack(state, attacker);
   const effDef = getEffectiveDefense(state, defender);
@@ -163,16 +157,6 @@ export function predictCombat(
 
   if (totalForce > 0) {
     attackerDamage = Math.round((attackForce / totalForce) * effAtk * 4.5);
-
-    // Orcs Barbed Arrows (Age II): Orc Archers deal +1 damage to wounded targets
-    if (
-      attackerOwner &&
-      attacker.type === 'archer' &&
-      hasTech(attackerOwner, 'orcs_black_arrows') &&
-      defender.hp < defender.maxHp
-    ) {
-      attackerDamage += 1;
-    }
 
     // Dwarves Ironbreaker Stalwart: takes -1 damage from ranged attacks
     if (isRanged && unitHasTrait(state, defender, 'stalwart')) {

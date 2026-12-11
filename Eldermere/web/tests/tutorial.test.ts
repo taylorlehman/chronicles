@@ -7,9 +7,9 @@ import {
   canUnitCapture,
   chebyshevDist,
   createTutorialGame,
-  getFactionTechs,
   getPlayerAge,
   getPlayerCities,
+  getTechCost,
   getTile,
   getTileActionOptions,
   getValidAttackTargets,
@@ -149,6 +149,7 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         }
 
         expect(canResearchTech(state, human.id, harvestTech)).toBe(true);
+        const harvestCost = getTechCost(state, human.id, harvestTech);
         const gatheringRes = applyAction(state, {
           type: 'RESEARCH_TECH',
           techId: harvestTech,
@@ -163,8 +164,8 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
           FACTION_DEFINITIONS[faction].startingTech,
           harvestTech,
         ]);
-        expect(getPlayerAge(state.players[0])).toBe(1); // 2/4 toward Age II (AGE_THRESHOLDS={0,4,8})
-        expect(state.players[0].gold).toBe(8);
+        expect(getPlayerAge(state.players[0])).toBe(1); // 2/3 toward Age II (AGE_THRESHOLDS={0,3,6})
+        expect(state.players[0].gold).toBe(11 - harvestCost);
 
         // Verify both staged resource tiles are legally harvestable via getTileActionOptions
         for (const resCoord of scenario.resourceCoords) {
@@ -270,25 +271,6 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         ).toBe(true);
         state = captureRes.state;
         expect(getPlayerCities(state, human.id)).toHaveLength(2);
-
-        // Dwarves harvest Ore on Turn 1 and unlock their first Codex tech after capturing the Village
-        if (faction === 'dwarves') {
-          const targetTech = getFactionTechs(faction).find(
-            (t) => t.tier === 1 && canResearchTech(state, human.id, t.id),
-          );
-          expect(targetTech).toBeDefined();
-          expect(targetTech!.tier).toBe(1);
-
-          const techRes = applyAction(state, {
-            type: 'RESEARCH_TECH',
-            techId: targetTech!.id,
-          });
-          expect(
-            techRes.events.some((e) => e.type === 'TECH_RESEARCHED' && e.techId === targetTech!.id),
-          ).toBe(true);
-          state = techRes.state;
-          expect(state.players[0].techs).toContain(targetTech!.id);
-        }
 
         // Train: Train a Warrior at the unoccupied capital (all 4 factions have >= 2★ left!)
         expect(state.players[0].gold).toBeGreaterThanOrEqual(2);
@@ -517,13 +499,13 @@ describe('Curated Tutorial Scenario (createTutorialGame)', () => {
         expect(bannerEl.innerHTML).toContain('Ore Delving');
         expect(bannerEl.innerHTML).toContain('harvest ore veins');
 
-        // Verify tutorial completion modal dynamically reflects Age thresholds (4/8) & 5-turn superpower cooldown
+        // Verify tutorial completion modal dynamically reflects Age thresholds (3/6) & 5-turn superpower cooldown
         tutorial.setContext({ faction: 'humans' });
         tutorial.start('complete');
         const modalEl = container.children[2];
-        expect(modalEl.innerHTML).toContain('4 skills');
+        expect(modalEl.innerHTML).toContain('3 skills');
         expect(modalEl.innerHTML).toContain('Age II');
-        expect(modalEl.innerHTML).toContain('8');
+        expect(modalEl.innerHTML).toContain('6');
         expect(modalEl.innerHTML).toContain('Age III');
         expect(modalEl.innerHTML).toContain('5 turns');
         expect(modalEl.innerHTML).not.toContain('one-time');

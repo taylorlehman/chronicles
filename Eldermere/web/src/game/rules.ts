@@ -44,18 +44,10 @@ export const FESTIVAL_COST_STEP = 2;
 export const ORC_SCORCH_PLUNDER_PER_BUILDING = 2;
 
 export function getHarvestCost(
-  state: GameState,
-  playerId: PlayerId,
-  resource: ResourceType,
+  _state: GameState,
+  _playerId: PlayerId,
+  _resource: ResourceType,
 ): number {
-  const player = getPlayer(state, playerId);
-  if (
-    player &&
-    (resource === 'ore' || resource === 'mithril') &&
-    hasTech(player, 'dwarves_ore_delving')
-  ) {
-    return Math.max(1, HARVEST_COST - 1);
-  }
   return HARVEST_COST;
 }
 
@@ -67,11 +59,7 @@ export function getImprovementCost(
   return IMPROVEMENT_DEFINITIONS[improvement].cost;
 }
 
-export function getRoadCost(state: GameState, playerId: PlayerId): number {
-  const player = getPlayer(state, playerId);
-  if (player && hasTech(player, 'humans_stewards_charter')) {
-    return Math.max(1, ROAD_COST - 1);
-  }
+export function getRoadCost(_state: GameState, _playerId: PlayerId): number {
   return ROAD_COST;
 }
 
@@ -161,6 +149,10 @@ export function getUnitCost(state: GameState, playerId: PlayerId, unitType: Unit
   if (unitType === 'catapult' && hasTech(player, 'orcs_siege')) {
     cost = Math.max(2, cost - 1);
   }
+  // Age III Ironblood Berserkers arrive at a fierce war discount (4★)
+  if (unitType === 'uruk_berserker' && hasTech(player, 'orcs_uruk_breeding')) {
+    cost = Math.max(2, cost - 1);
+  }
   return cost;
 }
 
@@ -184,7 +176,7 @@ export function getUnitTrainMaxHp(
   ) {
     maxHp += 3;
   }
-  if (unitType === 'rider' && hasTech(player, 'orcs_pack_tactics')) {
+  if (unitType === 'rider' && hasTech(player, 'orcs_pack_fury')) {
     maxHp += 3;
   }
   if (
@@ -193,12 +185,18 @@ export function getUnitTrainMaxHp(
   ) {
     maxHp += 3;
   }
+  if (unitType === 'rider' && hasTech(player, 'dwarves_horned_charge')) {
+    maxHp += 2;
+  }
   return maxHp;
 }
 
 export function getCityUnitCap(state: GameState, city: City): number {
   const owner = getPlayer(state, city.ownerId);
   let cap = Math.min(4, city.level + 1) + city.parks;
+  if (owner && hasTech(owner, 'humans_stewards_charter') && city.level >= 3) {
+    cap += 1;
+  }
   if (owner && hasTech(owner, 'orcs_spoils_mastery')) {
     cap += 1;
   }
@@ -353,19 +351,12 @@ export function canUseSuperpower(state: GameState, playerId: PlayerId): boolean 
   return getSuperpowerBlockReason(state, playerId) === null;
 }
 
-export function hasPaidVeteranUnlock(player: PlayerState): boolean {
-  return player.techs.some((t) => TECH_DEFINITIONS[t]?.unlocksVeteranPromotion === true);
+export function hasPaidVeteranUnlock(_player: PlayerState): boolean {
+  return false;
 }
 
-export function getPromoteUnitCost(state: GameState, unitId: string): number {
-  const unit = state.units[unitId];
-  if (!unit) return VETERAN_PROMOTION_BASE_COST;
-  if (unit.canPromote || unit.kills >= 3) return 0;
-  const owner = getPlayer(state, unit.ownerId);
-  if (owner && hasTech(owner, 'elves_elven_lore')) {
-    return VETERAN_PROMOTION_ELF_COST;
-  }
-  return VETERAN_PROMOTION_BASE_COST;
+export function getPromoteUnitCost(_state: GameState, _unitId: string): number {
+  return 0;
 }
 
 export function canPromoteUnit(state: GameState, unitId: string): boolean {
@@ -373,9 +364,7 @@ export function canPromoteUnit(state: GameState, unitId: string): boolean {
   if (!unit || unit.isVeteran || unit.type === 'watchtower') return false;
   const owner = getPlayer(state, unit.ownerId);
   if (!owner || !owner.alive) return false;
-  if (unit.canPromote || unit.kills >= 3) return true;
-  if (!hasPaidVeteranUnlock(owner)) return false;
-  return owner.gold >= getPromoteUnitCost(state, unitId);
+  return unit.canPromote || unit.kills >= 3;
 }
 
 export function hasFestivalUnlock(player: PlayerState): boolean {
@@ -427,7 +416,7 @@ export function getCityFestivalOption(state: GameState, cityId: string): ActionO
   };
 }
 
-export const AGE_THRESHOLDS: Record<PlayerAge, number> = { 1: 0, 2: 4, 3: 8 };
+export const AGE_THRESHOLDS: Record<PlayerAge, number> = { 1: 0, 2: 3, 3: 6 };
 export const AGE_ROMAN: Record<PlayerAge, string> = { 1: 'I', 2: 'II', 3: 'III' };
 
 export function getPlayerAge(player: PlayerState): PlayerAge {
@@ -675,7 +664,6 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
 
   const unbesiegedCityIds = new Set<string>();
   let bastionWallBonus = 0;
-  let quarryBonus = 0;
   let charterBonus = 0;
 
   for (const city of ownedCities) {
@@ -689,31 +677,27 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
     // Humans Beacon Network: non-capital cities connected to Capital gain +1★/turn
     if (player.faction === 'humans' && !city.isCapital && connected?.has(city.id)) {
       income += 1;
-      if (hasTech(player, 'humans_stewards_charter') && city.level >= 3 && charterBonus < 3) {
-        charterBonus += 1;
-      }
+    }
+
+    // Humans Steward's Charter (Age I Grand Hall): Level 3+ cities earn +1★/turn (capped at +3★)
+    if (hasTech(player, 'humans_stewards_charter') && city.level >= 3 && charterBonus < 3) {
+      charterBonus += 1;
     }
 
     // EL-08 Humans Bastion Walls: walled cities grant +1★/turn (capped at +4★ empire-wide)
     if (hasTech(player, 'humans_bastion_walls') && city.hasWalls && bastionWallBonus < 4) {
       bastionWallBonus += 1;
     }
-
-    // Dwarves Deep Quarries: Lv 2+ cities grant +1★/turn (capped at +3★ empire-wide)
-    if (hasTech(player, 'dwarves_quarry') && city.level >= 2 && quarryBonus < 3) {
-      quarryBonus += 1;
-    }
   }
 
-  income += bastionWallBonus + quarryBonus + charterBonus;
+  income += bastionWallBonus + charterBonus;
 
   // Tile-based city income with gentle late-game parity caps (~45–55★/turn across all 4 civs)
   if (unbesiegedCityIds.size > 0) {
     const isElves = player.faction === 'elves';
     const hasMilling = hasTech(player, 'humans_milling');
-    const hasSilverGroves = hasTech(player, 'elves_silver_groves');
+    const hasOrcFurnaces = hasTech(player, 'orcs_furnaces');
     const hasGoldenSanctum = hasTech(player, 'elves_golden_sanctum');
-    const hasDeepVaults = hasTech(player, 'dwarves_deep_vaults');
     const woodsByCity: Record<string, number> = {};
     let foundryStars = 0;
     let mineForgeStars = 0;
@@ -735,11 +719,9 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
         const baseGold = IMPROVEMENT_DEFINITIONS[tile.improvement].goldPerTurn;
 
         if (tile.improvement === 'foundry') {
-          foundryStars += baseGold;
-        } else if (tile.improvement === 'mine') {
-          mineForgeStars += baseGold + (hasDeepVaults ? 1 : 0);
-        } else if (tile.improvement === 'great_forge') {
-          if (hasDeepVaults) mineForgeStars += 1;
+          foundryStars += baseGold + (hasOrcFurnaces ? 1 : 0);
+        } else if (tile.improvement === 'mine' || tile.improvement === 'great_forge') {
+          mineForgeStars += baseGold;
         } else {
           income += baseGold;
         }
@@ -764,7 +746,7 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
     income += Math.min(16, mineForgeStars);
 
     if (isElves) {
-      const woodsCapPerCity = hasSilverGroves || hasGoldenSanctum ? 4 : 3;
+      const woodsCapPerCity = hasGoldenSanctum ? 4 : 3;
       let woodlandStars = 0;
       for (const cityId of unbesiegedCityIds) {
         const count = woodsByCity[cityId] ?? 0;
@@ -1309,8 +1291,7 @@ export function getTileActionOptions(
         const extraGold =
           def.goldPerTurn +
           adjFarmsForWindmill +
-          (imp === 'mine' && hasTech(player, 'dwarves_deep_vaults') ? 1 : 0) +
-          (imp === 'great_forge' && hasTech(player, 'dwarves_deep_vaults') ? 1 : 0) +
+          (imp === 'foundry' && hasTech(player, 'orcs_furnaces') ? 1 : 0) +
           (imp === 'sanctuary' && hasTech(player, 'elves_golden_sanctum') ? 1 : 0);
         const descParts: string[] = [];
         if (popGain > 0) descParts.push(`+${popGain} city growth`);
@@ -1541,20 +1522,15 @@ export function getUnitActionOptions(state: GameState, unitId: string): ActionOp
     recoverReason = 'Already acted';
   }
 
-  const promoteCost = getPromoteUnitCost(state, unit.id);
   const canEarnedPromote = unit.canPromote || unit.kills >= 3;
-  const hasPaidUnlock = hasPaidVeteranUnlock(owner);
   let promoteReason: string | undefined;
   if (unit.isVeteran) {
     promoteReason = 'Already a Veteran';
   } else if (unit.type === 'watchtower') {
     promoteReason = 'Towers cannot promote';
   } else if (!canEarnedPromote) {
-    if (!hasPaidUnlock) {
-      promoteReason = `Win ${Math.max(1, 3 - unit.kills)} more fights or unlock in Age III`;
-    } else if (owner.gold < promoteCost) {
-      promoteReason = `Need ${promoteCost} ★ (have ${owner.gold} ★)`;
-    }
+    const remaining = Math.max(1, 3 - unit.kills);
+    promoteReason = `Win ${remaining} more ${remaining === 1 ? 'fight' : 'fights'} to earn Veteran`;
   }
 
   options.push(
@@ -1571,7 +1547,6 @@ export function getUnitActionOptions(state: GameState, unitId: string): ActionOp
       id: 'promote',
       label: 'Promote to Veteran',
       description: 'Makes this soldier stronger and heals them fully',
-      ...(promoteCost > 0 ? { cost: promoteCost } : {}),
       icon: '⭐',
       enabled: !promoteReason,
       disabledReason: promoteReason,

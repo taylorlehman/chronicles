@@ -75,16 +75,15 @@ describe('Rules-Based AI (src/ai)', () => {
       seed: 101,
     });
     const player = state.players[0];
-    // Give Humans 8 Age I & Age II techs + gold so Age III skills are the next step
+    // Give Humans 6 Age I & Age II techs + gold so Age III skills are the next step
     player.techs.push(
       'humans_berries',
-      'humans_hunting',
       'humans_roads',
       'humans_archers',
-      'humans_defenders',
       'humans_farming',
-      'humans_bastion_walls',
+      'humans_defenders',
       'humans_chivalry',
+      'humans_stewards_charter',
       'humans_siege',
     );
     player.gold = 30;
@@ -98,8 +97,8 @@ describe('Rules-Based AI (src/ai)', () => {
         (a.techId === 'humans_watchtower_power' ||
           a.techId === 'humans_festivals' ||
           a.techId === 'humans_milling' ||
-          a.techId === 'humans_sunmark_charge' ||
-          a.techId === 'humans_veteran_armory'),
+          a.techId === 'humans_bastion_walls' ||
+          a.techId === 'humans_sunmark_charge'),
     );
     expect(researchedT3).toBe(true);
   });

@@ -713,8 +713,8 @@ function handleStartOfTurn(state: GameState, player: PlayerState, events: GameEv
     }
   }
 
-  // Elves Woodland Grace (Age III): friendly units heal +2 HP/turn passively inside friendly borders
-  if (hasTech(player, 'elves_wind_riders')) {
+  // Elves Wind Grace (Age III): friendly units heal +2 HP/turn passively inside friendly borders
+  if (hasTech(player, 'elves_wind_grace')) {
     for (const u of Object.values(state.units)) {
       if (u.ownerId !== player.id || u.hp >= u.maxHp || healedUnitIds.has(u.id)) continue;
       const t = getTile(state, u.x, u.y);
@@ -1498,7 +1498,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
             u.hp += 3;
           }
         }
-      } else if (action.techId === 'orcs_pack_tactics') {
+      } else if (action.techId === 'orcs_pack_fury') {
         for (const u of Object.values(next.units)) {
           if (u.ownerId === activePlayer.id && u.type === 'rider') {
             u.maxHp += 3;
@@ -1510,6 +1510,13 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           if (u.ownerId === activePlayer.id && (u.type === 'ironbreaker' || u.type === 'defender')) {
             u.maxHp += 3;
             u.hp += 3;
+          }
+        }
+      } else if (action.techId === 'dwarves_horned_charge') {
+        for (const u of Object.values(next.units)) {
+          if (u.ownerId === activePlayer.id && u.type === 'rider') {
+            u.maxHp += 2;
+            u.hp += 2;
           }
         }
       } else if (action.techId === 'dwarves_siege') {

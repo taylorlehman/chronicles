@@ -64,11 +64,18 @@ export type TechTab = 'economy' | 'warfare';
 
 export type CodexBuildingId =
   | 'granary'
-  | 'mines'
-  | 'barracks'
-  | 'archery'
+  | 'crown_works'
+  | 'garrison'
   | 'stables'
-  | 'grand_hall';
+  | 'grand_hall'
+  | 'ash_pits'
+  | 'barracks'
+  | 'raider_camp'
+  | 'starlight_grove'
+  | 'warden_hall'
+  | 'archery'
+  | 'deep_mines'
+  | 'outrider_post';
 
 export interface TechTreeGroup {
   tab: TechTab;
@@ -86,91 +93,76 @@ export type TechVisualAsset =
 
 export interface CodexBuildingDefinition {
   id: CodexBuildingId;
+  faction: FactionId;
   name: string;
   subtitle: string;
-  order: 0 | 1 | 2 | 3 | 4 | 5;
-  visualByFaction: Record<FactionId, TechVisualAsset>;
+  order: 0 | 1 | 2 | 3 | 4;
+  visual: TechVisualAsset;
 }
 
 export type TechId =
-  // Humans (20 single-benefit techs across 6 buildings)
+  // Humans (16: 5 unique buildings × 3 Ages + 1 top-level Superpower)
   | 'humans_berries'
   | 'humans_hunting'
   | 'humans_homesteads'
+  | 'humans_roads'
   | 'humans_farming'
   | 'humans_milling'
-  | 'humans_ore_delving'
-  | 'humans_roads'
-  | 'humans_climbing'
-  | 'humans_bastion_walls'
-  | 'humans_defenders'
-  | 'humans_veteran_armory'
   | 'humans_archers'
-  | 'humans_longbows'
+  | 'humans_defenders'
+  | 'humans_bastion_walls'
   | 'humans_riding'
   | 'humans_chivalry'
   | 'humans_sunmark_charge'
-  | 'humans_siege'
   | 'humans_stewards_charter'
+  | 'humans_siege'
   | 'humans_festivals'
   | 'humans_watchtower_power'
-  // Orcs (20 single-benefit techs across 6 buildings)
+  // Orcs (16: 5 unique buildings × 3 Ages + 1 top-level Superpower)
   | 'orcs_berries'
   | 'orcs_hunting'
   | 'orcs_homesteads'
-  | 'orcs_logging'
-  | 'orcs_ore_delving'
   | 'orcs_ash_kilns'
-  | 'orcs_climbing'
   | 'orcs_dark_forges'
+  | 'orcs_furnaces'
   | 'orcs_pillage'
   | 'orcs_defenders'
   | 'orcs_uruk_breeding'
-  | 'orcs_veteran_armory'
   | 'orcs_archers'
-  | 'orcs_black_arrows'
   | 'orcs_wargs'
-  | 'orcs_pack_tactics'
-  | 'orcs_siege'
+  | 'orcs_pack_fury'
   | 'orcs_spoils_mastery'
+  | 'orcs_siege'
   | 'orcs_war_feasts'
   | 'orcs_volcano_power'
-  // Elves (20 single-benefit techs across 6 buildings)
+  // Elves (16: 5 unique buildings × 3 Ages + 1 top-level Superpower)
   | 'elves_berries'
   | 'elves_hunting'
   | 'elves_homesteads'
+  | 'elves_tree_singing'
   | 'elves_sanctuaries'
   | 'elves_golden_sanctum'
-  | 'elves_ore_delving'
-  | 'elves_tree_singing'
-  | 'elves_climbing'
   | 'elves_defenders'
-  | 'elves_veteran_armory'
+  | 'elves_steeds'
+  | 'elves_wind_grace'
   | 'elves_starlight_lore'
   | 'elves_sentinel_order'
   | 'elves_star_bows'
-  | 'elves_riders'
-  | 'elves_wind_riders'
-  | 'elves_siege'
   | 'elves_elven_lore'
-  | 'elves_silver_groves'
+  | 'elves_siege'
   | 'elves_festivals'
   | 'elves_eclipse_power'
-  // Dwarves (20 single-benefit techs across 6 buildings)
+  // Dwarves (16: 5 unique buildings × 3 Ages + 1 top-level Superpower — ONLY Mining civ!)
   | 'dwarves_berries'
   | 'dwarves_hunting'
   | 'dwarves_homesteads'
   | 'dwarves_ore_delving'
-  | 'dwarves_quarry'
   | 'dwarves_mining'
   | 'dwarves_great_forges'
-  | 'dwarves_deep_vaults'
   | 'dwarves_shield_delving'
   | 'dwarves_ironbreakers'
   | 'dwarves_runic_plate'
-  | 'dwarves_veteran_armory'
-  | 'dwarves_archers'
-  | 'dwarves_bolt_smiths'
+  | 'dwarves_crossbows'
   | 'dwarves_ram_riders'
   | 'dwarves_horned_charge'
   | 'dwarves_stone_walls'
@@ -352,10 +344,12 @@ export interface UnitDefinition {
 export interface TechDefinition {
   id: TechId;
   faction: FactionId;
-  /** Codex campus building that houses this single-benefit technology. */
-  buildingId: CodexBuildingId;
-  /** Display order inside its Codex building (0-based). */
+  /** Codex campus building housing this tech (`null` for the independent Top-Level Superpower card). */
+  buildingId: CodexBuildingId | null;
+  /** Progression order inside its Codex building (0 = Age I, 1 = Age II, 2 = Age III). */
   buildingOrder: number;
+  /** True for each faction's independent Age III Top-Level Superpower card on the Codex campus. */
+  isTopLevelSuperpower?: boolean;
   pillar: string;
   pillarIndex: 0 | 1 | 2 | 3;
   tier: 1 | 2 | 3;

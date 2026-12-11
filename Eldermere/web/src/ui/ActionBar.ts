@@ -226,7 +226,7 @@ function shortActionLabel(opt: ActionOption): string {
   }
   if (opt.id === 'explore-ruins') return 'Explore';
   if (opt.id === 'recover') return 'Heal';
-  if (opt.id === 'promote') return opt.cost && opt.cost > 0 ? 'Veteran' : 'Promote';
+  if (opt.id === 'promote') return 'Promote';
   if (opt.id === 'host_festival') return 'Festival';
   if (opt.id === 'build_homestead') return 'Homestead';
   if (opt.id === 'build_road') return 'Road';

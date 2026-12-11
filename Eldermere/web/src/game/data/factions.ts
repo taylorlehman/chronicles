@@ -163,7 +163,7 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
       startsWith: 'Shield-Delving · Defender · 5★',
       bonuses: [
         'Cross Mountains from Turn 1 with 1.75× defense (vs 1.5×) and radius-2 sight',
-        'Defenders gain +2 max health (17); Ore Delving harvests Ore & Starsteel for just 1★',
+        'Defenders gain +2 max health (17); exclusive Dwarven Mining harvests Ore & Starsteel',
         'Mountain Mines yield +1★/turn and boost adjacent Great Forges (+2 growth each)',
         'Stone Walls fortify Level 2+ holds with free 2× defense walls (+1 health/turn)',
       ],

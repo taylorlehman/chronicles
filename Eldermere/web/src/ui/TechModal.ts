@@ -2,12 +2,13 @@ import {
   AGE_LABELS,
   AGE_ROMAN,
   AGE_THRESHOLDS,
-  CODEX_BUILDING_BY_ID,
   FACTION_DEFINITIONS,
   SUPERPOWER_COOLDOWN_TURNS,
   SUPERPOWER_DEFINITIONS,
   TECH_DEFINITIONS,
+  getFactionBuildingById,
   getFactionBuildings,
+  getFactionSuperpowerTech,
   getFactionTechs,
   getFactionTechsByBuilding,
   getNextAgeProgress,
@@ -130,14 +131,11 @@ function renderBuildingArtwork(
   compact = false,
 ): string {
   const cls = compact ? 'codex-building-mini-img' : 'codex-building-art-img';
-  return renderVisualAsset(
-    building.visualByFaction[faction],
-    undefined,
-    faction,
-    building.name,
-    cls,
-    false,
-  );
+  return renderVisualAsset(building.visual, undefined, faction, building.name, cls, false);
+}
+
+function renderChainArrowSvg(): string {
+  return `<svg class="codex-chain-arrow-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 10h11M10.5 5.2L15.8 10l-5.3 4.8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
 export class TechModal {
@@ -211,6 +209,7 @@ export class TechModal {
     this.syncOpenClass();
     const target = TECH_DEFINITIONS[techId];
     if (target && target.faction === vm.player.faction) {
+      // Independent Top-Level Superpower (buildingId === null) opens directly on Campus with preview open
       this.activeBuildingId = target.buildingId;
       this.selectedTechId = techId;
     } else {
@@ -358,9 +357,86 @@ export class TechModal {
     `;
   }
 
+  private renderTopLevelSuperpowerCard(
+    vm: TechModalViewModel,
+    spTech: TechDefinition,
+    researchedSet: ReadonlySet<TechId>,
+    playerAge: number,
+  ): string {
+    const { player } = vm;
+    const isOwned = researchedSet.has(spTech.id);
+    const isAgeLocked = !isOwned && playerAge < spTech.age;
+    const cost = this.resolveCost(vm, spTech);
+    const blockReason = this.computeBlockReason(vm, spTech, cost);
+    const canResearchNow = !isOwned && blockReason === null;
+    const isSelected = this.selectedTechId === spTech.id;
+    const isTutorialLocked = Boolean(
+      vm.tutorialTargetTechId && vm.tutorialTargetTechId !== spTech.id && !isOwned,
+    );
+
+    let badgeHtml = '';
+    if (isOwned) {
+      badgeHtml = `<span class="codex-tile-badge is-owned" aria-label="Learned">${renderIcon('check', 'icon icon-xs')}</span>`;
+    } else if (isAgeLocked || isTutorialLocked) {
+      badgeHtml = `<span class="codex-tile-badge is-locked" aria-label="Locked">${renderIcon('lock', 'icon icon-xs')}</span>`;
+    } else {
+      const affordCls = player.gold >= cost ? 'is-affordable' : 'is-pricey';
+      badgeHtml = `<span class="codex-tile-badge is-cost ${affordCls}">${cost}${renderIcon('star', 'icon icon-xs icon-star')}</span>`;
+    }
+
+    const subtitle = isOwned
+      ? `Unlocked · ${SUPERPOWER_COOLDOWN_TURNS}t cooldown`
+      : isAgeLocked
+        ? 'Opens at Age III'
+        : `0★ cast · ${SUPERPOWER_COOLDOWN_TURNS}t cooldown`;
+
+    const classes = [
+      'codex-building-card',
+      'codex-sp-campus-card',
+      isOwned ? 'is-complete' : '',
+      canResearchNow ? 'has-ready' : '',
+      isAgeLocked ? 'is-age-locked' : '',
+      isSelected ? 'is-selected' : '',
+      isTutorialLocked ? 'is-tutorial-locked' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    return `
+      <button
+        type="button"
+        class="${classes}"
+        data-codex-superpower-card="true"
+        data-research-tech="${spTech.id}"
+        data-can-research="${canResearchNow ? '1' : '0'}"
+        data-tech-age="${spTech.age}"
+        aria-pressed="${isSelected}"
+        aria-label="${esc(spTech.name)} — Age III Superpower${isOwned ? ' (Learned)' : isAgeLocked ? ' (Locked)' : ` (${cost} stars)`}"
+      >
+        <span class="codex-bldg-top">
+          <span class="codex-sp-campus-pill">
+            ${renderFactionSuperpowerIcon(player.faction, 'icon icon-xs')}
+            <span>Age III Power</span>
+          </span>
+          ${badgeHtml}
+        </span>
+        <span class="codex-bldg-art" aria-hidden="true">
+          ${renderTechArtwork(spTech, player.faction, false)}
+        </span>
+        <span class="codex-bldg-foot">
+          <span class="codex-bldg-copy">
+            <span class="codex-bldg-name">${esc(spTech.name)}</span>
+            <span class="codex-bldg-sub">${esc(subtitle)}</span>
+          </span>
+        </span>
+      </button>
+    `;
+  }
+
   private renderBuildingCampus(
     vm: TechModalViewModel,
     researchedSet: ReadonlySet<TechId>,
+    playerAge: number,
   ): string {
     const { player } = vm;
     const buildings = getFactionBuildings(player.faction);
@@ -372,7 +448,7 @@ export class TechModal {
         ? tutorialTargetTech.buildingId
         : null;
 
-    const cardsHtml = buildings
+    const buildingCardsHtml = buildings
       .map((building) => {
         const techs = getFactionTechsByBuilding(player.faction, building.id);
         const ownedCount = techs.filter((t) => researchedSet.has(t.id)).length;
@@ -433,9 +509,15 @@ export class TechModal {
       })
       .join('');
 
+    const spTech = getFactionSuperpowerTech(player.faction);
+    const spCardHtml = spTech
+      ? this.renderTopLevelSuperpowerCard(vm, spTech, researchedSet, playerAge)
+      : '';
+
     return `
-      <div class="codex-campus-grid" data-codex-campus="true" role="list" aria-label="Codex Buildings">
-        ${cardsHtml}
+      <div class="codex-campus-grid" data-codex-campus="true" role="list" aria-label="Codex Buildings and Superpower">
+        ${buildingCardsHtml}
+        ${spCardHtml}
       </div>
     `;
   }
@@ -450,90 +532,96 @@ export class TechModal {
     const techs = getFactionTechsByBuilding(player.faction, building.id);
     const ownedCount = techs.filter((t) => researchedSet.has(t.id)).length;
 
-    const tilesHtml = techs
-      .map((tech) => {
-        const isOwned = researchedSet.has(tech.id);
-        const isAgeLocked = !isOwned && playerAge < tech.age;
-        const missingPrereq = !isOwned
-          ? tech.prerequisites.find((prereq) => !researchedSet.has(prereq))
-          : undefined;
-        const isPrereqLocked = Boolean(missingPrereq);
-        const isLocked = isAgeLocked || isPrereqLocked;
-        const cost = this.resolveCost(vm, tech);
-        const blockReason = this.computeBlockReason(vm, tech, cost);
-        const canResearchNow = !isOwned && blockReason === null;
-        const isSelected = this.selectedTechId === tech.id;
-        const isSuperpower = tech.unlocksSuperpower === true;
-        const isTutorialTarget = Boolean(
-          vm.tutorialTargetTechId && vm.tutorialTargetTechId === tech.id && !isOwned,
-        );
-        const isTutorialLocked = Boolean(
-          vm.tutorialTargetTechId && vm.tutorialTargetTechId !== tech.id && !isOwned,
-        );
+    const chainParts: string[] = [];
 
-        let badgeHtml = '';
-        if (isOwned) {
-          badgeHtml = `<span class="codex-tile-badge is-owned" aria-label="Learned">${renderIcon('check', 'icon icon-xs')}</span>`;
-        } else if (isLocked || isTutorialLocked) {
-          badgeHtml = `<span class="codex-tile-badge is-locked" aria-label="Locked">${renderIcon('lock', 'icon icon-xs')}</span>`;
-        } else {
-          const affordCls = vm.player.gold >= cost ? 'is-affordable' : 'is-pricey';
-          badgeHtml = `<span class="codex-tile-badge is-cost ${affordCls}">${cost}${renderIcon('star', 'icon icon-xs icon-star')}</span>`;
-        }
+    techs.forEach((tech, idx) => {
+      const isOwned = researchedSet.has(tech.id);
+      const isAgeLocked = !isOwned && playerAge < tech.age;
+      const missingPrereq = !isOwned
+        ? tech.prerequisites.find((prereq) => !researchedSet.has(prereq))
+        : undefined;
+      const isPrereqLocked = Boolean(missingPrereq);
+      const isLocked = isAgeLocked || isPrereqLocked;
+      const cost = this.resolveCost(vm, tech);
+      const blockReason = this.computeBlockReason(vm, tech, cost);
+      const canResearchNow = !isOwned && blockReason === null;
+      const isSelected = this.selectedTechId === tech.id;
+      const isTutorialTarget = Boolean(
+        vm.tutorialTargetTechId && vm.tutorialTargetTechId === tech.id && !isOwned,
+      );
+      const isTutorialLocked = Boolean(
+        vm.tutorialTargetTechId && vm.tutorialTargetTechId !== tech.id && !isOwned,
+      );
 
-        const ageShort = AGE_LABELS[tech.age]?.short ?? `Age ${AGE_ROMAN[tech.age]}`;
-        const agePillHtml = `<span class="codex-node-age-pill is-age-${tech.age}${isAgeLocked ? ' is-age-locked' : ''}">${esc(ageShort)}</span>`;
+      if (idx > 0) {
+        const prevTech = techs[idx - 1];
+        const prevOwned = researchedSet.has(prevTech.id);
+        const arrowState =
+          prevOwned && isOwned
+            ? 'is-researched'
+            : prevOwned
+              ? 'is-unlocked'
+              : 'is-locked';
+        chainParts.push(`
+          <div class="codex-chain-arrow ${arrowState}" data-chain-arrow="${tech.id}" aria-hidden="true">
+            ${renderChainArrowSvg()}
+          </div>
+        `);
+      }
 
-        const prereqName = missingPrereq ? TECH_DEFINITIONS[missingPrereq]?.shortName : null;
-        const subTagHtml = isSuperpower
-          ? `<span class="codex-node-sp-badge">${renderFactionSuperpowerIcon(player.faction, 'icon icon-xs')}<span>Superpower</span></span>`
-          : prereqName
-            ? `<span class="codex-skill-prereq">Needs ${esc(prereqName)}</span>`
-            : '';
+      let badgeHtml = '';
+      if (isOwned) {
+        badgeHtml = `<span class="codex-tile-badge is-owned" aria-label="Learned">${renderIcon('check', 'icon icon-xs')}</span>`;
+      } else if (isLocked || isTutorialLocked) {
+        badgeHtml = `<span class="codex-tile-badge is-locked" aria-label="Locked">${renderIcon('lock', 'icon icon-xs')}</span>`;
+      } else {
+        const affordCls = vm.player.gold >= cost ? 'is-affordable' : 'is-pricey';
+        badgeHtml = `<span class="codex-tile-badge is-cost ${affordCls}">${cost}${renderIcon('star', 'icon icon-xs icon-star')}</span>`;
+      }
 
-        const classes = [
-          'codex-pic-tile',
-          'codex-skill-card',
-          isOwned ? 'is-owned' : '',
-          isLocked ? 'is-locked' : '',
-          isAgeLocked ? 'is-age-locked' : '',
-          isPrereqLocked ? 'is-prereq-locked' : '',
-          canResearchNow ? 'is-available' : '',
-          tech.isFactionSignature ? 'is-signature' : '',
-          isSuperpower ? 'is-superpower' : '',
-          isSelected ? 'is-selected' : '',
-          isTutorialTarget ? 'is-tutorial-target' : '',
-          isTutorialLocked ? 'is-tutorial-locked' : '',
-        ]
-          .filter(Boolean)
-          .join(' ');
+      const ageShort = AGE_LABELS[tech.age]?.short ?? `Age ${AGE_ROMAN[tech.age]}`;
+      const agePillHtml = `<span class="codex-node-age-pill is-age-${tech.age}${isAgeLocked ? ' is-age-locked' : ''}">${esc(ageShort)}</span>`;
 
-        return `
-          <button
-            type="button"
-            class="${classes}"
-            data-research-tech="${tech.id}"
-            data-can-research="${canResearchNow ? '1' : '0'}"
-            data-tech-age="${tech.age}"
-            data-tech-building="${tech.buildingId}"
-            aria-pressed="${isSelected}"
-            aria-label="${esc(tech.name)}${isOwned ? ' (Learned)' : isLocked ? ' (Locked)' : ` (${cost} stars)`}"
-          >
-            <span class="codex-skill-top">
-              ${agePillHtml}
-              ${badgeHtml}
-            </span>
-            <span class="codex-skill-art" aria-hidden="true">
-              ${renderTechArtwork(tech, player.faction, false)}
-            </span>
-            <span class="codex-skill-foot">
-              <span class="codex-tile-name">${esc(tech.shortName)}</span>
-              ${subTagHtml}
-            </span>
-          </button>
-        `;
-      })
-      .join('');
+      const classes = [
+        'codex-pic-tile',
+        'codex-chain-card',
+        isOwned ? 'is-owned' : '',
+        isLocked ? 'is-locked' : '',
+        isAgeLocked ? 'is-age-locked' : '',
+        isPrereqLocked ? 'is-prereq-locked' : '',
+        canResearchNow ? 'is-available' : '',
+        tech.isFactionSignature ? 'is-signature' : '',
+        isSelected ? 'is-selected' : '',
+        isTutorialTarget ? 'is-tutorial-target' : '',
+        isTutorialLocked ? 'is-tutorial-locked' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      chainParts.push(`
+        <button
+          type="button"
+          class="${classes}"
+          data-research-tech="${tech.id}"
+          data-can-research="${canResearchNow ? '1' : '0'}"
+          data-tech-age="${tech.age}"
+          data-tech-building="${tech.buildingId ?? ''}"
+          aria-pressed="${isSelected}"
+          aria-label="${esc(tech.name)}${isOwned ? ' (Learned)' : isLocked ? ' (Locked)' : ` (${cost} stars)`}"
+        >
+          <span class="codex-skill-top">
+            ${agePillHtml}
+            ${badgeHtml}
+          </span>
+          <span class="codex-skill-art" aria-hidden="true">
+            ${renderTechArtwork(tech, player.faction, false)}
+          </span>
+          <span class="codex-skill-foot">
+            <span class="codex-tile-name">${esc(tech.shortName)}</span>
+          </span>
+        </button>
+      `);
+    });
 
     return `
       <div class="codex-building-subbar" data-building-detail="${building.id}">
@@ -555,8 +643,8 @@ export class TechModal {
           </div>
         </div>
       </div>
-      <div class="codex-building-tech-grid" data-codex-building-grid="${building.id}">
-        ${tilesHtml}
+      <div class="codex-age-chain" data-codex-building-grid="${building.id}" role="list" aria-label="${esc(building.name)} Age I to Age III skills">
+        ${chainParts.join('')}
       </div>
     `;
   }
@@ -577,15 +665,24 @@ export class TechModal {
           : 'Age I';
 
     const activeBuilding = this.activeBuildingId
-      ? CODEX_BUILDING_BY_ID[this.activeBuildingId] ?? null
+      ? getFactionBuildingById(player.faction, this.activeBuildingId) ?? null
       : null;
 
     const bodyInnerHtml = activeBuilding
       ? this.renderBuildingDetail(vm, activeBuilding, researchedSet, playerAge)
-      : this.renderBuildingCampus(vm, researchedSet);
+      : this.renderBuildingCampus(vm, researchedSet, playerAge);
 
+    // Allow preview drawer on Level 2 (building skills) AND on Level 1 (Card 6 Top-Level Superpower!)
+    const selectedTech = this.selectedTechId ? TECH_DEFINITIONS[this.selectedTechId] : undefined;
+    const canShowPreviewHere = Boolean(
+      selectedTech &&
+        selectedTech.faction === player.faction &&
+        (activeBuilding
+          ? selectedTech.buildingId === activeBuilding.id
+          : selectedTech.buildingId === null),
+    );
     const previewDrawerHtml =
-      activeBuilding && this.selectedTechId
+      canShowPreviewHere && this.selectedTechId
         ? this.renderSlideUpPreview(vm, this.selectedTechId, researchedSet, heraldry)
         : '';
 
@@ -593,11 +690,11 @@ export class TechModal {
 
     let whisperText = activeBuilding
       ? 'Tap any skill to see what it unlocks'
-      : 'Tap a building to browse and learn its skills';
+      : 'Tap a building to browse Age I → III skills, or inspect your Superpower';
     if (!activeBuilding && vm.tutorialTargetTechId) {
       const targetTech = TECH_DEFINITIONS[vm.tutorialTargetTechId];
-      if (targetTech && targetTech.faction === player.faction) {
-        const targetBldg = CODEX_BUILDING_BY_ID[targetTech.buildingId];
+      if (targetTech && targetTech.faction === player.faction && targetTech.buildingId) {
+        const targetBldg = getFactionBuildingById(player.faction, targetTech.buildingId);
         if (targetBldg) {
           whisperText = `Tap ${targetBldg.name} to learn ${targetTech.name}`;
         }
@@ -669,7 +766,9 @@ export class TechModal {
     const canResearchNow = !isOwned && blockReason === null;
     const factionDef = FACTION_DEFINITIONS[vm.player.faction];
     const isSuperpower = tech.unlocksSuperpower === true;
-    const buildingName = CODEX_BUILDING_BY_ID[tech.buildingId]?.name ?? tech.treeLabel;
+    const buildingName = tech.buildingId
+      ? getFactionBuildingById(vm.player.faction, tech.buildingId)?.name ?? tech.treeLabel
+      : 'Realm Superpower';
 
     const kickerText = isSuperpower
       ? `Age ${AGE_ROMAN[tech.age]} · Realm Superpower`
@@ -740,7 +839,7 @@ export class TechModal {
         </div>
         ${superpowerCalloutHtml}
         ${actionHtml}
-        <div class="codex-drawer-hint">Tap another skill to compare &middot; Tap handle to close</div>
+        <div class="codex-drawer-hint">${isSuperpower ? 'Tap handle to return to Campus' : 'Tap another skill to compare &middot; Tap handle to close'}</div>
       </div>
     `;
   }
