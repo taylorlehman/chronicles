@@ -360,7 +360,9 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
 
     expect(resumeSlot.classList.contains('hidden')).toBe(false);
     expect(resumeSlot.innerHTML).toContain('class="lwa-resume-circle"');
+    expect(resumeSlot.innerHTML).toContain('--resume-heraldry:');
     expect(resumeSlot.innerHTML).toContain('Resume');
+    expect(resumeSlot.innerHTML).not.toContain('lwa-circle-cta-sub');
     expect(resumeSlot.innerHTML).toContain('Deepforge');
     expect(resumeSlot.innerHTML).toContain('Turn 9');
     expect(resumeSlot.innerHTML).toContain('3 Cities');

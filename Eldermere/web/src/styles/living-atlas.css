@@ -471,16 +471,17 @@
 
 .lwa-stage1-dock {
   position: absolute;
-  left: 50%;
+  left: calc(14px + var(--safe-left));
+  right: calc(14px + var(--safe-right));
   bottom: calc(26px + var(--safe-bottom));
-  transform: translateX(-50%);
+  margin: 0 auto;
   z-index: 10;
   display: flex;
   flex-direction: row;
   align-items: flex-start;
   justify-content: center;
   gap: 28px;
-  width: min(560px, calc(100% - 28px - var(--safe-left) - var(--safe-right)));
+  max-width: 560px;
 }
 
 .lwa-circle-cta-wrap {
@@ -488,8 +489,8 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 7px;
-  max-width: 150px;
+  gap: 8px;
+  min-width: 88px;
 }
 
 .lwa-circle-cta-label {
@@ -503,15 +504,6 @@
     0 0 8px rgba(12, 19, 34, 0.72);
   white-space: nowrap;
   line-height: 1.1;
-}
-
-.lwa-circle-cta-sub {
-  margin-top: -3px;
-  font-size: 10px;
-  font-weight: 800;
-  color: #dbe6f8;
-  text-shadow: 0 1px 0 rgba(12, 19, 34, 0.95);
-  line-height: 1.2;
 }
 
 .lwa-newgame-circle {
@@ -1068,12 +1060,12 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 28px;
 }
 
 .lwa-config-plaque {
   width: 100%;
-  max-height: calc(100% - 68px);
+  max-height: calc(100% - 116px);
   display: flex;
   flex-direction: column;
   border-radius: 26px;
@@ -2035,7 +2027,6 @@
     flex-direction: row;
     align-items: flex-start;
     justify-content: center;
-    width: calc(100% - 28px - var(--safe-left) - var(--safe-right));
     bottom: calc(28px + var(--safe-bottom));
     gap: 28px;
   }
@@ -2147,7 +2138,7 @@
   }
 
   .lwa-config-dock {
-    gap: 12px;
+    gap: 26px;
   }
 
   .lwa-config-plaque {
@@ -2420,7 +2411,7 @@
   }
 
   .lwa-config-dock {
-    gap: 8px;
+    gap: 16px;
   }
 
   .lwa-config-realm-bar {

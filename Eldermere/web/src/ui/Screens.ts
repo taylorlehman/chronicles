@@ -1435,13 +1435,12 @@ export class TitleScreen {
           data-action="resume"
           data-resume-card="true"
           style="--resume-heraldry: ${heraldry};"
-          aria-label="Resume ${esc(def.name)} (${esc(def.realm)}) — ${esc(citiesLabel)}, ${esc(crownLabel)}"
+          aria-label="Resume ${esc(def.name)} (${esc(meta.shortRealm)}) — ${esc(turnLabel)}, ${esc(citiesLabel)}, ${esc(crownLabel)}"
           title="Resume ${esc(meta.shortRealm)} · ${esc(def.name)}"
         >
           ${renderFactionCrest(saved.faction, 'icon lwa-resume-crest')}
         </button>
         <span class="lwa-circle-cta-label">Resume</span>
-        <span class="lwa-circle-cta-sub tabular-nums">${esc(meta.shortRealm)} · ${esc(turnLabel)} · ${esc(citiesLabel)} · ${esc(crownLabel)}</span>
       </div>
     `;
     const resumeBtn = slot.querySelector<HTMLButtonElement>('[data-action="resume"]');
