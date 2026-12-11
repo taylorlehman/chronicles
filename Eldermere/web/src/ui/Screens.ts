@@ -22,9 +22,9 @@ import {
   requestAndroidStateResetAndExit,
   triggerAndroidHaptic,
 } from './androidBridge';
-import { renderFactionCrest, renderIcon, renderUnitIcon } from './icons';
+import { renderFactionCrest, renderIcon } from './icons';
 import { clearAllGameState, type SavedCampaignSummary } from './persistence';
-import { renderUnitThumbOrIcon } from './thumbs';
+import { getUnitThumbnail } from './thumbs';
 
 export interface StartGameOptions {
   humanFaction: FactionId;
@@ -32,7 +32,7 @@ export interface StartGameOptions {
   mapSize: MapSize;
 }
 
-export type TitleScreenStage = 'menu' | 'civ-picker';
+export type TitleScreenStage = 'menu' | 'civ-picker' | 'match-config';
 
 export interface TitleScreenCallbacks {
   onStartGame: (options: StartGameOptions) => void;
@@ -106,36 +106,394 @@ export function nextDifficulty(difficulty: Difficulty): Difficulty {
   return DIFFICULTY_CYCLE[(idx + 1) % DIFFICULTY_CYCLE.length];
 }
 
-function renderStartShowcaseStrip(factionId: FactionId): string {
-  const activeDef = FACTION_DEFINITIONS[factionId];
-  const uniqueUnit = UNIT_DEFINITIONS[activeDef.uniqueUnit];
-  const startUnit = UNIT_DEFINITIONS[activeDef.startingUnit];
+const BASE_URL = (import.meta.env?.BASE_URL ?? '/').replace(/\/?$/, '/');
+const publicAssetUrl = (path: string): string => `${BASE_URL}${path.replace(/^\/+/, '')}`;
 
-  const unitVisualHtml = renderUnitThumbOrIcon(
-    startUnit.type,
-    factionId,
-    renderUnitIcon(startUnit.type, 'icon icon-lg'),
-    'thumb-3d thumb-rail-unit',
-  );
+interface AtlasFactionMeta {
+  shortRealm: string;
+  shortArchetype: string;
+  crownSlot: 0 | 1 | 2 | 3;
+  jewelName: string;
+  mechanicIcon: string;
+  superpowerIcon: string;
+  pinLandscape: { x: number; y: number };
+  pinPortrait: { x: number; y: number };
+}
+
+const ATLAS_FACTION_META: Record<FactionId, AtlasFactionMeta> = {
+  humans: {
+    shortRealm: 'Valoria',
+    shortArchetype: 'Cavalry & Roads',
+    crownSlot: 0,
+    jewelName: 'Royal Sapphire',
+    mechanicIcon: 'assets/buildings/humans_crown_works.webp',
+    superpowerIcon: 'assets/codex/humans_watchtower.webp',
+    pinLandscape: { x: 34, y: 59 },
+    pinPortrait: { x: 26, y: 54 },
+  },
+  orcs: {
+    shortRealm: 'Ashfell',
+    shortArchetype: 'Raiding & War-Economy',
+    crownSlot: 3,
+    jewelName: 'Molten Crimson',
+    mechanicIcon: 'assets/codex/orcs_war_spoils.webp',
+    superpowerIcon: 'assets/codex/orcs_volcano.webp',
+    pinLandscape: { x: 22, y: 37 },
+    pinPortrait: { x: 16, y: 39 },
+  },
+  elves: {
+    shortRealm: 'Sylvanvale',
+    shortArchetype: 'Woodland & Archery',
+    crownSlot: 1,
+    jewelName: 'Starlight Emerald',
+    mechanicIcon: 'assets/buildings/elves_starlight_grove.webp',
+    superpowerIcon: 'assets/codex/elves_eclipse.webp',
+    pinLandscape: { x: 80, y: 65 },
+    pinPortrait: { x: 82, y: 61 },
+  },
+  dwarves: {
+    shortRealm: 'Deepforge',
+    shortArchetype: 'Mountain & Fortress',
+    crownSlot: 2,
+    jewelName: 'Forge Amber',
+    mechanicIcon: 'assets/buildings/dwarves_deep_mines.webp',
+    superpowerIcon: 'assets/codex/dwarves_fire_drake.webp',
+    pinLandscape: { x: 78, y: 38 },
+    pinPortrait: { x: 75, y: 44 },
+  },
+};
+
+interface AtlasMapOption {
+  id: string;
+  name: string;
+  subtitle: string;
+  locked: boolean;
+}
+
+const ATLAS_MAP_OPTIONS: readonly AtlasMapOption[] = [
+  {
+    id: 'archipelago',
+    name: 'Classic Archipelago',
+    subtitle: 'Four distinct realm islands linked by shallow straits & ruins',
+    locked: false,
+  },
+  {
+    id: 'pangea',
+    name: 'Pangea Heartland',
+    subtitle: 'One contiguous super-continent converging on the Star-Crown Basin',
+    locked: true,
+  },
+  {
+    id: 'twin_continents',
+    name: 'Twin Continents',
+    subtitle: 'Two rival hemispheres divided by a contested naval channel',
+    locked: true,
+  },
+  {
+    id: 'shattered_peaks',
+    name: 'Shattered Peaks',
+    subtitle: 'High mountain passes, caldera valleys & dense fortress choke points',
+    locked: true,
+  },
+];
+
+const ATLAS_MAP_SIZES: ReadonlyArray<{ size: MapSize; label: string; tag: string }> = [
+  { size: 16, label: '16×16', tag: 'Standard' },
+  { size: 18, label: '18×18', tag: 'Grand' },
+];
+
+interface AccomplishmentPreview {
+  id: string;
+  title: string;
+  category: string;
+  desc: string;
+  progress: number;
+  total: number;
+  tier: 'Silver' | 'Gold' | 'Mythic';
+  getIconSrc: () => string;
+}
+
+const ATLAS_ACCOMPLISHMENTS: readonly AccomplishmentPreview[] = [
+  {
+    id: 'first_crown',
+    title: 'First Crown Reforged',
+    category: 'Star-Crown',
+    desc: 'Reunite all 4 shattered shards and claim the Star-Crown in any campaign.',
+    progress: 0,
+    total: 1,
+    tier: 'Mythic',
+    getIconSrc: () => publicAssetUrl('assets/crown/crown-full.webp'),
+  },
+  {
+    id: 'four_roads',
+    title: 'Lord of the Four Roads',
+    category: 'Humans · Valoria',
+    desc: 'Link 5 Valorian cities into a single sunlit Beacon Network.',
+    progress: 0,
+    total: 5,
+    tier: 'Gold',
+    getIconSrc: () => getUnitThumbnail('rohirrim_knight', 'humans'),
+  },
+  {
+    id: 'ash_and_iron',
+    title: 'Ash & Iron',
+    category: 'Orcs · Ashfell',
+    desc: 'Trigger Volcanic Cataclysm and capture 3 rival capitals in one Chronicle.',
+    progress: 0,
+    total: 3,
+    tier: 'Gold',
+    getIconSrc: () => publicAssetUrl('assets/codex/orcs_volcano.webp'),
+  },
+  {
+    id: 'starlight_sovereign',
+    title: 'Starlight Sovereign',
+    category: 'Elves · Sylvanvale',
+    desc: 'Win a campaign as the Elves without felling a single Ancient Wood.',
+    progress: 0,
+    total: 1,
+    tier: 'Mythic',
+    getIconSrc: () => publicAssetUrl('assets/codex/elves_eclipse.webp'),
+  },
+  {
+    id: 'unbroken_shieldwall',
+    title: 'Unbroken Shieldwall',
+    category: 'Dwarves · Deepforge',
+    desc: 'Hold a mountain citadel with an Ironbreaker against 5 consecutive assaults.',
+    progress: 0,
+    total: 5,
+    tier: 'Silver',
+    getIconSrc: () => getUnitThumbnail('ironbreaker', 'dwarves'),
+  },
+  {
+    id: 'awakener_of_drakes',
+    title: 'Awakener of Drakes',
+    category: 'Age III Mastery',
+    desc: 'Summon a Fire Drake from Deepforge and claim a rival Star-Crown shard.',
+    progress: 0,
+    total: 1,
+    tier: 'Gold',
+    getIconSrc: () => getUnitThumbnail('dragon', 'dwarves'),
+  },
+];
+
+const SKY_STARS = [
+  { x: 11, y: 8, d: 0.2 },
+  { x: 22, y: 15, d: 1.0 },
+  { x: 35, y: 6, d: 0.5 },
+  { x: 66, y: 7, d: 1.5 },
+  { x: 79, y: 14, d: 0.8 },
+  { x: 90, y: 9, d: 2.0 },
+];
+
+const LWA_SVG = {
+  star4: `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 1l2.8 8.2L23 12l-8.2 2.8L12 23l-2.8-8.2L1 12l8.2-2.8z"/></svg>`,
+  back: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>`,
+  arrowRight: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>`,
+  crossedSwords: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M9.5 17.5L21 6V3h-3L6.5 14.5"/><path d="M11 19l-6-6"/><path d="M8 16l-4 4"/></svg>`,
+  map: `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>`,
+  lock: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
+  check: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`,
+  close: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  trophy: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
+  codex: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h8"/><path d="M8 11h6"/></svg>`,
+  helm: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a8 8 0 0 0-8 8v5l4 4h8l4-4v-5a8 8 0 0 0-8-8Z"/><path d="M12 3v12"/><path d="M6 12h12"/></svg>`,
+  volumeOn: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9.5 9.5 0 0 1 0 14"/></svg>`,
+  volumeOff: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`,
+};
+
+function renderAtlasCrownHtml(stage: TitleScreenStage, factionId: FactionId): string {
+  if (stage === 'match-config') return '';
+  if (stage === 'menu') {
+    return `
+      <div class="lwa-crown-float">
+        <img class="lwa-crown-layer" src="${publicAssetUrl('assets/crown/crown-full.webp')}" alt="Five-Jewel Star-Crown" draggable="false" />
+      </div>
+    `;
+  }
+
+  const meta = ATLAS_FACTION_META[factionId];
+  const slotLayers = ([0, 1, 2, 3] as const)
+    .map((slot) => {
+      if (slot === meta.crownSlot) {
+        return `
+          <img class="lwa-crown-layer is-ignited" src="${publicAssetUrl(`assets/crown/crown-slot-${slot}-gold.webp`)}" alt="" draggable="false" />
+          <img class="lwa-crown-layer is-ignited" src="${publicAssetUrl(`assets/crown/crown-shard-${slot}.webp`)}" alt="" draggable="false" />
+        `;
+      }
+      return `<img class="lwa-crown-layer is-dormant" src="${publicAssetUrl(`assets/crown/crown-slot-${slot}-stone.webp`)}" alt="" draggable="false" />`;
+    })
+    .join('');
 
   return `
-    <div class="tt-opt2-row">
-      <div class="tt-champion-frame" title="${esc(startUnit.name)} · Unique Unit: ${esc(uniqueUnit.name)}">
-        ${unitVisualHtml}
+    <div class="lwa-crown-float">
+      <img class="lwa-crown-layer is-dormant" src="${publicAssetUrl('assets/crown/crown-back-stone.webp')}" alt="" draggable="false" />
+      ${slotLayers}
+      <img class="lwa-crown-layer" src="${publicAssetUrl('assets/crown/crown-keystone-white.webp')}" alt="" draggable="false" />
+    </div>
+    <span class="lwa-crown-gem-tag">${esc(meta.jewelName)}</span>
+  `;
+}
+
+function renderIslandPinInnerHtml(factionId: FactionId, isSelected: boolean): string {
+  const def = FACTION_DEFINITIONS[factionId];
+  const meta = ATLAS_FACTION_META[factionId];
+  const uniqueUnit = UNIT_DEFINITIONS[def.uniqueUnit];
+  const champSrc = getUnitThumbnail(def.uniqueUnit, factionId);
+  return `
+    ${isSelected ? '<span class="lwa-pin-beacon" aria-hidden="true"></span>' : ''}
+    ${
+      isSelected
+        ? `<img class="lwa-pin-champ-pop" src="${champSrc}" alt="${esc(uniqueUnit.name)}" draggable="false" />`
+        : ''
+    }
+    <span class="lwa-pin-medallion" aria-hidden="true">${renderFactionCrest(factionId, 'icon lwa-pin-crest')}</span>
+    <span class="lwa-pin-tail" aria-hidden="true"></span>
+    <span class="lwa-pin-label">${isSelected ? `${esc(def.name)} · ${esc(meta.shortRealm)}` : esc(def.name)}</span>
+  `;
+}
+
+function renderRealmCharterInnerHtml(factionId: FactionId): string {
+  const def = FACTION_DEFINITIONS[factionId];
+  const meta = ATLAS_FACTION_META[factionId];
+  const uniqueUnit = UNIT_DEFINITIONS[def.uniqueUnit];
+  const champSrc = getUnitThumbnail(def.uniqueUnit, factionId);
+
+  return `
+    <div class="lwa-charter-id">
+      <div class="lwa-charter-champ-wrap">
+        <img class="lwa-charter-champ" src="${champSrc}" alt="${esc(uniqueUnit.name)}" draggable="false" />
       </div>
-      <div class="tt-opt2-copy">
-        <div class="tt-showcase-realm">${esc(activeDef.realm)}</div>
-        <div class="tt-showcase-archetype">${esc(activeDef.guide.archetype)}</div>
+      <div class="lwa-charter-titles">
+        <span class="lwa-charter-eyebrow">${esc(def.name)} · ${esc(meta.shortArchetype)}</span>
+        <h2 class="lwa-charter-realm">${esc(def.realm)}</h2>
+        <div class="lwa-charter-sub">
+          <span class="lwa-charter-champ-name">${esc(uniqueUnit.name)}</span>
+          <button
+            type="button"
+            class="lwa-codex-pill"
+            data-action="open-guide"
+            aria-label="Civilization Guide"
+            title="Civilization Guide"
+          >
+            ${LWA_SVG.codex}
+            <span>Codex</span>
+          </button>
+        </div>
       </div>
+    </div>
+
+    <div class="lwa-charter-lore">
+      <div class="lwa-lore-badge">
+        <img src="${publicAssetUrl(meta.mechanicIcon)}" alt="${esc(def.uniqueMechanicName)}" draggable="false" />
+        <div class="lwa-lore-copy">
+          <span>Unique Mechanic</span>
+          <strong>${esc(def.uniqueMechanicName)}</strong>
+        </div>
+      </div>
+      <div class="lwa-lore-badge">
+        <img src="${publicAssetUrl(meta.superpowerIcon)}" alt="${esc(def.guide.superpower.name)}" draggable="false" />
+        <div class="lwa-lore-copy">
+          <span>Age III Superpower</span>
+          <strong>${esc(def.guide.superpower.name)}</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="lwa-charter-next">
+      <button type="button" class="lwa-next-btn" data-action="to-match-config">
+        <span class="lwa-next-copy">
+          <strong>Next</strong>
+          <span>Match Setup</span>
+        </span>
+        <span class="lwa-next-arrow" aria-hidden="true">${LWA_SVG.arrowRight}</span>
+      </button>
+    </div>
+  `;
+}
+
+function renderConfigRealmBarInnerHtml(factionId: FactionId): string {
+  const def = FACTION_DEFINITIONS[factionId];
+  const meta = ATLAS_FACTION_META[factionId];
+  const uniqueUnit = UNIT_DEFINITIONS[def.uniqueUnit];
+  const champSrc = getUnitThumbnail(def.uniqueUnit, factionId);
+
+  return `
+    <div class="lwa-config-realm-id">
+      <div class="lwa-config-avatar">
+        <img src="${champSrc}" alt="${esc(uniqueUnit.name)}" draggable="false" />
+      </div>
+      <div class="lwa-config-realm-copy">
+        <span class="lwa-config-realm-eyebrow">${esc(def.name)} · ${esc(meta.shortArchetype)}</span>
+        <h2 class="lwa-config-realm-name">${esc(def.realm)}</h2>
+      </div>
+    </div>
+
+    <div class="lwa-config-realm-actions">
       <button
         type="button"
-        class="tt-civ-guide-btn"
-        data-action="open-guide"
+        class="lwa-codex-pill"
+        data-action="open-guide-config"
         aria-label="Civilization Guide"
         title="Civilization Guide"
       >
-        ${renderIcon('codex', 'icon icon-md')}
+        ${LWA_SVG.codex}
+        <span>Codex</span>
       </button>
+      <button type="button" class="lwa-change-realm-pill" data-action="change-realm">
+        Change Realm
+      </button>
+    </div>
+  `;
+}
+
+function renderAccomplishmentsModalInnerHtml(): string {
+  const cardsHtml = ATLAS_ACCOMPLISHMENTS.map(
+    (feat) => `
+      <article class="lwa-acc-card">
+        <img class="lwa-acc-icon" src="${feat.getIconSrc()}" alt="${esc(feat.title)}" draggable="false" />
+        <div class="lwa-acc-meta">
+          <div class="lwa-acc-row">
+            <span class="lwa-acc-cat">${esc(feat.category)}</span>
+            <span class="lwa-acc-tier">${esc(feat.tier)}</span>
+          </div>
+          <strong class="lwa-acc-name">${esc(feat.title)}</strong>
+          <p class="lwa-acc-desc">${esc(feat.desc)}</p>
+          <div class="lwa-acc-bar tabular-nums">
+            <div class="lwa-acc-bar-track"></div>
+            <span>${feat.progress} / ${feat.total}</span>
+          </div>
+        </div>
+      </article>
+    `,
+  ).join('');
+
+  return `
+    <div class="lwa-modal-panel" data-accomplishments-panel="true">
+      <div class="lwa-modal-head">
+        <div>
+          <span class="lwa-modal-eyebrow">${LWA_SVG.trophy} Next Upcoming Feature · Preview</span>
+          <h3 class="lwa-modal-title">Star-Crown Accomplishments</h3>
+        </div>
+        <button
+          type="button"
+          class="lwa-modal-close"
+          data-action="close-accomplishments"
+          aria-label="Close Accomplishments"
+          title="Close"
+        >
+          ${LWA_SVG.close}
+        </button>
+      </div>
+      <div class="lwa-modal-body">
+        <div class="lwa-acc-banner">
+          <div>
+            <strong>Star-Crown Chronicle Milestones · Coming Next</strong>
+            <p>Track victories across all four realms, unlock gilded banners, and immortalize heroic deeds.</p>
+          </div>
+          <span class="lwa-soon-pip">0 / 16 · Soon</span>
+        </div>
+        <div class="lwa-acc-grid">${cardsHtml}</div>
+      </div>
     </div>
   `;
 }
@@ -183,8 +541,8 @@ function renderConfettiHtml(heraldryColor: string): string {
 export class TitleScreen {
   private readonly container: HTMLElement;
   private readonly root: HTMLElement;
+  private readonly backdropEl: HTMLElement;
   private readonly railEl: HTMLElement;
-  private readonly muteBtn: HTMLButtonElement;
   private readonly callbacks: TitleScreenCallbacks;
   private readonly unsubscribeMuteChange: () => void;
   private readonly onKeyDown: (e: KeyboardEvent) => void;
@@ -194,6 +552,7 @@ export class TitleScreen {
   private difficulty: Difficulty = 'normal';
   private mapSize: MapSize = 16;
   private savedCampaign: SavedCampaignSummary | null = null;
+  private accomplishmentsOpen = false;
   private dwarfResetTaps = 0;
   private lastDwarfTapMs = 0;
   private isResettingState = false;
@@ -202,40 +561,54 @@ export class TitleScreen {
     this.container = container;
     this.callbacks = callbacks;
     this.root = document.createElement('div');
-    this.root.className = 'title-screen hidden';
+    this.root.className = 'title-screen lwa-root hidden';
     this.root.setAttribute('data-faction', this.selectedFaction);
     this.root.setAttribute('data-stage', this.stage);
 
-    this.muteBtn = document.createElement('button');
-    this.muteBtn.type = 'button';
-    this.muteBtn.setAttribute('data-action', 'mute');
-    this.muteBtn.addEventListener('click', () => {
-      if (this.callbacks.onToggleMute) {
-        this.callbacks.onToggleMute();
-      } else {
-        audioManager.toggleMute();
-      }
-      if (!audioManager.isMuted()) {
-        audioManager.playSfx((ctx) => playUiTap(ctx));
-      }
-    });
-    this.root.appendChild(this.muteBtn);
-    this.syncMuteButton(audioManager.isMuted());
-    this.unsubscribeMuteChange = audioManager.onMuteChange((muted) => {
-      this.syncMuteButton(muted);
-    });
+    const starsHtml = SKY_STARS.map(
+      (s) => `<span class="lwa-star" style="left:${s.x}%;top:${s.y}%;animation-delay:${s.d}s"></span>`,
+    ).join('');
 
-    this.railEl = document.createElement('aside');
-    this.railEl.className = 'campaign-rail';
+    this.backdropEl = document.createElement('div');
+    this.backdropEl.className = 'lwa-backdrop';
+    this.backdropEl.setAttribute('aria-hidden', 'true');
+    this.backdropEl.innerHTML = `
+      <picture class="lwa-canvas-picture">
+        <source media="(orientation: portrait)" srcset="${publicAssetUrl('assets/splash/hero_world_clean_9x16.jpg')}" />
+        <img class="lwa-canvas-img" src="${publicAssetUrl('assets/splash/hero_world_clean_16x9.jpg')}" alt="Eldermere Four-Island Living World" draggable="false" />
+      </picture>
+      <div class="lwa-vignette"></div>
+      <div class="lwa-stars">${starsHtml}</div>
+    `;
+    this.root.appendChild(this.backdropEl);
+
+    this.railEl = document.createElement('div');
+    this.railEl.className = 'lwa-stage';
     this.railEl.setAttribute('aria-label', 'Campaign Setup');
     this.root.appendChild(this.railEl);
 
+    this.unsubscribeMuteChange = audioManager.onMuteChange((muted) => {
+      this.syncMuteButtons(muted);
+    });
+
     this.onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (!this.isVisible() || this.stage !== 'civ-picker') return;
+      if (!this.isVisible()) return;
       if (this.fallbackGuideModal?.isOpen() || this.callbacks.isOverlayOpen?.()) return;
-      e.stopPropagation();
-      this.returnToMenu();
+      if (this.accomplishmentsOpen) {
+        e.stopPropagation();
+        this.closeAccomplishments(true);
+        return;
+      }
+      if (this.stage === 'match-config') {
+        e.stopPropagation();
+        this.setStage('civ-picker', true);
+        return;
+      }
+      if (this.stage === 'civ-picker') {
+        e.stopPropagation();
+        this.returnToMenu();
+      }
     };
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.onKeyDown);
@@ -257,18 +630,60 @@ export class TitleScreen {
     return !this.root.classList.contains('hidden');
   }
 
+  public isAccomplishmentsOpen(): boolean {
+    return this.accomplishmentsOpen;
+  }
+
   public openCivPicker(): void {
     this.setStage('civ-picker', true);
+  }
+
+  public openMatchConfig(): void {
+    this.setStage('match-config', true);
   }
 
   public returnToMenu(): void {
     this.setStage('menu', true);
   }
 
+  public openAccomplishments(withFeedback = true): void {
+    if (this.accomplishmentsOpen) return;
+    this.accomplishmentsOpen = true;
+    const modalEl = this.root.querySelector<HTMLElement>('[data-accomplishments-modal]');
+    modalEl?.classList.remove('hidden');
+    if (withFeedback) {
+      triggerAndroidHaptic('tap');
+      if (!audioManager.isMuted()) {
+        audioManager.playSfx((ctx) => playUiTap(ctx));
+      }
+    }
+  }
+
+  public closeAccomplishments(withFeedback = false): void {
+    if (!this.accomplishmentsOpen) return;
+    this.accomplishmentsOpen = false;
+    const modalEl = this.root.querySelector<HTMLElement>('[data-accomplishments-modal]');
+    modalEl?.classList.add('hidden');
+    if (withFeedback) {
+      triggerAndroidHaptic('tap');
+      if (!audioManager.isMuted()) {
+        audioManager.playSfx((ctx) => playUiTap(ctx));
+      }
+    }
+  }
+
   public handleBack(): boolean {
     if (!this.isVisible()) return false;
     if (this.fallbackGuideModal?.isOpen()) {
       this.fallbackGuideModal.close();
+      return true;
+    }
+    if (this.accomplishmentsOpen) {
+      this.closeAccomplishments(true);
+      return true;
+    }
+    if (this.stage === 'match-config') {
+      this.setStage('civ-picker', true);
       return true;
     }
     if (this.stage === 'civ-picker') {
@@ -288,15 +703,17 @@ export class TitleScreen {
     this.lastDwarfTapMs = 0;
     this.isResettingState = false;
     this.stage = 'menu';
+    this.closeAccomplishments(false);
     this.fallbackGuideModal?.close();
     this.root.classList.remove('hidden');
-    this.syncMuteButton(audioManager.isMuted());
+    this.syncMuteButtons(audioManager.isMuted());
     this.syncStage();
     this.syncSelectionState();
     audioManager.playMusic('civ-select');
   }
 
   public hide(): void {
+    this.closeAccomplishments(false);
     this.fallbackGuideModal?.close();
     this.root.classList.add('hidden');
   }
@@ -329,8 +746,30 @@ export class TitleScreen {
     this.root.setAttribute('data-stage', this.stage);
     const menuPanel = this.root.querySelector<HTMLElement>('[data-stage-panel="menu"]');
     const civPanel = this.root.querySelector<HTMLElement>('[data-stage-panel="civ-picker"]');
+    const configPanel = this.root.querySelector<HTMLElement>('[data-stage-panel="match-config"]');
     menuPanel?.classList.toggle('hidden', this.stage !== 'menu');
     civPanel?.classList.toggle('hidden', this.stage !== 'civ-picker');
+    configPanel?.classList.toggle('hidden', this.stage !== 'match-config');
+    this.syncCrown();
+  }
+
+  private syncCrown(): void {
+    const crownAnchor = this.root.querySelector<HTMLElement>('[data-crown-anchor]');
+    if (!crownAnchor) return;
+    const hideCrown = this.stage === 'match-config';
+    crownAnchor.classList.toggle('hidden', hideCrown);
+    crownAnchor.innerHTML = renderAtlasCrownHtml(this.stage, this.selectedFaction);
+  }
+
+  private handleToggleMute(): void {
+    if (this.callbacks.onToggleMute) {
+      this.callbacks.onToggleMute();
+    } else {
+      audioManager.toggleMute();
+    }
+    if (!audioManager.isMuted()) {
+      audioManager.playSfx((ctx) => playUiTap(ctx));
+    }
   }
 
   private handleOpenCivGuide(): void {
@@ -350,116 +789,376 @@ export class TitleScreen {
     this.fallbackGuideModal.open({ origin: 'title' }, this.selectedFaction);
   }
 
-  private syncMuteButton(muted: boolean): void {
-    this.muteBtn.className = `top-pill top-pill-mute tt-mute-btn${muted ? ' is-muted' : ''}`;
+  private syncMuteButtons(muted: boolean): void {
     const label = muted ? 'Unmute Audio' : 'Mute Audio';
-    this.muteBtn.title = label;
-    this.muteBtn.setAttribute('aria-label', label);
-    this.muteBtn.setAttribute('aria-pressed', String(muted));
-    this.muteBtn.innerHTML = renderIcon(muted ? 'volumeOff' : 'volumeOn', 'icon');
+    const iconHtml = muted ? LWA_SVG.volumeOff : LWA_SVG.volumeOn;
+    this.root.querySelectorAll<HTMLButtonElement>('[data-action="mute"]').forEach((btn) => {
+      btn.classList.toggle('is-muted', muted);
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('aria-pressed', String(muted));
+      btn.innerHTML = iconHtml;
+    });
   }
 
   private render(): void {
     this.root.setAttribute('data-faction', this.selectedFaction);
 
-    const emblemTabsHtml = ALL_FACTIONS.map((factionId) => {
+    const pinsHtml = ALL_FACTIONS.map((factionId) => {
       const def = FACTION_DEFINITIONS[factionId];
-      const fHeraldry = FACTION_HERALDRY[factionId];
+      const meta = ATLAS_FACTION_META[factionId];
       const isSelected = this.selectedFaction === factionId;
-
       return `
         <button
           type="button"
-          class="emblem-tab ${isSelected ? 'selected' : ''}"
+          class="lwa-pin${isSelected ? ' is-selected selected' : ''}"
+          style="--pin-x:${meta.pinLandscape.x}%;--pin-y:${meta.pinLandscape.y}%;--pin-x-p:${meta.pinPortrait.x}%;--pin-y-p:${meta.pinPortrait.y}%;"
+          data-faction="${factionId}"
           data-faction-pick="${factionId}"
-          style="--tab-accent: ${fHeraldry};"
           aria-pressed="${isSelected}"
+          title="Claim ${esc(def.name)} (${esc(def.realm)})"
         >
-          <span class="emblem-tab-crest" style="background: ${fHeraldry};">
-            ${renderFactionCrest(factionId)}
-          </span>
-          <span class="emblem-tab-name">${esc(def.name)}</span>
+          ${renderIslandPinInnerHtml(factionId, isSelected)}
         </button>
       `;
     }).join('');
 
-    const diffLabel = formatDifficultyLabel(this.difficulty);
-    const mapLabel = `${this.mapSize}×${this.mapSize}`;
+    const activeMap = ATLAS_MAP_OPTIONS[0];
+    const mapPillsHtml = ATLAS_MAP_OPTIONS.map((m) => {
+      const isActive = !m.locked;
+      return `
+        <button
+          type="button"
+          class="lwa-map-pill ${isActive ? 'is-active' : 'is-locked'}"
+          data-map-pick="${m.id}"
+          aria-pressed="${isActive}"
+          title="${m.locked ? `${esc(m.name)} — Coming Soon` : `${esc(m.name)} (Active)`}"
+        >
+          <span class="lwa-map-pill-icon" aria-hidden="true">
+            ${isActive ? LWA_SVG.map : LWA_SVG.lock}
+          </span>
+          <span class="lwa-map-pill-name">${esc(m.name)}</span>
+          <span class="lwa-map-pill-tag ${isActive ? 'is-live' : ''}">
+            ${isActive ? 'Active' : 'Soon'}
+          </span>
+        </button>
+      `;
+    }).join('');
+
+    const sizePillsHtml = ATLAS_MAP_SIZES.map((sz) => {
+      const isActive = this.mapSize === sz.size;
+      return `
+        <button
+          type="button"
+          class="lwa-choice-pill${isActive ? ' is-active' : ''}"
+          data-map-size="${sz.size}"
+          aria-pressed="${isActive}"
+        >
+          <strong class="tabular-nums">${sz.label}</strong>
+          <span>${sz.tag}</span>
+        </button>
+      `;
+    }).join('');
+
+    const diffPillsHtml = DIFFICULTY_CYCLE.map((diffId) => {
+      const isActive = this.difficulty === diffId;
+      return `
+        <button
+          type="button"
+          class="lwa-choice-pill${isActive ? ' is-active' : ''}"
+          data-difficulty="${diffId}"
+          aria-pressed="${isActive}"
+        >
+          <strong>${formatDifficultyLabel(diffId)}</strong>
+        </button>
+      `;
+    }).join('');
+
+    const activeDef = FACTION_DEFINITIONS[this.selectedFaction];
+    const muted = audioManager.isMuted();
+    const muteLabel = muted ? 'Unmute Audio' : 'Mute Audio';
+    const muteIcon = muted ? LWA_SVG.volumeOff : LWA_SVG.volumeOn;
 
     this.railEl.innerHTML = `
-      <header class="tt-title-banner">
-        <h1 class="rail-title">Chronicles of Eldermere</h1>
-      </header>
-      <div class="tt-start-console">
-        <div class="tt-stage-panel tt-stage-menu${this.stage === 'menu' ? '' : ' hidden'}" data-stage-panel="menu">
-          <div class="tt-resume-slot hidden" data-resume-slot="true"></div>
+      <div class="lwa-crown-anchor" data-crown-anchor="true">
+        ${renderAtlasCrownHtml(this.stage, this.selectedFaction)}
+      </div>
 
-          <button type="button" class="tt-play-btn tt-menu-new-btn" data-action="new-game">
-            ${renderIcon('playSword', 'icon')}
-            <span>New Game</span>
+      <!-- STAGE 1: NEW GAME (Living World Atlas Home) -->
+      <div class="lwa-stage-panel lwa-stage-menu${this.stage === 'menu' ? '' : ' hidden'}" data-stage-panel="menu">
+        <div class="lwa-stage1-top-utils">
+          <button
+            type="button"
+            class="lwa-icon-btn${muted ? ' is-muted' : ''}"
+            data-action="mute"
+            title="${muteLabel}"
+            aria-label="${muteLabel}"
+            aria-pressed="${muted}"
+          >
+            ${muteIcon}
           </button>
         </div>
 
-        <div class="tt-stage-panel tt-stage-civ${this.stage === 'civ-picker' ? '' : ' hidden'}" data-stage-panel="civ-picker">
-          <div class="tt-stage-header">
-            <button
-              type="button"
-              class="tt-stage-back-btn"
-              data-action="back-to-menu"
-              aria-label="Back"
-              title="Back"
-            >
-              <svg class="tt-back-arrow-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M16 10H5M9.8 5L4.6 10l5.2 5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </button>
-            <div class="tt-stage-title">Choose Civilization</div>
-            <span class="tt-stage-header-spacer" aria-hidden="true"></span>
+        <div class="lwa-stage1-lockup">
+          <div class="lwa-brand-lockup">
+            <span class="lwa-brand-star" aria-hidden="true">${LWA_SVG.star4}</span>
+            <span class="lwa-brand-eyebrow">Chronicles of</span>
+            <h1 class="lwa-brand-title">ELDERMERE</h1>
+            <div class="lwa-brand-rule" aria-hidden="true">
+              <span class="lwa-brand-rule-line"></span>
+              <span class="lwa-brand-rule-diamond"></span>
+              <span class="lwa-brand-rule-line"></span>
+            </div>
+            <p class="lwa-brand-subtitle">Four Realms. One Crown.</p>
           </div>
+        </div>
 
-          <div class="faction-emblem-strip" role="group" aria-label="Select Civilization">
-            ${emblemTabsHtml}
-          </div>
-
-          <section
-            class="tt-faction-showcase tt-opt2-card"
-            data-showcase-active="true"
-            aria-live="polite"
+        <div class="lwa-stage1-dock">
+          <button
+            type="button"
+            class="lwa-seal-btn"
+            data-action="open-accomplishments"
+            aria-label="Accomplishments"
           >
-            ${renderStartShowcaseStrip(this.selectedFaction)}
-          </section>
+            <span class="lwa-seal-circle" aria-hidden="true">${LWA_SVG.trophy}</span>
+            <span class="lwa-seal-text">
+              <strong>Accomplishments</strong>
+              <span class="lwa-seal-sub">
+                <span class="tabular-nums">0/16</span>
+                <span class="lwa-soon-pip">Soon</span>
+              </span>
+            </span>
+          </button>
 
-          <div class="tt-start-actions">
+          <button type="button" class="lwa-newgame-pill" data-action="new-game">
+            <span class="lwa-btn-icon" aria-hidden="true">${LWA_SVG.crossedSwords}</span>
+            <span class="lwa-newgame-copy">
+              <strong>New Game</strong>
+              <span>Choose Your Realm</span>
+            </span>
+          </button>
+
+          <div class="lwa-resume-slot hidden" data-resume-slot="true"></div>
+        </div>
+      </div>
+
+      <!-- STAGE 2: CIV SELECTION (Choose Your Realm) -->
+      <div class="lwa-stage-panel lwa-stage-civ${this.stage === 'civ-picker' ? '' : ' hidden'}" data-stage-panel="civ-picker">
+        <div class="lwa-topbar">
+          <button
+            type="button"
+            class="lwa-icon-btn"
+            data-action="back-to-menu"
+            aria-label="Back"
+            title="Back to Title"
+          >
+            ${LWA_SVG.back}
+          </button>
+
+          <div class="lwa-topbar-center">
+            <div class="lwa-step-track" aria-label="Setup steps">
+              <span class="lwa-step-pill is-active">1. Realm</span>
+              <span class="lwa-step-sep" aria-hidden="true">·</span>
+              <button
+                type="button"
+                class="lwa-step-pill is-idle"
+                data-action="step-to-config"
+                title="Continue to Match Setup"
+              >
+                2. Setup
+              </button>
+            </div>
+            <span class="lwa-topbar-title">Choose Your Realm</span>
+          </div>
+
+          <div class="lwa-topbar-right">
             <button
               type="button"
-              class="tt-cycle-btn"
-              data-cycle-difficulty="true"
-              title="Switch AI Difficulty (Easy / Normal / Hard)"
-              aria-label="AI Difficulty: ${diffLabel}"
+              class="lwa-icon-btn"
+              data-action="open-accomplishments"
+              aria-label="Accomplishments"
+              title="Accomplishments"
             >
-              <span class="tt-cycle-medallion" aria-hidden="true">${renderIcon('helm', 'icon')}</span>
-              <span class="tt-cycle-label" data-difficulty-label="true">${diffLabel}</span>
+              ${LWA_SVG.trophy}
             </button>
-
             <button
               type="button"
-              class="tt-cycle-btn"
-              data-cycle-mapsize="true"
-              title="Switch Map Size (16×16 / 18×18)"
-              aria-label="Map Size: ${mapLabel}"
+              class="lwa-icon-btn${muted ? ' is-muted' : ''}"
+              data-action="mute"
+              title="${muteLabel}"
+              aria-label="${muteLabel}"
+              aria-pressed="${muted}"
             >
-              <span class="tt-cycle-medallion" aria-hidden="true">${renderIcon('mapGrid', 'icon')}</span>
-              <span class="tt-cycle-label" data-mapsize-label="true">${mapLabel}</span>
-            </button>
-
-            <button type="button" class="tt-play-btn" data-action="begin">
-              ${renderIcon('playSword', 'icon')}
-              <span data-begin-label="true">Play</span>
+              ${muteIcon}
             </button>
           </div>
         </div>
+
+        <div class="lwa-pins-layer" role="group" aria-label="Select Civilization">
+          ${pinsHtml}
+        </div>
+
+        <section
+          class="lwa-charter"
+          data-faction="${this.selectedFaction}"
+          data-showcase-active="true"
+          aria-label="Realm Charter"
+          aria-live="polite"
+        >
+          ${renderRealmCharterInnerHtml(this.selectedFaction)}
+        </section>
+      </div>
+
+      <!-- STAGE 3: MATCH SETUP (Dedicated Game Config Plaque) -->
+      <div class="lwa-stage-panel lwa-stage-config${this.stage === 'match-config' ? '' : ' hidden'}" data-stage-panel="match-config">
+        <div class="lwa-topbar">
+          <button
+            type="button"
+            class="lwa-icon-btn"
+            data-action="back-to-civ"
+            aria-label="Back to Realm Selection"
+            title="Back to Choose Your Realm"
+          >
+            ${LWA_SVG.back}
+          </button>
+
+          <div class="lwa-topbar-center">
+            <div class="lwa-step-track" aria-label="Setup steps">
+              <button
+                type="button"
+                class="lwa-step-pill is-done"
+                data-action="step-to-civ"
+                title="Return to Choose Your Realm"
+              >
+                1. Realm ${LWA_SVG.check}
+              </button>
+              <span class="lwa-step-sep" aria-hidden="true">→</span>
+              <span class="lwa-step-pill is-active">2. Setup</span>
+            </div>
+            <span class="lwa-topbar-title">Match Setup</span>
+          </div>
+
+          <div class="lwa-topbar-right">
+            <button
+              type="button"
+              class="lwa-icon-btn"
+              data-action="open-accomplishments"
+              aria-label="Accomplishments"
+              title="Accomplishments"
+            >
+              ${LWA_SVG.trophy}
+            </button>
+            <button
+              type="button"
+              class="lwa-icon-btn${muted ? ' is-muted' : ''}"
+              data-action="mute"
+              title="${muteLabel}"
+              aria-label="${muteLabel}"
+              aria-pressed="${muted}"
+            >
+              ${muteIcon}
+            </button>
+          </div>
+        </div>
+
+        <div class="lwa-config-stage">
+          <section
+            class="lwa-config-plaque"
+            data-config-plaque="true"
+            data-faction="${this.selectedFaction}"
+            aria-label="Match Setup"
+          >
+            <header class="lwa-config-realm-bar" data-config-realm-bar="true">
+              ${renderConfigRealmBarInnerHtml(this.selectedFaction)}
+            </header>
+
+            <div class="lwa-config-body">
+              <div class="lwa-config-section">
+                <div class="lwa-section-head">
+                  <span class="lwa-section-label">${LWA_SVG.map} Map Selection</span>
+                  <span class="lwa-section-hint" data-map-hint="true">${esc(activeMap.subtitle)}</span>
+                </div>
+                <div class="lwa-map-pills-grid" role="group" aria-label="Map Selection">
+                  ${mapPillsHtml}
+                </div>
+              </div>
+
+              <div class="lwa-config-two-col">
+                <div class="lwa-config-section">
+                  <div class="lwa-section-head">
+                    <span class="lwa-section-label">Map Size</span>
+                    <span class="lwa-section-note">Grid Dimensions</span>
+                  </div>
+                  <div class="lwa-choice-row" role="group" aria-label="Map Size">
+                    ${sizePillsHtml}
+                  </div>
+                </div>
+
+                <div class="lwa-config-section">
+                  <div class="lwa-section-head">
+                    <span class="lwa-section-label">${LWA_SVG.helm} AI Difficulty</span>
+                    <span class="lwa-section-note">4-Realm Match</span>
+                  </div>
+                  <div class="lwa-choice-row lwa-choice-row--3" role="group" aria-label="AI Difficulty">
+                    ${diffPillsHtml}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <footer class="lwa-config-footer">
+              <div class="lwa-config-summary tabular-nums">
+                <span class="lwa-summary-dot" aria-hidden="true"></span>
+                <span data-config-summary="true">${esc(this.formatMatchSummary())}</span>
+              </div>
+
+              <button type="button" class="lwa-play-cta" data-action="begin">
+                <span class="lwa-btn-icon" aria-hidden="true">${LWA_SVG.crossedSwords}</span>
+                <span data-begin-label="true">Play as ${esc(activeDef.name)}</span>
+              </button>
+            </footer>
+          </section>
+        </div>
+      </div>
+
+      <!-- ACCOMPLISHMENTS PREVIEW MODAL (Zero Blur, Tabletop Dark-Gold) -->
+      <div
+        class="lwa-modal-backdrop hidden"
+        data-accomplishments-modal="true"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Star-Crown Accomplishments"
+      >
+        ${renderAccomplishmentsModalInnerHtml()}
       </div>
     `;
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-action="mute"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.handleToggleMute();
+      });
+    });
+
+    this.root
+      .querySelectorAll<HTMLButtonElement>('[data-action="open-accomplishments"]')
+      .forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.openAccomplishments(true);
+        });
+      });
+
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="close-accomplishments"]')
+      ?.addEventListener('click', () => {
+        this.closeAccomplishments(true);
+      });
+
+    const accBackdrop = this.root.querySelector<HTMLElement>('[data-accomplishments-modal]');
+    accBackdrop?.addEventListener('click', (e) => {
+      if (e.target === accBackdrop) {
+        this.closeAccomplishments(true);
+      }
+    });
 
     this.root
       .querySelector<HTMLButtonElement>('[data-action="new-game"]')
@@ -471,6 +1170,24 @@ export class TitleScreen {
       .querySelector<HTMLButtonElement>('[data-action="back-to-menu"]')
       ?.addEventListener('click', () => {
         this.returnToMenu();
+      });
+
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="step-to-config"]')
+      ?.addEventListener('click', () => {
+        this.openMatchConfig();
+      });
+
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="back-to-civ"]')
+      ?.addEventListener('click', () => {
+        this.openCivPicker();
+      });
+
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="step-to-civ"]')
+      ?.addEventListener('click', () => {
+        this.openCivPicker();
       });
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-faction-pick]').forEach((btn) => {
@@ -509,72 +1226,166 @@ export class TitleScreen {
       });
     });
 
-    this.root
-      .querySelector<HTMLButtonElement>('[data-cycle-difficulty]')
-      ?.addEventListener('click', () => {
-        this.difficulty = nextDifficulty(this.difficulty);
-        this.syncSelectionState();
-      });
-
-    this.root
-      .querySelector<HTMLButtonElement>('[data-cycle-mapsize]')
-      ?.addEventListener('click', () => {
-        this.mapSize = this.mapSize === 16 ? 18 : 16;
-        this.syncSelectionState();
-      });
-
-    const beginBtn = this.root.querySelector<HTMLButtonElement>('[data-action="begin"]');
-    beginBtn?.addEventListener('click', () => {
-      this.callbacks.onStartGame({
-        humanFaction: this.selectedFaction,
-        difficulty: this.difficulty,
-        mapSize: this.mapSize,
+    this.root.querySelectorAll<HTMLButtonElement>('[data-map-pick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mapId = btn.dataset.mapPick;
+        const mapObj = ATLAS_MAP_OPTIONS.find((m) => m.id === mapId);
+        if (!mapObj) return;
+        const hintEl = this.root.querySelector<HTMLElement>('[data-map-hint]');
+        if (mapObj.locked) {
+          if (hintEl) {
+            hintEl.textContent = `${mapObj.name} — Coming soon! Classic Archipelago stays active.`;
+            hintEl.classList.add('is-alert');
+          }
+          btn.classList.remove('is-nudged');
+          // Force reflow in real browsers so nudge replays cleanly
+          void btn.offsetWidth;
+          btn.classList.add('is-nudged');
+        } else if (hintEl) {
+          hintEl.textContent = mapObj.subtitle;
+          hintEl.classList.remove('is-alert');
+        }
+        triggerAndroidHaptic('tap');
+        if (!audioManager.isMuted()) {
+          audioManager.playSfx((ctx) => playUiTap(ctx));
+        }
       });
     });
 
-    this.bindGuideTrigger();
+    this.root.querySelectorAll<HTMLButtonElement>('[data-map-size]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const parsed = Number(btn.dataset.mapSize);
+        if (parsed !== 16 && parsed !== 18) return;
+        if (this.mapSize !== parsed) {
+          this.mapSize = parsed;
+          this.syncSelectionState();
+          triggerAndroidHaptic('tap');
+          if (!audioManager.isMuted()) {
+            audioManager.playSfx((ctx) => playUiTap(ctx));
+          }
+        }
+      });
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-difficulty]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const diff = btn.dataset.difficulty as Difficulty;
+        if (diff !== 'easy' && diff !== 'normal' && diff !== 'hard') return;
+        if (this.difficulty !== diff) {
+          this.difficulty = diff;
+          this.syncSelectionState();
+          triggerAndroidHaptic('tap');
+          if (!audioManager.isMuted()) {
+            audioManager.playSfx((ctx) => playUiTap(ctx));
+          }
+        }
+      });
+    });
+
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="begin"]')
+      ?.addEventListener('click', () => {
+        this.callbacks.onStartGame({
+          humanFaction: this.selectedFaction,
+          difficulty: this.difficulty,
+          mapSize: this.mapSize,
+        });
+      });
+
+    this.bindCharterActions();
+    this.bindConfigRealmActions();
     this.syncStage();
   }
 
-  private bindGuideTrigger(): void {
+  private bindCharterActions(): void {
     this.root
       .querySelector<HTMLButtonElement>('[data-action="open-guide"]')
       ?.addEventListener('click', () => {
         this.handleOpenCivGuide();
       });
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="to-match-config"]')
+      ?.addEventListener('click', () => {
+        this.openMatchConfig();
+      });
+  }
+
+  private bindConfigRealmActions(): void {
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="open-guide-config"]')
+      ?.addEventListener('click', () => {
+        this.handleOpenCivGuide();
+      });
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="change-realm"]')
+      ?.addEventListener('click', () => {
+        this.openCivPicker();
+      });
+  }
+
+  private formatMatchSummary(): string {
+    return `Classic Archipelago · ${this.mapSize}×${this.mapSize} · ${formatDifficultyLabel(this.difficulty)} · 4 Realms`;
   }
 
   private syncSelectionState(): void {
     this.root.setAttribute('data-faction', this.selectedFaction);
+    this.syncCrown();
+
     this.root.querySelectorAll<HTMLButtonElement>('[data-faction-pick]').forEach((btn) => {
-      const active = btn.dataset.factionPick === this.selectedFaction;
+      const factionId = btn.dataset.factionPick as FactionId;
+      if (!factionId) return;
+      const active = factionId === this.selectedFaction;
+      btn.classList.toggle('is-selected', active);
       btn.classList.toggle('selected', active);
       btn.setAttribute('aria-pressed', String(active));
+      btn.innerHTML = renderIslandPinInnerHtml(factionId, active);
     });
-    const showcaseEl = this.root.querySelector<HTMLElement>('[data-showcase-active]');
-    if (showcaseEl) {
-      showcaseEl.innerHTML = renderStartShowcaseStrip(this.selectedFaction);
-      this.bindGuideTrigger();
-    }
-    const diffLabel = formatDifficultyLabel(this.difficulty);
-    const diffEl = this.root.querySelector<HTMLElement>('[data-difficulty-label]');
-    if (diffEl) diffEl.textContent = diffLabel;
-    const diffBtn = this.root.querySelector<HTMLButtonElement>('[data-cycle-difficulty]');
-    diffBtn?.setAttribute('aria-label', `AI Difficulty: ${diffLabel}`);
 
-    const mapLabel = `${this.mapSize}×${this.mapSize}`;
-    const mapEl = this.root.querySelector<HTMLElement>('[data-mapsize-label]');
-    if (mapEl) mapEl.textContent = mapLabel;
-    const mapBtn = this.root.querySelector<HTMLButtonElement>('[data-cycle-mapsize]');
-    mapBtn?.setAttribute('aria-label', `Map Size: ${mapLabel}`);
+    const charterEl = this.root.querySelector<HTMLElement>('[data-showcase-active]');
+    if (charterEl) {
+      charterEl.setAttribute('data-faction', this.selectedFaction);
+      charterEl.innerHTML = renderRealmCharterInnerHtml(this.selectedFaction);
+      this.bindCharterActions();
+    }
+
+    const configPlaque = this.root.querySelector<HTMLElement>('[data-config-plaque]');
+    configPlaque?.setAttribute('data-faction', this.selectedFaction);
+
+    const configRealmBar = this.root.querySelector<HTMLElement>('[data-config-realm-bar]');
+    if (configRealmBar) {
+      configRealmBar.innerHTML = renderConfigRealmBarInnerHtml(this.selectedFaction);
+      this.bindConfigRealmActions();
+    }
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-map-size]').forEach((btn) => {
+      const active = Number(btn.dataset.mapSize) === this.mapSize;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-difficulty]').forEach((btn) => {
+      const active = btn.dataset.difficulty === this.difficulty;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    const summaryEl = this.root.querySelector<HTMLElement>('[data-config-summary]');
+    if (summaryEl) {
+      summaryEl.textContent = this.formatMatchSummary();
+    }
+
+    const activeDef = FACTION_DEFINITIONS[this.selectedFaction];
+    const beginLabel = this.root.querySelector<HTMLElement>('[data-begin-label]');
+    if (beginLabel) {
+      beginLabel.textContent = `Play as ${activeDef.name}`;
+    }
+
     this.syncResumeBanner();
   }
 
   private syncResumeBanner(): void {
     const slot = this.root.querySelector<HTMLElement>('[data-resume-slot]');
     const newGameBtn = this.root.querySelector<HTMLButtonElement>('[data-action="new-game"]');
-    const beginLabel = this.root.querySelector<HTMLElement>('[data-begin-label]');
-    if (beginLabel) beginLabel.textContent = 'Play';
     if (!slot) return;
 
     if (!this.savedCampaign || !this.callbacks.onResumeGame) {
@@ -586,37 +1397,35 @@ export class TitleScreen {
 
     const saved = this.savedCampaign;
     const def = FACTION_DEFINITIONS[saved.faction];
+    const meta = ATLAS_FACTION_META[saved.faction];
     const heraldry = FACTION_HERALDRY[saved.faction];
     const diffLabel = formatDifficultyLabel(saved.difficulty);
     const citiesLabel = saved.citiesCount === 1 ? '1 City' : `${saved.citiesCount} Cities`;
     const crownCount = Math.max(0, Math.min(4, saved.crownShardsCount ?? 1));
     const crownLabel = `${crownCount}/4 Crown ${crownCount === 1 ? 'Piece' : 'Pieces'}`;
+    const turnLabel = saved.turn ? `Turn ${saved.turn}` : diffLabel;
 
     slot.classList.remove('hidden');
     slot.innerHTML = `
-      <div class="tt-resume-card" data-resume-card="true">
-        <div class="tt-resume-meta">
-          <span class="tt-resume-crest" style="background: ${heraldry};" aria-hidden="true">
-            ${renderFactionCrest(saved.faction, 'icon icon-crest-sm')}
-          </span>
-          <div class="tt-resume-text">
-            <span class="tt-resume-eyebrow">Resume Game</span>
-            <span class="tt-resume-title">${esc(def.name)} · ${esc(def.realm)}</span>
-            <span class="tt-resume-sub">${esc(diffLabel)} · ${esc(citiesLabel)} · ${esc(crownLabel)}</span>
-          </div>
-        </div>
-        <button type="button" class="tt-resume-btn" data-action="resume">
-          <span>Resume</span>
-          ${renderIcon('chevronRight', 'icon icon-xs')}
-        </button>
-      </div>
+      <button
+        type="button"
+        class="lwa-resume-pill"
+        data-action="resume"
+        data-resume-card="true"
+        aria-label="Resume ${esc(def.name)} (${esc(def.realm)}) — ${esc(citiesLabel)}, ${esc(crownLabel)}"
+      >
+        <span class="lwa-resume-badge" style="background: ${heraldry};" aria-hidden="true">
+          ${renderFactionCrest(saved.faction, 'icon lwa-resume-crest')}
+        </span>
+        <span class="lwa-resume-copy">
+          <strong>Resume ${esc(meta.shortRealm)} · ${esc(def.name)}</strong>
+          <span class="tabular-nums">${esc(turnLabel)} · ${esc(citiesLabel)} · ${esc(crownLabel)}</span>
+        </span>
+      </button>
     `;
     const resumeBtn = slot.querySelector<HTMLButtonElement>('[data-action="resume"]');
     resumeBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.callbacks.onResumeGame?.();
-    });
-    slot.querySelector<HTMLElement>('[data-resume-card]')?.addEventListener('click', () => {
       this.callbacks.onResumeGame?.();
     });
     newGameBtn?.classList.add('is-secondary');

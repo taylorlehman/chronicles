@@ -15,9 +15,10 @@ class MockElement {
   public attributes = new Map<string, string>();
   public listeners = new Map<string, Array<(e: unknown) => void>>();
   public textContent = '';
+  public offsetWidth = 100;
   private _innerHTML = '';
   private parsedBySelector = new Map<string, MockElement>();
-  private parsedFactionPicks: MockElement[] = [];
+  private parsedListBySelector = new Map<string, MockElement[]>();
 
   public get innerHTML(): string {
     return this._innerHTML;
@@ -26,42 +27,134 @@ class MockElement {
   public set innerHTML(value: string) {
     this._innerHTML = value;
     this.parsedBySelector.clear();
-    this.parsedFactionPicks = [];
+    this.parsedListBySelector.clear();
 
-    const registerTag = (re: RegExp, keyFn: (match: RegExpExecArray) => string, extra?: (el: MockElement, match: RegExpExecArray) => void) => {
+    const addParsed = (
+      selector: string,
+      el: MockElement,
+      listKey?: string,
+    ) => {
+      if (!this.parsedBySelector.has(selector)) {
+        this.parsedBySelector.set(selector, el);
+      }
+      if (listKey) {
+        const list = this.parsedListBySelector.get(listKey) ?? [];
+        list.push(el);
+        this.parsedListBySelector.set(listKey, list);
+      }
+    };
+
+    const registerTag = (
+      re: RegExp,
+      keyFn: (match: RegExpExecArray) => string,
+      opts?: {
+        listKey?: string;
+        extra?: (el: MockElement, match: RegExpExecArray) => void;
+      },
+    ) => {
       let m: RegExpExecArray | null;
       while ((m = re.exec(value)) !== null) {
         const el = new MockElement();
         const classMatch = /\bclass="([^"]*)"/.exec(m[0]);
         if (classMatch) el.className = classMatch[1];
-        extra?.(el, m);
-        this.parsedBySelector.set(keyFn(m), el);
+        opts?.extra?.(el, m);
+        addParsed(keyFn(m), el, opts?.listKey);
       }
     };
 
-    registerTag(/<div\b[^>]*data-stage-panel="([^"]+)"[^>]*>/g, (m) => `[data-stage-panel="${m[1]}"]`);
-    registerTag(/<div\b[^>]*data-resume-slot="true"[^>]*>/g, () => '[data-resume-slot]');
-    registerTag(/<div\b[^>]*data-resume-card="true"[^>]*>/g, () => '[data-resume-card]');
-    registerTag(/<section\b[^>]*data-showcase-active="true"[^>]*>/g, () => '[data-showcase-active]');
-    registerTag(/<button\b[^>]*data-action="([^"]+)"[^>]*>/g, (m) => `[data-action="${m[1]}"]`, (el, m) => {
-      el.dataset.action = m[1];
-    });
-    registerTag(/<button\b[^>]*data-cycle-difficulty="true"[^>]*>/g, () => '[data-cycle-difficulty]');
-    registerTag(/<button\b[^>]*data-cycle-mapsize="true"[^>]*>/g, () => '[data-cycle-mapsize]');
-    registerTag(/<span\b[^>]*data-difficulty-label="true"[^>]*>/g, () => '[data-difficulty-label]');
-    registerTag(/<span\b[^>]*data-mapsize-label="true"[^>]*>/g, () => '[data-mapsize-label]');
-    registerTag(/<span\b[^>]*data-begin-label="true"[^>]*>/g, () => '[data-begin-label]');
-
-    let fm: RegExpExecArray | null;
-    const factionRe = /<button\b[^>]*data-faction-pick="([^"]+)"[^>]*>/g;
-    while ((fm = factionRe.exec(value)) !== null) {
-      const btn = new MockElement();
-      btn.dataset.factionPick = fm[1];
-      const classMatch = /\bclass="([^"]*)"/.exec(fm[0]);
-      if (classMatch) btn.className = classMatch[1];
-      this.parsedFactionPicks.push(btn);
-      this.parsedBySelector.set(`[data-faction-pick="${fm[1]}"]`, btn);
-    }
+    registerTag(
+      /<div\b[^>]*data-stage-panel="([^"]+)"[^>]*>/g,
+      (m) => `[data-stage-panel="${m[1]}"]`,
+    );
+    registerTag(
+      /<div\b[^>]*data-crown-anchor="true"[^>]*>/g,
+      () => '[data-crown-anchor]',
+    );
+    registerTag(
+      /<div\b[^>]*data-resume-slot="true"[^>]*>/g,
+      () => '[data-resume-slot]',
+    );
+    registerTag(
+      /<div\b[^>]*data-accomplishments-modal="true"[^>]*>/g,
+      () => '[data-accomplishments-modal]',
+    );
+    registerTag(
+      /<section\b[^>]*data-showcase-active="true"[^>]*>/g,
+      () => '[data-showcase-active]',
+    );
+    registerTag(
+      /<section\b[^>]*data-config-plaque="true"[^>]*>/g,
+      () => '[data-config-plaque]',
+    );
+    registerTag(
+      /<header\b[^>]*data-config-realm-bar="true"[^>]*>/g,
+      () => '[data-config-realm-bar]',
+    );
+    registerTag(
+      /<span\b[^>]*data-map-hint="true"[^>]*>/g,
+      () => '[data-map-hint]',
+    );
+    registerTag(
+      /<span\b[^>]*data-config-summary="true"[^>]*>/g,
+      () => '[data-config-summary]',
+    );
+    registerTag(
+      /<span\b[^>]*data-begin-label="true"[^>]*>/g,
+      () => '[data-begin-label]',
+    );
+    registerTag(
+      /<button\b[^>]*data-action="([^"]+)"[^>]*>/g,
+      (m) => `[data-action="${m[1]}"]`,
+      {
+        extra: (el, m) => {
+          el.dataset.action = m[1];
+          const listKey = `[data-action="${m[1]}"]`;
+          const list = this.parsedListBySelector.get(listKey) ?? [];
+          list.push(el);
+          this.parsedListBySelector.set(listKey, list);
+        },
+      },
+    );
+    registerTag(
+      /<button\b[^>]*data-faction-pick="([^"]+)"[^>]*>/g,
+      (m) => `[data-faction-pick="${m[1]}"]`,
+      {
+        listKey: '[data-faction-pick]',
+        extra: (el, m) => {
+          el.dataset.factionPick = m[1];
+        },
+      },
+    );
+    registerTag(
+      /<button\b[^>]*data-map-pick="([^"]+)"[^>]*>/g,
+      (m) => `[data-map-pick="${m[1]}"]`,
+      {
+        listKey: '[data-map-pick]',
+        extra: (el, m) => {
+          el.dataset.mapPick = m[1];
+        },
+      },
+    );
+    registerTag(
+      /<button\b[^>]*data-map-size="([^"]+)"[^>]*>/g,
+      (m) => `[data-map-size="${m[1]}"]`,
+      {
+        listKey: '[data-map-size]',
+        extra: (el, m) => {
+          el.dataset.mapSize = m[1];
+        },
+      },
+    );
+    registerTag(
+      /<button\b[^>]*data-difficulty="([^"]+)"[^>]*>/g,
+      (m) => `[data-difficulty="${m[1]}"]`,
+      {
+        listKey: '[data-difficulty]',
+        extra: (el, m) => {
+          el.dataset.difficulty = m[1];
+        },
+      },
+    );
   }
 
   public classList = {
@@ -101,7 +194,7 @@ class MockElement {
     arr.push(cb);
     this.listeners.set(type, arr);
   }
-  public dispatch(type: string, event: unknown = { stopPropagation: vi.fn() }): void {
+  public dispatch(type: string, event: unknown = { stopPropagation: vi.fn(), target: this }): void {
     for (const cb of this.listeners.get(type) ?? []) cb(event);
   }
 
@@ -116,14 +209,15 @@ class MockElement {
   }
 
   public querySelectorAll(selector: string): MockElement[] {
-    if (selector === '[data-faction-pick]') {
-      if (this.parsedFactionPicks.length > 0) return this.parsedFactionPicks;
-      for (const child of this.children) {
-        const found = child.querySelectorAll(selector);
-        if (found.length > 0) return found;
-      }
+    const results: MockElement[] = [];
+    const direct = this.parsedListBySelector.get(selector);
+    if (direct && direct.length > 0) {
+      results.push(...direct);
     }
-    return [];
+    for (const child of this.children) {
+      results.push(...child.querySelectorAll(selector));
+    }
+    return results;
   }
 }
 
@@ -164,15 +258,17 @@ afterEach(() => {
   (globalThis as { window?: unknown }).window = origWindow;
 });
 
-describe('Two-stage TitleScreen (Stage 1: New/Resume -> Stage 2: Civ Picker)', () => {
-  it('starts on Stage 1 (menu) with Resume Game + New Game when a save exists and hides Civ Picker', () => {
-    installMockDom();
+describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> match-config)', () => {
+  it('starts on Stage 1 (menu) with conditional Resume pill, Accomplishments modal, and hides Stages 2 & 3', () => {
+    const { pressEscape } = installMockDom();
     const onStartGame = vi.fn();
     const onResumeGame = vi.fn();
+    const onToggleMute = vi.fn();
     const container = new MockElement();
     const titleScreen = new TitleScreen(container as unknown as HTMLElement, {
       onStartGame,
       onResumeGame,
+      onToggleMute,
     });
 
     const root = container.children[0];
@@ -183,16 +279,38 @@ describe('Two-stage TitleScreen (Stage 1: New/Resume -> Stage 2: Civ Picker)', (
 
     const menuPanel = root.querySelector('[data-stage-panel="menu"]')!;
     const civPanel = root.querySelector('[data-stage-panel="civ-picker"]')!;
+    const configPanel = root.querySelector('[data-stage-panel="match-config"]')!;
     const resumeSlot = root.querySelector('[data-resume-slot]')!;
     const newGameBtn = root.querySelector('[data-action="new-game"]')!;
+    const accModal = root.querySelector('[data-accomplishments-modal]')!;
 
-    // No save yet: menu visible, civ picker hidden, resume hidden, New Game is primary
+    // No save yet: menu visible, civ-picker & match-config hidden, resume hidden, modal hidden
     expect(menuPanel.classList.contains('hidden')).toBe(false);
     expect(civPanel.classList.contains('hidden')).toBe(true);
+    expect(configPanel.classList.contains('hidden')).toBe(true);
     expect(resumeSlot.classList.contains('hidden')).toBe(true);
+    expect(accModal.classList.contains('hidden')).toBe(true);
     expect(newGameBtn.classList.contains('is-secondary')).toBe(false);
 
-    // With a saved campaign: Resume Game appears and New Game shifts to secondary styling
+    // Mute button calls real audio toggle callback
+    root.querySelector('[data-action="mute"]')!.dispatch('click');
+    expect(onToggleMute).toHaveBeenCalledTimes(1);
+
+    // Accomplishments preview modal opens & closes cleanly via Escape and handleBack
+    root.querySelector('[data-action="open-accomplishments"]')!.dispatch('click');
+    expect(titleScreen.isAccomplishmentsOpen()).toBe(true);
+    expect(accModal.classList.contains('hidden')).toBe(false);
+    pressEscape();
+    expect(titleScreen.isAccomplishmentsOpen()).toBe(false);
+    expect(accModal.classList.contains('hidden')).toBe(true);
+
+    // Re-open and close via Android handleBack()
+    root.querySelector('[data-action="open-accomplishments"]')!.dispatch('click');
+    expect(titleScreen.handleBack()).toBe(true);
+    expect(titleScreen.isAccomplishmentsOpen()).toBe(false);
+    expect(titleScreen.getStage()).toBe('menu');
+
+    // With a saved campaign: Resume pill appears with faction crest, turn, cities & Crown Pieces
     titleScreen.setSavedCampaign({
       faction: 'dwarves',
       turn: 9,
@@ -205,8 +323,9 @@ describe('Two-stage TitleScreen (Stage 1: New/Resume -> Stage 2: Civ Picker)', (
     });
 
     expect(resumeSlot.classList.contains('hidden')).toBe(false);
-    expect(resumeSlot.innerHTML).toContain('Resume Game');
+    expect(resumeSlot.innerHTML).toContain('Resume Deepforge');
     expect(resumeSlot.innerHTML).toContain('Dwarves');
+    expect(resumeSlot.innerHTML).toContain('Turn 9');
     expect(resumeSlot.innerHTML).toContain('3 Cities');
     expect(resumeSlot.innerHTML).toContain('2/4 Crown Pieces');
     expect(newGameBtn.classList.contains('is-secondary')).toBe(true);
@@ -221,7 +340,7 @@ describe('Two-stage TitleScreen (Stage 1: New/Resume -> Stage 2: Civ Picker)', (
     titleScreen.destroy();
   });
 
-  it('transitions to Stage 2 (civ-picker) on New Game, selects civ/options, plays, and navigates back cleanly', () => {
+  it('flows cleanly menu -> civ-picker -> match-config, configures map/size/difficulty, steps back, and launches', () => {
     const { pressEscape } = installMockDom();
     let overlayOpen = false;
     const onStartGame = vi.fn();
@@ -239,51 +358,78 @@ describe('Two-stage TitleScreen (Stage 1: New/Resume -> Stage 2: Civ Picker)', (
 
     const menuPanel = root.querySelector('[data-stage-panel="menu"]')!;
     const civPanel = root.querySelector('[data-stage-panel="civ-picker"]')!;
+    const configPanel = root.querySelector('[data-stage-panel="match-config"]')!;
+    const crownAnchor = root.querySelector('[data-crown-anchor]')!;
     const newGameBtn = root.querySelector('[data-action="new-game"]')!;
-    const backBtn = root.querySelector('[data-action="back-to-menu"]')!;
 
-    // Stage 1 -> Stage 2
+    // Stage 1 -> Stage 2 (Choose Your Realm)
     newGameBtn.dispatch('click');
     expect(titleScreen.getStage()).toBe('civ-picker');
     expect(root.getAttribute('data-stage')).toBe('civ-picker');
     expect(menuPanel.classList.contains('hidden')).toBe(true);
     expect(civPanel.classList.contains('hidden')).toBe(false);
+    expect(configPanel.classList.contains('hidden')).toBe(true);
+    expect(crownAnchor.classList.contains('hidden')).toBe(false);
 
-    // Select Elves, cycle difficulty to Hard, cycle map size to 18x18
+    // Select Elves via island pin -> updates faction, theme, and charter
     root.querySelector('[data-faction-pick="elves"]')!.dispatch('click');
     expect(titleScreen.getSelectedFaction()).toBe('elves');
+    expect(root.getAttribute('data-faction')).toBe('elves');
     expect(onSelectFaction).toHaveBeenCalledWith('elves');
 
-    root.querySelector('[data-cycle-difficulty]')!.dispatch('click');
-    root.querySelector('[data-cycle-mapsize]')!.dispatch('click');
+    // Stage 2 -> Stage 3 (Match Setup) via NEXT pill
+    const nextBtn = root.querySelector('[data-action="to-match-config"]')!;
+    expect(nextBtn).not.toBeNull();
+    nextBtn.dispatch('click');
+    expect(titleScreen.getStage()).toBe('match-config');
+    expect(root.getAttribute('data-stage')).toBe('match-config');
+    expect(civPanel.classList.contains('hidden')).toBe(true);
+    expect(configPanel.classList.contains('hidden')).toBe(false);
+    expect(crownAnchor.classList.contains('hidden')).toBe(true);
 
-    // Escape does NOT leave civ-picker when an overlay (Civ Guide) is open
+    // Locked Map Selection pill shows inline coming-soon hint without breaking active map
+    const mapHint = root.querySelector('[data-map-hint]')!;
+    const pangeaPill = root.querySelector('[data-map-pick="pangea"]')!;
+    pangeaPill.dispatch('click');
+    expect(mapHint.textContent).toContain('Pangea Heartland');
+    expect(mapHint.textContent).toContain('Coming soon');
+    expect(mapHint.classList.contains('is-alert')).toBe(true);
+
+    // Map Size pill (18x18) & Difficulty pill (Hard) wire cleanly
+    root.querySelector('[data-map-size="18"]')!.dispatch('click');
+    root.querySelector('[data-difficulty="hard"]')!.dispatch('click');
+    const summaryEl = root.querySelector('[data-config-summary]')!;
+    expect(summaryEl.textContent).toContain('18×18');
+    expect(summaryEl.textContent).toContain('Hard');
+    expect(summaryEl.textContent).toContain('Classic Archipelago');
+
+    // Escape does NOT leave match-config when external overlay (Civ Guide) is open
     overlayOpen = true;
     pressEscape();
-    expect(titleScreen.getStage()).toBe('civ-picker');
+    expect(titleScreen.getStage()).toBe('match-config');
 
-    // Escape returns to Stage 1 when no overlay is open
+    // Escape steps match-config -> civ-picker -> menu
     overlayOpen = false;
     pressEscape();
+    expect(titleScreen.getStage()).toBe('civ-picker');
+    pressEscape();
     expect(titleScreen.getStage()).toBe('menu');
-    expect(menuPanel.classList.contains('hidden')).toBe(false);
-    expect(civPanel.classList.contains('hidden')).toBe(true);
 
-    // handleBack() on Stage 1 returns false; on Stage 2 returns true and goes back to Stage 1
+    // handleBack() on Stage 1 returns false; steps back cleanly from Stage 3 -> 2 -> 1
     expect(titleScreen.handleBack()).toBe(false);
     newGameBtn.dispatch('click');
+    root.querySelector('[data-action="to-match-config"]')!.dispatch('click');
+    expect(titleScreen.getStage()).toBe('match-config');
+    expect(titleScreen.handleBack()).toBe(true);
     expect(titleScreen.getStage()).toBe('civ-picker');
     expect(titleScreen.handleBack()).toBe(true);
     expect(titleScreen.getStage()).toBe('menu');
 
-    // Back button inside Stage 2 also returns to Stage 1
+    // Launch game from Stage 3 preserves Elves / Hard / 18x18
     newGameBtn.dispatch('click');
-    expect(titleScreen.getStage()).toBe('civ-picker');
-    backBtn.dispatch('click');
-    expect(titleScreen.getStage()).toBe('menu');
-
-    // Re-enter Stage 2 and launch game with preserved faction/difficulty/mapSize
-    newGameBtn.dispatch('click');
+    root.querySelector('[data-action="to-match-config"]')!.dispatch('click');
+    const beginLabel = root.querySelector('[data-begin-label]')!;
+    expect(beginLabel.textContent).toBe('Play as Elves');
     root.querySelector('[data-action="begin"]')!.dispatch('click');
     expect(onStartGame).toHaveBeenCalledWith({
       humanFaction: 'elves',
@@ -291,11 +437,12 @@ describe('Two-stage TitleScreen (Stage 1: New/Resume -> Stage 2: Civ Picker)', (
       mapSize: 18,
     });
 
-    // Calling show() again always resets back to Stage 1 (menu)
+    // Calling show() resets cleanly back to Stage 1 (menu)
     titleScreen.show();
     expect(titleScreen.getStage()).toBe('menu');
     expect(menuPanel.classList.contains('hidden')).toBe(false);
     expect(civPanel.classList.contains('hidden')).toBe(true);
+    expect(configPanel.classList.contains('hidden')).toBe(true);
 
     titleScreen.destroy();
   });

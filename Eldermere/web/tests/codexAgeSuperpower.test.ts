@@ -959,7 +959,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       modal.destroy();
     });
 
-    it('renders airy Civ Picker with icon-only Back & Civ Guide buttons opening unified 4-civ modal', () => {
+    it('renders Living World Atlas Realm Charter with Back & Civ Guide buttons opening unified 4-civ modal', () => {
       installMockDom();
       const container = new MockElement();
       const titleScreen = new TitleScreen(container as unknown as HTMLElement, {
@@ -969,20 +969,20 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       const root = container.children[0];
       const rail = root.children[1];
 
-      // Compact Start Screen strip: realm name + AoE archetype subtitle + icon-only Back & Civ Guide buttons
-      expect(rail.innerHTML).toContain('tt-opt2-card');
+      // Living World Atlas Realm Charter: realm name, archetype, mechanic, superpower, Back & Civ Guide buttons
+      expect(rail.innerHTML).toContain('lwa-charter');
       expect(rail.innerHTML).toContain('Valoria &amp; Sunmark');
-      expect(rail.innerHTML).toContain('Cavalry &amp; Roads Civilization');
+      expect(rail.innerHTML).toContain('Cavalry &amp; Roads');
+      expect(rail.innerHTML).toContain('Beacon Network');
+      expect(rail.innerHTML).toContain('Raise Watchtower');
       expect(rail.innerHTML).toContain('data-action="open-guide"');
       expect(rail.innerHTML).toContain('aria-label="Civilization Guide"');
-      expect(rail.innerHTML).not.toContain('>Civ Guide<');
       expect(rail.innerHTML).toContain('data-action="back-to-menu"');
       expect(rail.innerHTML).toContain('aria-label="Back"');
-      expect(rail.innerHTML).not.toContain('>Back<');
       expect(rail.innerHTML).not.toContain('How They Play');
       expect(rail.innerHTML).not.toContain('tt-summary-grid');
 
-      // Tap "Civ Guide" -> unified 4-civ AoE Civ Guide modal opens to Humans with all 4 tabs
+      // Tap "Codex / Civ Guide" -> unified 4-civ AoE Civ Guide modal opens to Humans with all 4 tabs
       const guideBtn = rail.querySelector('[data-action="open-guide"]');
       expect(guideBtn).not.toBeNull();
       guideBtn!.dispatch('click');
