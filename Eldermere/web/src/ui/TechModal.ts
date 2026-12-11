@@ -327,32 +327,36 @@ export class TechModal {
   private renderAgeProgressBanner(player: PlayerState, totalFactionTechs: number): string {
     const progress = getNextAgeProgress(player);
     if (progress.nextAge !== null && progress.requiredTechs !== null) {
-      const req = progress.requiredTechs;
+      const req = Math.max(1, progress.requiredTechs);
       const cur = Math.min(progress.currentTechs, req);
-      const pipsHtml = Array.from(
-        { length: req },
-        (_, i) =>
-          `<span class="codex-age-pip${i < cur ? ' is-filled' : ''}" aria-hidden="true"></span>`,
-      ).join('');
+      const pct = Math.max(4, Math.min(100, Math.round((cur / req) * 100)));
       const skillWord = progress.remaining === 1 ? 'skill' : 'skills';
       return `
-        <div class="codex-age-progress-banner" data-age-progress="true">
-          <span class="codex-age-progress-text">
-            Learn <strong>${progress.remaining} more ${skillWord}</strong> for <strong>Age ${AGE_ROMAN[progress.nextAge]}</strong>
-          </span>
-          <span class="codex-age-progress-meter" aria-label="${cur} of ${req} skills">
-            <span class="codex-age-pips">${pipsHtml}</span>
-            <span class="codex-age-progress-count">${cur}/${req}</span>
-          </span>
+        <div class="codex-age-progress-card" data-age-progress="true">
+          <div class="codex-age-progress-head">
+            <span class="codex-age-progress-text">
+              Learn <strong>${progress.remaining} more ${skillWord}</strong> for <strong>Age ${AGE_ROMAN[progress.nextAge]}</strong>
+            </span>
+            <span class="codex-age-progress-count">${cur} / ${req}</span>
+          </div>
+          <div class="codex-age-track" role="progressbar" aria-valuenow="${cur}" aria-valuemin="0" aria-valuemax="${req}" aria-label="${cur} of ${req} skills">
+            <span class="codex-age-fill" style="width: ${pct}%;"></span>
+          </div>
         </div>
       `;
     }
+    const pct = Math.max(8, Math.min(100, Math.round((player.techs.length / Math.max(1, totalFactionTechs)) * 100)));
     return `
-      <div class="codex-age-progress-banner is-max-age" data-age-progress="true">
-        <span class="codex-age-progress-text">
-          <strong>Age III Open</strong> &middot; All Ages &amp; Superpower skill unlocked
-        </span>
-        <span class="codex-age-progress-count">${player.techs.length}/${totalFactionTechs}</span>
+      <div class="codex-age-progress-card is-max-age" data-age-progress="true">
+        <div class="codex-age-progress-head">
+          <span class="codex-age-progress-text">
+            <strong>Age III Open</strong> &middot; All Ages &amp; Superpower unlocked
+          </span>
+          <span class="codex-age-progress-count">${player.techs.length} / ${totalFactionTechs}</span>
+        </div>
+        <div class="codex-age-track" role="progressbar" aria-valuenow="${player.techs.length}" aria-valuemin="0" aria-valuemax="${totalFactionTechs}" aria-label="${player.techs.length} of ${totalFactionTechs} skills">
+          <span class="codex-age-fill is-max-age" style="width: ${pct}%;"></span>
+        </div>
       </div>
     `;
   }
@@ -374,28 +378,28 @@ export class TechModal {
       vm.tutorialTargetTechId && vm.tutorialTargetTechId !== spTech.id && !isOwned,
     );
 
-    let badgeHtml = '';
+    let rimBadgeHtml = '';
     if (isOwned) {
-      badgeHtml = `<span class="codex-tile-badge is-owned" aria-label="Learned">${renderIcon('check', 'icon icon-xs')}</span>`;
+      rimBadgeHtml = `<span class="codex-medallion-rim-badge is-complete" aria-label="Learned">${renderIcon('check', 'icon icon-xs')}</span>`;
     } else if (isAgeLocked || isTutorialLocked) {
-      badgeHtml = `<span class="codex-tile-badge is-locked" aria-label="Locked">${renderIcon('lock', 'icon icon-xs')}</span>`;
-    } else {
-      const affordCls = player.gold >= cost ? 'is-affordable' : 'is-pricey';
-      badgeHtml = `<span class="codex-tile-badge is-cost ${affordCls}">${cost}${renderIcon('star', 'icon icon-xs icon-star')}</span>`;
+      rimBadgeHtml = `<span class="codex-medallion-rim-badge is-locked" data-medallion-lock="true" aria-label="Locked until Age III">${renderIcon('lock', 'icon icon-xs')}</span>`;
+    } else if (canResearchNow) {
+      rimBadgeHtml = `<span class="codex-medallion-rim-badge is-cost" aria-label="${cost} stars">${cost}${renderIcon('star', 'icon icon-xs icon-star')}</span>`;
     }
 
-    const subtitle = isOwned
-      ? `Unlocked · ${SUPERPOWER_COOLDOWN_TURNS}t cooldown`
+    const subLabel = isOwned
+      ? 'Learned'
       : isAgeLocked
-        ? 'Opens at Age III'
-        : `0★ cast · ${SUPERPOWER_COOLDOWN_TURNS}t cooldown`;
+        ? 'Age III'
+        : `${cost} ★`;
 
     const classes = [
+      'codex-medallion-btn',
       'codex-building-card',
-      'codex-sp-campus-card',
+      'codex-sp-medallion',
       isOwned ? 'is-complete' : '',
       canResearchNow ? 'has-ready' : '',
-      isAgeLocked ? 'is-age-locked' : '',
+      isAgeLocked ? 'is-locked' : '',
       isSelected ? 'is-selected' : '',
       isTutorialLocked ? 'is-tutorial-locked' : '',
     ]
@@ -413,22 +417,14 @@ export class TechModal {
         aria-pressed="${isSelected}"
         aria-label="${esc(spTech.name)} — Age III Superpower${isOwned ? ' (Learned)' : isAgeLocked ? ' (Locked)' : ` (${cost} stars)`}"
       >
-        <span class="codex-bldg-top">
-          <span class="codex-sp-campus-pill">
-            ${renderFactionSuperpowerIcon(player.faction, 'icon icon-xs')}
-            <span>Age III Power</span>
-          </span>
-          ${badgeHtml}
-        </span>
-        <span class="codex-bldg-art" aria-hidden="true">
-          ${renderTechArtwork(spTech, player.faction, false)}
-        </span>
-        <span class="codex-bldg-foot">
-          <span class="codex-bldg-copy">
-            <span class="codex-bldg-name">${esc(spTech.name)}</span>
-            <span class="codex-bldg-sub">${esc(subtitle)}</span>
+        <span class="codex-medallion-circle">
+          ${rimBadgeHtml}
+          <span class="codex-medallion-art" aria-hidden="true">
+            ${renderTechArtwork(spTech, player.faction, false)}
           </span>
         </span>
+        <span class="codex-medallion-name">${esc(spTech.shortName)}</span>
+        <span class="codex-medallion-meta">${isOwned || isAgeLocked ? esc(subLabel) : formatStars(subLabel)}</span>
       </button>
     `;
   }
@@ -464,16 +460,17 @@ export class TechModal {
         const isTutorialLocked =
           tutorialTargetBuildingId !== null && tutorialTargetBuildingId !== building.id;
 
-        let statusBadgeHtml = '';
+        let rimBadgeHtml = '';
         if (isTutorialTarget) {
-          statusBadgeHtml = `<span class="codex-bldg-status is-ready">Tap Here</span>`;
+          rimBadgeHtml = `<span class="codex-medallion-rim-badge is-tutorial">Tap</span>`;
         } else if (isComplete) {
-          statusBadgeHtml = `<span class="codex-bldg-status is-complete">${renderIcon('check', 'icon icon-xs')}<span>Done</span></span>`;
+          rimBadgeHtml = `<span class="codex-medallion-rim-badge is-complete" aria-label="All learned">${renderIcon('check', 'icon icon-xs')}</span>`;
         } else if (hasReady) {
-          statusBadgeHtml = `<span class="codex-bldg-status is-ready" data-building-ready="1"><span class="codex-bldg-ready-dot" aria-hidden="true"></span><span>Ready</span></span>`;
+          rimBadgeHtml = `<span class="codex-medallion-ready-pip" data-building-ready="1" aria-hidden="true"></span>`;
         }
 
         const classes = [
+          'codex-medallion-btn',
           'codex-building-card',
           isComplete ? 'is-complete' : '',
           hasReady ? 'has-ready' : '',
@@ -488,22 +485,16 @@ export class TechModal {
             type="button"
             class="${classes}"
             data-codex-building="${building.id}"
-            aria-label="${esc(building.name)} — ${esc(building.subtitle)} (${ownedCount} of ${totalCount} learned)"
+            aria-label="${esc(building.name)} (${ownedCount} of ${totalCount} learned)"
           >
-            <span class="codex-bldg-top">
-              <span class="codex-bldg-count">${ownedCount}/${totalCount}</span>
-              ${statusBadgeHtml}
-            </span>
-            <span class="codex-bldg-art" aria-hidden="true">
-              ${renderBuildingArtwork(building, player.faction, false)}
-            </span>
-            <span class="codex-bldg-foot">
-              <span class="codex-bldg-copy">
-                <span class="codex-bldg-name">${esc(building.name)}</span>
-                <span class="codex-bldg-sub">${esc(building.subtitle)}</span>
+            <span class="codex-medallion-circle">
+              ${rimBadgeHtml}
+              <span class="codex-medallion-art" aria-hidden="true">
+                ${renderBuildingArtwork(building, player.faction, false)}
               </span>
-              <span class="codex-bldg-chevron" aria-hidden="true">${renderIcon('chevronRight', 'icon icon-xs')}</span>
             </span>
+            <span class="codex-medallion-name">${esc(building.name)}</span>
+            <span class="codex-medallion-meta">${ownedCount}/${totalCount}</span>
           </button>
         `;
       })
@@ -515,7 +506,7 @@ export class TechModal {
       : '';
 
     return `
-      <div class="codex-campus-grid" data-codex-campus="true" role="list" aria-label="Codex Buildings and Superpower">
+      <div class="codex-medallion-grid" data-codex-campus="true" role="list" aria-label="Codex Buildings and Superpower">
         ${buildingCardsHtml}
         ${spCardHtml}
       </div>
@@ -688,18 +679,24 @@ export class TechModal {
 
     const hasPreview = Boolean(previewDrawerHtml);
 
-    let whisperText = activeBuilding
-      ? 'Tap any skill to see what it unlocks'
-      : 'Tap a building to browse Age I → III skills, or inspect your Superpower';
+    let tutorialWhisperText: string | null = null;
     if (!activeBuilding && vm.tutorialTargetTechId) {
       const targetTech = TECH_DEFINITIONS[vm.tutorialTargetTechId];
       if (targetTech && targetTech.faction === player.faction && targetTech.buildingId) {
         const targetBldg = getFactionBuildingById(player.faction, targetTech.buildingId);
         if (targetBldg) {
-          whisperText = `Tap ${targetBldg.name} to learn ${targetTech.name}`;
+          tutorialWhisperText = `Tap ${targetBldg.name} to learn ${targetTech.name}`;
         }
       }
     }
+
+    const footerHtml = hasPreview
+      ? previewDrawerHtml
+      : activeBuilding
+        ? `<div class="codex-v2-whisper">Tap any skill to see what it unlocks</div>`
+        : tutorialWhisperText
+          ? `<div class="codex-v2-whisper">${esc(tutorialWhisperText)}</div>`
+          : '';
 
     this.root.innerHTML = `
       <div class="modal-panel tech-modal-panel codex-v2-panel${hasPreview ? ' has-preview' : ''}${activeBuilding ? ' is-building-view' : ' is-campus-view'}" style="--codex-heraldry: ${heraldry};">
@@ -740,11 +737,7 @@ export class TechModal {
           ${bodyInnerHtml}
         </div>
 
-        ${
-          hasPreview
-            ? previewDrawerHtml
-            : `<div class="codex-v2-whisper">${esc(whisperText)}</div>`
-        }
+        ${footerHtml}
       </div>
     `;
 

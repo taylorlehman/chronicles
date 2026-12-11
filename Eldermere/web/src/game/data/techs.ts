@@ -122,7 +122,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Granary",
       subtitle: "Food & Harvest",
       order: 0,
-      visual: { kind: 'thumb3d', iconKey: "berries" },
+      visual: { kind: "sprite", path: "assets/buildings/humans_granary.webp" },
     },
     {
       id: "crown_works",
@@ -130,7 +130,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Crown Works",
       subtitle: "Roads & Farms",
       order: 1,
-      visual: { kind: 'thumb3d', iconKey: "farm" },
+      visual: { kind: "sprite", path: "assets/buildings/humans_crown_works.webp" },
     },
     {
       id: "garrison",
@@ -138,7 +138,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Garrison",
       subtitle: "Archers & Walls",
       order: 2,
-      visual: { kind: "sprite", path: "sprites/humans_defender.webp" },
+      visual: { kind: "sprite", path: "assets/buildings/humans_garrison.webp" },
     },
     {
       id: "stables",
@@ -146,7 +146,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Stables",
       subtitle: "Riders & Knights",
       order: 3,
-      visual: { kind: "sprite", path: "sprites/humans_rohirrim_knight.webp" },
+      visual: { kind: "sprite", path: "assets/buildings/humans_stables.webp" },
     },
     {
       id: "grand_hall",
@@ -164,7 +164,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Granary",
       subtitle: "Food & Harvest",
       order: 0,
-      visual: { kind: 'thumb3d', iconKey: "berries" },
+      visual: { kind: "sprite", path: "assets/buildings/orcs_granary.webp" },
     },
     {
       id: "ash_pits",
@@ -172,7 +172,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Ash Pits",
       subtitle: "Kilns & Forges",
       order: 1,
-      visual: { kind: "sprite", path: "assets/codex/orcs_furnaces.webp" },
+      visual: { kind: "sprite", path: "assets/buildings/orcs_ash_pits.webp" },
     },
     {
       id: "barracks",
@@ -180,7 +180,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Barracks",
       subtitle: "Warriors & Fury",
       order: 2,
-      visual: { kind: "sprite", path: "sprites/orcs_uruk_berserker.webp" },
+      visual: { kind: "sprite", path: "assets/buildings/orcs_barracks.webp" },
     },
     {
       id: "raider_camp",
@@ -188,7 +188,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Raider Camp",
       subtitle: "Archers & Wargs",
       order: 3,
-      visual: { kind: "sprite", path: "sprites/orcs_rider.webp" },
+      visual: { kind: "sprite", path: "assets/buildings/orcs_raider_camp.webp" },
     },
     {
       id: "grand_hall",
@@ -206,7 +206,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Granary",
       subtitle: "Food & Harvest",
       order: 0,
-      visual: { kind: 'thumb3d', iconKey: "berries" },
+      visual: { kind: "sprite", path: "assets/buildings/elves_granary.webp" },
     },
     {
       id: "starlight_grove",
@@ -214,7 +214,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Starlight Grove",
       subtitle: "Woods & Groves",
       order: 1,
-      visual: { kind: 'thumb3d', iconKey: "sanctuary" },
+      visual: { kind: "sprite", path: "assets/buildings/elves_starlight_grove.webp" },
     },
     {
       id: "warden_hall",
@@ -222,7 +222,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Warden Hall",
       subtitle: "Shields & Riders",
       order: 2,
-      visual: { kind: "sprite", path: "sprites/elves_rider.webp" },
+      visual: { kind: "sprite", path: "assets/buildings/elves_warden_hall.webp" },
     },
     {
       id: "archery",
@@ -230,7 +230,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Archery Range",
       subtitle: "Bows & Starlight",
       order: 3,
-      visual: { kind: "sprite", path: "assets/codex/elves_star_bows.webp" },
+      visual: { kind: "sprite", path: "assets/buildings/elves_archery.webp" },
     },
     {
       id: "grand_hall",
@@ -248,7 +248,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Granary",
       subtitle: "Food & Harvest",
       order: 0,
-      visual: { kind: 'thumb3d', iconKey: "berries" },
+      visual: { kind: "sprite", path: "assets/buildings/dwarves_granary.webp" },
     },
     {
       id: "deep_mines",
@@ -256,7 +256,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Deep Mines",
       subtitle: "Ore & Forges",
       order: 1,
-      visual: { kind: 'thumb3d', iconKey: "mine" },
+      visual: { kind: "sprite", path: "assets/buildings/dwarves_deep_mines.webp" },
     },
     {
       id: "barracks",
@@ -264,7 +264,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Barracks",
       subtitle: "Shields & Plate",
       order: 2,
-      visual: { kind: "sprite", path: "sprites/dwarves_ironbreaker.webp" },
+      visual: { kind: "sprite", path: "assets/buildings/dwarves_barracks.webp" },
     },
     {
       id: "outrider_post",
@@ -272,7 +272,7 @@ export const FACTION_CODEX_BUILDINGS: Record<FactionId, readonly CodexBuildingDe
       name: "Outrider Post",
       subtitle: "Crossbows & Rams",
       order: 3,
-      visual: { kind: "sprite", path: "sprites/dwarves_rider.webp" },
+      visual: { kind: "sprite", path: "assets/buildings/dwarves_outrider_post.webp" },
     },
     {
       id: "grand_hall",

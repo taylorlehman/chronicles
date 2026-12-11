@@ -455,7 +455,10 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       expect(root.innerHTML).not.toContain('chronicle-hero');
       expect(root.innerHTML).toContain('codex-v2-panel');
       expect(root.innerHTML).toContain('codex-v2-age-pill');
-      expect(root.innerHTML).toContain('codex-age-progress-banner');
+      expect(root.innerHTML).toContain('codex-age-progress-card');
+      expect(root.innerHTML).toContain('codex-age-track');
+      expect(root.innerHTML).toContain('codex-medallion-grid');
+      expect(root.innerHTML).toContain('data-medallion-lock="true"');
       expect(root.innerHTML).toContain('data-codex-campus="true"');
 
       // Level 1 Campus renders Humans' exact 5 unique buildings + Card 6 Top-Level Superpower

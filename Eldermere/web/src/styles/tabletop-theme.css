@@ -4077,26 +4077,33 @@ html.android-webview .tt-stage-back-btn {
   padding-bottom: 10px;
 }
 
-/* Age Progress Banner (Dynamic AGE_THRESHOLDS) */
-.codex-age-progress-banner {
+/* Full-Width Capsule Age Progress Bar Card (Wireframe Proportions) */
+.codex-age-progress-card {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 9px;
-  border-radius: 10px;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 12px 10px;
+  border-radius: 12px;
   background: var(--ui-surface-recessed);
   border: 1.5px solid var(--ui-border-color);
   flex-shrink: 0;
   min-width: 0;
 }
 
-.codex-age-progress-banner.is-max-age {
+.codex-age-progress-card.is-max-age {
   border-color: var(--ui-gold);
 }
 
+.codex-age-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
 .codex-age-progress-text {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   line-height: 1.2;
   color: var(--ui-ink-muted);
@@ -4111,259 +4118,239 @@ html.android-webview .tt-stage-back-btn {
   font-weight: 900;
 }
 
-.codex-age-progress-meter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.codex-age-pips {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.codex-age-pip {
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
-  background: var(--ui-surface-solid);
-  border: 1px solid var(--ui-border-strong);
-}
-
-.codex-age-pip.is-filled {
-  background: var(--ui-gold);
-  border-color: var(--ui-border-strong);
-}
-
 .codex-age-progress-count {
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 900;
   color: var(--ui-ink);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
-/* Level 1 — 6-Building Campus Grid (2×3 fits 1 phone screen with zero scroll) */
-.codex-campus-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
+.codex-age-track {
   width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--ui-surface-solid);
+  border: 1.5px solid var(--ui-border-strong);
+  overflow: hidden;
   box-sizing: border-box;
 }
 
-.codex-building-card {
+.codex-age-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--codex-heraldry, var(--ui-accent)) 0%, var(--ui-gold) 100%);
+  transition: width 180ms ease;
+}
+
+.codex-age-fill.is-max-age {
+  background: linear-gradient(90deg, #d99b26 0%, #f6d57a 100%);
+}
+
+/* Level 1 — Airy 3 Columns × 2 Rows Circular Medallion Grid (Wireframe Layout) */
+.codex-medallion-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 12px;
+  row-gap: 18px;
+  padding: 12px 4px 10px;
+  width: 100%;
+  box-sizing: border-box;
+  align-items: start;
+}
+
+.codex-medallion-btn {
   appearance: none;
-  position: relative;
-  height: 120px;
-  padding: 7px 9px 8px;
-  border-radius: 13px;
-  background: var(--ui-surface-elevated);
-  border: 2px solid var(--ui-border-color);
-  box-shadow: 0 3px 0 var(--ui-border-strong);
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  justify-content: space-between;
-  text-align: left;
+  align-items: center;
+  text-align: center;
   cursor: pointer;
   color: var(--ui-ink);
   min-width: 0;
-  box-sizing: border-box;
-  transition: transform 0.12s ease, border-color 0.12s ease;
-}
-
-.codex-building-card:active {
-  transform: translateY(2px);
-}
-
-.codex-building-card.has-ready {
-  border-color: var(--ui-gold);
-}
-
-.codex-building-card.is-complete {
-  border-color: #16875c;
-  box-shadow: 0 3px 0 #0f6242;
-}
-
-.codex-building-card.is-tutorial-target {
-  border: 3px solid var(--ui-gold);
-  box-shadow: 0 0 0 3px rgba(232, 193, 104, 0.48);
-}
-
-.codex-building-card.is-tutorial-locked {
-  opacity: 0.52;
-  box-shadow: none;
-}
-
-/* Card 6 — Independent Top-Level Superpower Card on the Codex Campus */
-.codex-building-card.codex-sp-campus-card {
-  border-color: var(--ui-gold);
-  border-top: 4px solid var(--ui-gold);
-  background: var(--ui-surface-elevated);
-}
-
-.codex-building-card.codex-sp-campus-card.is-age-locked {
-  opacity: 0.78;
-}
-
-.codex-building-card.codex-sp-campus-card.is-selected {
-  border: 3px solid var(--ui-gold);
-  box-shadow: 0 3px 0 #9f7015;
-  transform: translateY(-2px);
-}
-
-.codex-sp-campus-card .codex-tile-badge {
-  position: static;
-  top: auto;
-  right: auto;
-  flex-shrink: 0;
-}
-
-.codex-sp-campus-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
-  border: 1px solid #a16207;
-  color: #2b1803;
-  font-size: 8.8px;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.codex-sp-campus-pill .icon {
-  width: 10px;
-  height: 10px;
-  flex-shrink: 0;
-}
-
-.codex-bldg-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
   width: 100%;
-  min-width: 0;
+  transition: transform 0.12s ease;
 }
 
-.codex-bldg-count {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 7px;
-  background: var(--ui-surface-recessed);
-  border: 1px solid var(--ui-border-color);
-  font-size: 10px;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-  color: var(--ui-ink);
-  line-height: 1.25;
+.codex-medallion-btn:active {
+  transform: scale(0.96);
 }
 
-.codex-bldg-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 6px;
-  border-radius: 7px;
-  font-size: 9.5px;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  line-height: 1.25;
-  white-space: nowrap;
+.codex-medallion-btn.is-tutorial-locked {
+  opacity: 0.45;
 }
 
-.codex-bldg-status.is-ready {
-  background: #fef3c7;
-  color: #7c4a03;
-  border: 1px solid #d99b26;
-}
-
-.codex-bldg-status.is-complete {
-  background: #16875c;
-  color: #ffffff;
-}
-
-.codex-bldg-ready-dot {
-  width: 6px;
-  height: 6px;
+.codex-medallion-circle {
+  position: relative;
+  width: 100%;
+  max-width: 108px;
+  aspect-ratio: 1 / 1;
   border-radius: 50%;
-  background: #d97706;
-  flex-shrink: 0;
-}
-
-.codex-bldg-art {
-  flex: 1 1 auto;
+  background: radial-gradient(circle at 34% 26%, var(--ui-surface-elevated) 0%, var(--ui-surface-recessed) 100%);
+  border: 2.5px solid var(--ui-border-strong);
+  box-shadow: 0 4px 0 var(--ui-border-color), inset 0 2px 0 rgba(255, 255, 255, 0.25);
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 0;
-  padding: 2px 0;
-  overflow: hidden;
+  box-sizing: border-box;
+  overflow: visible;
 }
 
-.codex-building-art-img {
+.codex-medallion-btn.has-ready .codex-medallion-circle {
+  border-color: var(--ui-gold);
+  box-shadow: 0 4px 0 #9f7015, inset 0 2px 0 rgba(255, 245, 210, 0.35);
+}
+
+.codex-medallion-btn.is-complete .codex-medallion-circle {
+  border-color: #16875c;
+  box-shadow: 0 4px 0 #0f6242, inset 0 2px 0 rgba(255, 255, 255, 0.28);
+}
+
+.codex-medallion-btn.codex-sp-medallion:not(.is-locked) .codex-medallion-circle {
+  border: 3px solid var(--ui-gold);
+  box-shadow: 0 4px 0 #9f7015, inset 0 2px 0 rgba(255, 245, 210, 0.38);
+}
+
+.codex-medallion-btn.codex-sp-medallion.is-locked .codex-medallion-circle {
+  border-color: var(--ui-border-color);
+  box-shadow: 0 3px 0 var(--ui-border-color);
+}
+
+.codex-medallion-btn.codex-sp-medallion.is-locked .codex-medallion-art {
+  opacity: 0.64;
+}
+
+.codex-medallion-btn.is-selected .codex-medallion-circle {
+  border: 3.5px solid var(--ui-gold);
+  box-shadow: 0 0 0 3px rgba(232, 193, 104, 0.45), 0 4px 0 #9f7015;
+}
+
+.codex-medallion-btn.is-tutorial-target .codex-medallion-circle {
+  border: 3.5px solid var(--ui-gold);
+  box-shadow: 0 0 0 4px rgba(232, 193, 104, 0.55);
+}
+
+.codex-medallion-art {
+  width: 84%;
+  height: 84%;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.codex-building-art-img,
+.codex-medallion-art .codex-art-img {
   display: block;
-  width: 60px;
-  height: 54px;
+  width: 96%;
+  height: 96%;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
   pointer-events: none;
 }
 
-.codex-bldg-foot {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 4px;
-  width: 100%;
-  min-width: 0;
-}
-
-.codex-bldg-copy {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.codex-bldg-name {
-  font-size: 12.8px;
-  font-weight: 900;
-  color: var(--ui-ink);
-  line-height: 1.12;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.codex-bldg-sub {
-  font-size: 10.2px;
-  font-weight: 700;
-  color: var(--ui-ink-muted);
-  line-height: 1.15;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.codex-bldg-chevron {
+/* Minimal Rim Badges perched cleanly on the circle top rim (Wireframe 6th Circle Padlock!) */
+.codex-medallion-rim-badge {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 2px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 999px;
+  box-sizing: border-box;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.codex-medallion-rim-badge.is-locked {
+  width: 24px;
+  padding: 0;
+  background: var(--ui-surface-solid);
+  border: 2px solid var(--ui-border-strong);
   color: var(--ui-ink-muted);
-  flex-shrink: 0;
-  margin-bottom: 1px;
+}
+
+.codex-medallion-rim-badge.is-complete {
+  width: 24px;
+  padding: 0;
+  background: #16875c;
+  border: 2px solid var(--ui-surface-solid);
+  color: #ffffff;
+}
+
+.codex-medallion-rim-badge.is-cost {
+  background: #fef3c7;
+  border: 2px solid #d99b26;
+  color: #7c4a03;
+  padding: 0 7px;
+  height: 22px;
+  top: -9px;
+}
+
+.codex-medallion-rim-badge.is-tutorial {
+  background: var(--ui-gold);
+  border: 2px solid var(--ui-surface-solid);
+  color: #2b1803;
+  padding: 0 8px;
+  height: 21px;
+  top: -9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.codex-medallion-ready-pip {
+  position: absolute;
+  top: 4px;
+  right: 7px;
+  z-index: 3;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #f59e0b;
+  border: 2px solid var(--ui-surface-solid);
+  box-sizing: border-box;
+}
+
+.codex-medallion-name {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: var(--ui-ink);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.codex-medallion-meta {
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  color: var(--ui-ink-muted);
 }
 
 /* Level 2 — Inside a Building Sub-Header + Single-Benefit Skill Grid */
@@ -4897,29 +4884,26 @@ html.android-webview .tt-stage-back-btn {
 
 @media (max-width: 400px) {
   .tech-modal-panel.codex-v2-panel {
-    padding: 9px 9px 11px !important;
+    padding: 9px 10px 12px !important;
   }
 
-  .codex-campus-grid {
-    gap: 7px;
+  .codex-medallion-grid {
+    column-gap: 9px;
+    row-gap: 15px;
+    padding: 10px 2px 8px;
   }
 
-  .codex-building-card {
-    height: 114px;
-    padding: 6px 7px 7px;
+  .codex-medallion-circle {
+    max-width: 98px;
   }
 
-  .codex-building-art-img {
-    width: 54px;
-    height: 48px;
-  }
-
-  .codex-bldg-name {
+  .codex-medallion-name {
     font-size: 12px;
+    margin-top: 7px;
   }
 
-  .codex-bldg-sub {
-    font-size: 9.8px;
+  .codex-medallion-meta {
+    font-size: 11px;
   }
 
   .codex-age-chain {
@@ -4951,23 +4935,27 @@ html.android-webview .tt-stage-back-btn {
   }
 
   .codex-age-progress-text {
-    font-size: 11px;
+    font-size: 11.8px;
   }
 }
 
 @media (min-width: 520px) {
-  .codex-campus-grid {
-    gap: 11px;
+  .codex-medallion-grid {
+    column-gap: 18px;
+    row-gap: 22px;
+    padding: 14px 8px 12px;
   }
 
-  .codex-building-card {
-    height: 128px;
-    padding: 8px 11px 9px;
+  .codex-medallion-circle {
+    max-width: 122px;
   }
 
-  .codex-building-art-img {
-    width: 66px;
-    height: 60px;
+  .codex-medallion-name {
+    font-size: 14px;
+  }
+
+  .codex-medallion-meta {
+    font-size: 12px;
   }
 
   .codex-age-chain {
@@ -5112,8 +5100,9 @@ html.android-webview .civ-trait-chip,
 html.android-webview .codex-v2-panel,
 html.android-webview .codex-v2-civ-guide-btn,
 html.android-webview .codex-building-card,
-html.android-webview .codex-sp-campus-card,
-html.android-webview .codex-sp-campus-pill,
+html.android-webview .codex-medallion-btn,
+html.android-webview .codex-medallion-circle,
+html.android-webview .codex-age-fill,
 html.android-webview .codex-back-btn,
 html.android-webview .codex-chain-card,
 html.android-webview .codex-pic-tile,
