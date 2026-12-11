@@ -35,7 +35,9 @@ import {
   canUnitExploreRuins,
   canUseSuperpower,
   createGame,
+  createInitialMatchAchievementStats,
   createTutorialGame,
+  evaluateAchievements,
   getActivePlayer,
   getCityFestivalOption,
   getCityTrainOptions,
@@ -57,6 +59,7 @@ import {
   getTechCost,
   getTile,
   getTileActionOptions,
+  getUnclaimedAchievementIds,
   getUnitActionOptions,
   getValidAttackTargets,
   getValidMoves,
@@ -64,6 +67,7 @@ import {
   hasUnitRemainingActions,
   predictCombat,
   tileIndex,
+  type AchievementId,
   type City,
   type CityRewardChoice,
   type Coord,
@@ -71,6 +75,7 @@ import {
   type GameAction,
   type GameEvent,
   type GameState,
+  type MatchAchievementStats,
   type PlayerAge,
   type PlayerId,
   type PlayerState,
@@ -139,8 +144,10 @@ import {
   clearSavedCampaign,
   getSavedCampaignSummary,
   isTutorialCompleted,
+  loadAchievementProfile,
   loadSavedCampaign,
   normalizePlayerTechs,
+  saveAchievementProfile,
   saveCampaign,
 } from './persistence';
 
@@ -218,6 +225,7 @@ export class AppController {
   private hasAutoStartedFirstRunTutorial = false;
   private titleShowcaseState: GameState | null = null;
   private tutorialScenario: TutorialScenarioCoords | null = null;
+  private matchAchievementStats: MatchAchievementStats | null = null;
   private pendingEndTurnAfterTutorial = false;
   private lastVictoryCrown: VictoryCrownData | null = null;
 
@@ -603,7 +611,32 @@ export class AppController {
       this.humanPlayerId,
       stageToSave === 'complete' ? null : stageToSave,
       stageToSave === 'complete' || stageToSave === null ? null : this.tutorialScenario,
+      this.matchAchievementStats,
     );
+  }
+
+  private evaluateMatchAchievements(
+    prevState: GameState | null,
+    nextState: GameState,
+    events: readonly GameEvent[],
+  ): void {
+    if (!this.matchAchievementStats || !this.humanPlayerId) return;
+    if (this.matchAchievementStats.startedAsTutorial || this.tutorial.isActive()) return;
+
+    const currentProfile = loadAchievementProfile();
+    const result = evaluateAchievements({
+      prevState,
+      nextState,
+      events,
+      humanPlayerId: this.humanPlayerId,
+      matchStats: this.matchAchievementStats,
+      profile: currentProfile,
+      tutorialActive: this.tutorial.isActive(),
+    });
+    this.matchAchievementStats = result.matchStats;
+    if (result.changed) {
+      saveAchievementProfile(result.profile);
+    }
   }
 
   private applyFactionTheme(faction: FactionId): void {
@@ -758,7 +791,11 @@ export class AppController {
       maxTurns: 0,
     });
     const humanPlayer = state.players.find((p) => p.isHuman) ?? state.players[0];
-    this.mountActiveGame(state, humanPlayer.id, 'intro', scenario);
+    const matchStats = createInitialMatchAchievementStats({
+      startedAsTutorial: true,
+      seed: state.config.seed,
+    });
+    this.mountActiveGame(state, humanPlayer.id, 'intro', scenario, matchStats);
   }
 
   private handleAndroidSizzleFinished(): void {
@@ -787,7 +824,11 @@ export class AppController {
         maxTurns: 0,
       });
       const humanPlayer = state.players.find((p) => p.isHuman) ?? state.players[0];
-      this.mountActiveGame(state, humanPlayer.id, 'intro', scenario);
+      const matchStats = createInitialMatchAchievementStats({
+        startedAsTutorial: true,
+        seed: state.config.seed,
+      });
+      this.mountActiveGame(state, humanPlayer.id, 'intro', scenario, matchStats);
       return;
     }
 
@@ -801,7 +842,11 @@ export class AppController {
       seed,
     });
     const humanPlayer = state.players.find((p) => p.isHuman) ?? state.players[0];
-    this.mountActiveGame(state, humanPlayer.id, null, null);
+    const matchStats = createInitialMatchAchievementStats({
+      startedAsTutorial: false,
+      seed: state.config.seed,
+    });
+    this.mountActiveGame(state, humanPlayer.id, null, null, matchStats);
   }
 
   public resumeSavedCampaign(): void {
@@ -819,7 +864,19 @@ export class AppController {
         ? saved.tutorialStage
         : null;
     const tutorialScenario = tutorialStage !== null ? saved.tutorialScenario : null;
-    this.mountActiveGame(saved.state, saved.humanPlayerId, tutorialStage, tutorialScenario);
+    const matchStats =
+      saved.achievementStats ??
+      createInitialMatchAchievementStats({
+        startedAsTutorial: tutorialStage !== null,
+        seed: saved.state.config.seed,
+      });
+    this.mountActiveGame(
+      saved.state,
+      saved.humanPlayerId,
+      tutorialStage,
+      tutorialScenario,
+      matchStats,
+    );
   }
 
   private mountActiveGame(
@@ -827,6 +884,7 @@ export class AppController {
     humanPlayerId: PlayerId,
     tutorialStage: TutorialStage | null,
     tutorialScenario: TutorialScenarioCoords | null,
+    achievementStats: MatchAchievementStats | null = null,
   ): void {
     void audioManager.preloadMusic(getFactionMusicTrack(state.config.humanFaction));
     this.disposeSession();
@@ -862,6 +920,12 @@ export class AppController {
     this.humanPlayerId = humanPlayer.id;
     this.readyUnitCycleIndex = 0;
     this.tutorialScenario = tutorialScenario;
+    this.matchAchievementStats =
+      achievementStats ??
+      createInitialMatchAchievementStats({
+        startedAsTutorial: tutorialStage !== null,
+        seed: state.config.seed,
+      });
 
     this.applyFactionTheme(humanPlayer.faction);
 
@@ -1015,6 +1079,14 @@ export class AppController {
       : 1;
     const score = human?.score ?? 0;
 
+    // Persist any achievements earned during this match even when resigning
+    this.evaluateMatchAchievements(this.state, this.state, []);
+    const newlyUnlockedAchievements: AchievementId[] =
+      this.matchAchievementStats?.newlyUnlockedIds.slice() ?? [];
+    const unclaimedAchievementsCount = getUnclaimedAchievementIds(
+      loadAchievementProfile(),
+    ).length;
+
     clearSavedCampaign();
     this.cancelSuperpowerTargeting();
     this.pendingEndTurnAfterTutorial = false;
@@ -1041,6 +1113,8 @@ export class AppController {
       citiesCount,
       crownShardsCount,
       score,
+      newlyUnlockedAchievements,
+      unclaimedAchievementsCount,
     });
   }
 
@@ -1133,6 +1207,7 @@ export class AppController {
     this.board = null;
     this.animQueue?.cancelAll();
     this.animQueue = null;
+    this.matchAchievementStats = null;
     this.state = null;
   }
 
@@ -1187,6 +1262,15 @@ export class AppController {
       conqueror?.faction ?? (humanFaction === 'orcs' ? 'humans' : 'orcs');
 
     this.concludeHumanDefeat(conqueror?.id ?? eliminatedByPlayerId);
+    // Keep any achievements earned prior to defeat safely persisted
+    if (this.state) {
+      this.evaluateMatchAchievements(this.state, this.state, []);
+    }
+    const newlyUnlockedAchievements: AchievementId[] =
+      this.matchAchievementStats?.newlyUnlockedIds.slice() ?? [];
+    const unclaimedAchievementsCount = getUnclaimedAchievementIds(
+      loadAchievementProfile(),
+    ).length;
 
     // Invalidate any in-flight AI loop / animation promises immediately
     this.sessionToken += 1;
@@ -1211,7 +1295,14 @@ export class AppController {
     this.input?.setInputLocked(true);
 
     this.pauseSceneBehindOpaqueSheet();
-    void this.defeatNoticeModal.show(humanFaction, victorFaction, true);
+    void this.defeatNoticeModal.show(
+      humanFaction,
+      victorFaction,
+      true,
+      false,
+      undefined,
+      { newlyUnlockedAchievements, unclaimedAchievementsCount },
+    );
   }
 
   /**
@@ -1231,11 +1322,13 @@ export class AppController {
         this.concludeHumanDefeat(eliminatedByPlayerId);
         return;
       }
-      const res = applyAction(this.state, { type: 'END_TURN' });
-      if (res.events.length === 0 && res.state.activePlayerIndex === this.state.activePlayerIndex) {
+      const prevHopState = this.state;
+      const res = applyAction(prevHopState, { type: 'END_TURN' });
+      if (res.events.length === 0 && res.state.activePlayerIndex === prevHopState.activePlayerIndex) {
         break;
       }
       this.state = res.state;
+      this.evaluateMatchAchievements(prevHopState, this.state, res.events);
     }
     if (this.state.phase === 'playing' && !this.isHumanAlive()) {
       this.concludeHumanDefeat(eliminatedByPlayerId);
@@ -1682,6 +1775,7 @@ export class AppController {
       const prevAge = prevHuman ? getPlayerAge(prevHuman) : null;
       const { state: nextState, events } = applyAction(prevState, action);
       this.state = nextState;
+      this.evaluateMatchAchievements(prevState, nextState, events);
 
       let advancedToAge: 2 | 3 | null = null;
       if (prevAge !== null) {
@@ -2280,6 +2374,7 @@ export class AppController {
         const prevEndState = this.state;
         const endRes = applyAction(prevEndState, { type: 'END_TURN' });
         this.state = endRes.state;
+        this.evaluateMatchAchievements(prevEndState, this.state, endRes.events);
         audioManager.playSfx((ctx) => playEndTurn(ctx));
         this.playSfxForEvents(endRes.events, this.state, prevEndState, { visibleOnly: true });
         if (this.animQueue && endRes.events.length > 0) {
@@ -2361,6 +2456,7 @@ export class AppController {
             continue;
           }
           this.state = nextState;
+          this.evaluateMatchAchievements(prevState, nextState, events);
 
           const humanElimEv = events.find(
             (ev): ev is Extract<GameEvent, { type: 'PLAYER_ELIMINATED' }> =>
@@ -2421,7 +2517,10 @@ export class AppController {
         }
         // Guarantee the active AI always yields the turn even if END_TURN was skipped/failed.
         if (this.state.phase === 'playing' && getActivePlayer(this.state).id === aiPlayer.id) {
-          this.state = applyAction(this.state, { type: 'END_TURN' }).state;
+          const prevFallbackState = this.state;
+          const fallbackRes = applyAction(prevFallbackState, { type: 'END_TURN' });
+          this.state = fallbackRes.state;
+          this.evaluateMatchAchievements(prevFallbackState, this.state, fallbackRes.events);
           boardNeedsSync = true;
         }
       }
@@ -2832,6 +2931,12 @@ export class AppController {
       return;
     }
     if (this.state.phase === 'game_over') {
+      this.evaluateMatchAchievements(this.state, this.state, []);
+      const newlyUnlockedAchievements: AchievementId[] =
+        this.matchAchievementStats?.newlyUnlockedIds.slice() ?? [];
+      const unclaimedAchievementsCount = getUnclaimedAchievementIds(
+        loadAchievementProfile(),
+      ).length;
       clearSavedCampaign();
       this.cancelSuperpowerTargeting();
       this.tutorial.hide();
@@ -2853,6 +2958,8 @@ export class AppController {
         state: this.state,
         humanPlayerId: this.humanPlayerId,
         victoryCrown,
+        newlyUnlockedAchievements,
+        unclaimedAchievementsCount,
       });
       return;
     }

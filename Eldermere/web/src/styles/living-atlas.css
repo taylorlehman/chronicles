@@ -340,6 +340,69 @@
   border-color: #7c8fb3;
 }
 
+.lwa-trophy-btn {
+  position: relative;
+  overflow: visible;
+}
+
+.lwa-trophy-btn.has-unclaimed {
+  border-color: #fff099;
+  background: linear-gradient(180deg, #2d3e69 0%, #172442 100%);
+  color: #fff3b0;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 244, 179, 0.35),
+    0 3px 0 #7a5212,
+    0 8px 20px rgba(0, 0, 0, 0.52);
+}
+
+.lwa-trophy-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2.5px solid #fce36d;
+  pointer-events: none;
+  animation: lwaTrophyRing 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.lwa-trophy-badge {
+  position: absolute;
+  bottom: -6px;
+  right: -7px;
+  min-width: 21px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.lwa-trophy-badge.is-unclaimed {
+  background: linear-gradient(180deg, #fff099 0%, #f5b82e 100%);
+  color: #2c1803;
+  border: 2px solid #16223c;
+  box-shadow: 0 2px 0 #7a470e;
+  animation: lwaBadgePop 0.36s cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+
+.lwa-trophy-badge.is-count {
+  background: #131e36;
+  color: #f6e2a1;
+  border: 1.5px solid #a87f24;
+  font-size: 9.5px;
+  padding: 0 5px;
+}
+
+.lwa-trophy-badge.hidden {
+  display: none !important;
+}
+
 .lwa-soon-pip {
   display: inline-flex;
   align-items: center;
@@ -1803,27 +1866,193 @@
 
 .lwa-acc-banner {
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #1b2b4a 0%, #131f37 100%);
+  border: 2px solid #b5892a;
+  color: #f7eccd;
+  box-shadow: inset 0 2px 0 rgba(255, 240, 153, 0.14);
+}
+
+.lwa-acc-banner-top {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 15px;
-  border-radius: 14px;
-  background: #15213a;
-  border: 2px solid #9e7928;
-  color: #f7eccd;
+  flex-wrap: wrap;
 }
 
 .lwa-acc-banner strong {
   display: block;
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 900;
+  color: #fff6dc;
 }
 
 .lwa-acc-banner p {
   margin: 2px 0 0;
-  font-size: 12.5px;
+  font-size: 12px;
   color: #b7c6e4;
-  line-height: 1.38;
+  line-height: 1.35;
+}
+
+.lwa-acc-banner-pills {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.lwa-acc-ready-pip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fff099 0%, #f0b124 100%);
+  color: #291602;
+  border: 1.5px solid #fff6c9;
+  box-shadow: 0 2px 0 #8a560b;
+}
+
+.lwa-acc-count-pip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  background: #0f182c;
+  color: #fce36d;
+  border: 1.5px solid #7c6021;
+}
+
+.lwa-acc-mastery-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lwa-acc-mastery-bar {
+  flex: 1;
+  height: 10px;
+  border-radius: 999px;
+  background: #0c1425;
+  border: 1.5px solid #30446e;
+  overflow: hidden;
+}
+
+.lwa-acc-mastery-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d9931c 0%, #fce36d 100%);
+  transition: width 0.32s var(--lwa-ease-snappy);
+}
+
+.lwa-acc-tier-tallies {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lwa-acc-tier-tally {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #c2d0ea;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #10192d;
+  border: 1px solid #2b3c63;
+}
+
+.lwa-acc-tier-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.lwa-acc-tier-dot[data-tier='bronze'] {
+  background: #d98d4a;
+}
+
+.lwa-acc-tier-dot[data-tier='silver'] {
+  background: #dbe6f7;
+}
+
+.lwa-acc-tier-dot[data-tier='gold'] {
+  background: #f8c83c;
+}
+
+.lwa-acc-tier-dot[data-tier='mythic'] {
+  background: #fff3a1;
+  box-shadow: 0 0 0 1.5px #d4941d;
+}
+
+.lwa-acc-filters {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.lwa-acc-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.lwa-acc-filter-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #30446e;
+  background: #141f37;
+  color: #b7c6e4;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s var(--lwa-ease-snappy);
+}
+
+.lwa-acc-filter-pill:active {
+  transform: translateY(1px);
+}
+
+.lwa-acc-filter-pill.is-active {
+  background: linear-gradient(180deg, #fce36d 0%, #d99b26 100%);
+  color: #241502;
+  border-color: #fff2aa;
+  box-shadow: 0 2px 0 #7a4e0c;
+}
+
+.lwa-acc-filter-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fce36d;
+  flex-shrink: 0;
+}
+
+.lwa-acc-filter-pill.is-active .lwa-acc-filter-dot {
+  background: #241502;
 }
 
 .lwa-acc-grid {
@@ -1833,29 +2062,235 @@
 }
 
 .lwa-acc-card {
+  position: relative;
   display: flex;
-  gap: 11px;
-  padding: 11px;
-  border-radius: 14px;
-  background: #16233d;
-  border: 1.5px solid #2e4068;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 15px;
+  background: #15213a;
+  border: 1.5px solid #2b3d63;
+  overflow: hidden;
+  transition: transform 0.16s var(--lwa-ease-snappy);
+}
+
+.lwa-acc-card.is-locked {
+  background: #121c31;
+  border-color: #253454;
+}
+
+.lwa-acc-card.is-unclaimed {
+  background: linear-gradient(180deg, #24365e 0%, #172440 100%);
+  border: 2px solid #f5c23b;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 240, 153, 0.24),
+    0 3px 0 #7a5212;
+}
+
+.lwa-acc-card.is-claimed {
+  background: linear-gradient(180deg, #1c2c4e 0%, #131f38 100%);
+  border: 1.5px solid #b5892a;
+  box-shadow: inset 0 2px 0 rgba(255, 240, 153, 0.14);
+}
+
+.lwa-acc-card.is-claiming {
+  overflow: visible;
+  z-index: 4;
+  animation: lwaClaimCardLift 0.62s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
+.lwa-acc-card-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    rgba(255, 244, 179, 0.34) 50%,
+    transparent 80%
+  );
+  transform: translateX(-130%) skewX(-16deg);
+  animation: lwaClaimSheen 0.62s ease-out forwards;
+}
+
+.lwa-acc-medallion {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  padding: 3px;
+  background: #1a2438;
+  border: 2.5px solid #3b495e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.12);
+}
+
+.lwa-acc-card.is-unclaimed .lwa-acc-medallion,
+.lwa-acc-card.is-claimed .lwa-acc-medallion {
+  background: radial-gradient(circle at 32% 28%, #2a3d66 0%, #0e1628 100%);
+}
+
+.lwa-acc-card.is-unclaimed .lwa-acc-medallion[data-tier='bronze'],
+.lwa-acc-card.is-claimed .lwa-acc-medallion[data-tier='bronze'] {
+  border-color: #d98d4a;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 214, 168, 0.32),
+    0 2px 0 #6e3a10;
+}
+
+.lwa-acc-card.is-unclaimed .lwa-acc-medallion[data-tier='silver'],
+.lwa-acc-card.is-claimed .lwa-acc-medallion[data-tier='silver'] {
+  border-color: #dbe6f7;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.36),
+    0 2px 0 #4f617c;
+}
+
+.lwa-acc-card.is-unclaimed .lwa-acc-medallion[data-tier='gold'],
+.lwa-acc-card.is-claimed .lwa-acc-medallion[data-tier='gold'] {
+  border-color: #fce36d;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 248, 200, 0.42),
+    0 2px 0 #8f5c0c;
+}
+
+.lwa-acc-card.is-unclaimed .lwa-acc-medallion[data-tier='mythic'],
+.lwa-acc-card.is-claimed .lwa-acc-medallion[data-tier='mythic'] {
+  border-color: #fff3a1;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 232, 0.55),
+    0 0 0 2px #c98a1a,
+    0 3px 0 #7a470e;
+}
+
+.lwa-acc-card.is-unclaimed .lwa-acc-medallion::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 2px solid #fce36d;
+  pointer-events: none;
+  animation: lwaTrophyRing 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.lwa-acc-card.is-claiming .lwa-acc-medallion {
+  animation: lwaClaimMedallionPop 0.6s cubic-bezier(0.22, 1.35, 0.36, 1) both;
 }
 
 .lwa-acc-icon {
-  width: 54px;
-  height: 54px;
-  flex-shrink: 0;
-  border-radius: 12px;
-  background: #0d1527;
-  border: 1.5px solid #8a6a24;
-  padding: 4px;
-  object-fit: contain;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.lwa-acc-card.is-locked .lwa-acc-icon {
+  filter: grayscale(1) brightness(0.6) contrast(1.06);
+  opacity: 0.72;
+}
+
+.lwa-acc-stone-veil {
+  display: none;
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: rgba(31, 40, 56, 0.54);
+  pointer-events: none;
+}
+
+html.android-webview .lwa-acc-card.is-locked .lwa-acc-icon {
+  filter: none !important;
+  opacity: 0.44;
+}
+
+html.android-webview .lwa-acc-card.is-locked .lwa-acc-stone-veil {
+  display: block;
+}
+
+.lwa-acc-status-pip {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #121c31;
+}
+
+.lwa-acc-status-pip.is-locked {
+  background: #3b495e;
+  color: #cbd5e1;
+}
+
+.lwa-acc-status-pip.is-unclaimed {
+  background: linear-gradient(180deg, #fff099 0%, #f0b124 100%);
+  color: #291602;
+}
+
+.lwa-acc-status-pip.is-claimed {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+  color: #052e16;
+}
+
+.lwa-acc-status-pip svg {
+  width: 11px;
+  height: 11px;
+}
+
+.lwa-acc-burst-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.lwa-acc-burst-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 58px;
+  height: 58px;
+  margin-top: -29px;
+  margin-left: -29px;
+  border-radius: 50%;
+  border: 3px solid #fff099;
+  animation: lwaClaimRingBurst 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lwa-acc-spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  margin-left: -5px;
+  background: var(--spark-color, #fce36d);
+  animation: lwaClaimSparkFly 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lwa-acc-spark--star {
+  clip-path: polygon(50% 0%, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0% 50%, 36% 36%);
+}
+
+.lwa-acc-spark--diamond {
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  margin-left: -4px;
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
 }
 
 .lwa-acc-meta {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
   flex: 1;
 }
@@ -1868,41 +2303,130 @@
 }
 
 .lwa-acc-cat {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 900;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #f5c23b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lwa-acc-card.is-locked .lwa-acc-cat {
+  color: #8ea2c7;
 }
 
 .lwa-acc-tier {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 900;
-  padding: 1px 7px;
+  padding: 2px 7px;
   border-radius: 999px;
   background: #233357;
   color: #dce6f8;
   text-transform: uppercase;
+  letter-spacing: 0.05em;
+  flex-shrink: 0;
+}
+
+.lwa-acc-tier[data-tier='bronze'] {
+  background: #3d2718;
+  color: #f5ba82;
+  border: 1px solid #8c5223;
+}
+
+.lwa-acc-tier[data-tier='silver'] {
+  background: #25334d;
+  color: #e2ecfc;
+  border: 1px solid #6b7f9e;
+}
+
+.lwa-acc-tier[data-tier='gold'] {
+  background: #3d2f0e;
+  color: #fce36d;
+  border: 1px solid #b8841a;
+}
+
+.lwa-acc-tier[data-tier='mythic'] {
+  background: linear-gradient(180deg, #5c3f0c 0%, #3a2607 100%);
+  color: #fff6b8;
+  border: 1px solid #fce36d;
 }
 
 .lwa-acc-name {
   font-size: 14.5px;
   font-weight: 900;
+  line-height: 1.18;
   color: #fff6dc;
+}
+
+.lwa-acc-card.is-locked .lwa-acc-name {
+  color: #d6e0f3;
 }
 
 .lwa-acc-desc {
   margin: 0;
   font-size: 12px;
-  line-height: 1.36;
+  line-height: 1.35;
   color: #b8c6e0;
 }
 
+.lwa-acc-card.is-locked .lwa-acc-desc {
+  color: #8ea1c4;
+}
+
+.lwa-acc-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.lwa-acc-check-pip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: #0d1527;
+  border: 1px solid #2a3b60;
+  color: #8296ba;
+}
+
+.lwa-acc-check-pip.is-done {
+  background: #1b2d4f;
+  border-color: var(--pip-color, #f5c23b);
+  color: #fff4d1;
+}
+
+.lwa-acc-check-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3b4b6b;
+  flex-shrink: 0;
+}
+
+.lwa-acc-check-pip.is-done .lwa-acc-check-dot {
+  background: var(--pip-color, #fce36d);
+}
+
+.lwa-acc-foot {
+  margin-top: auto;
+  padding-top: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .lwa-acc-bar {
-  margin-top: 4px;
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 1;
   font-size: 11px;
   font-weight: 800;
   color: #93a7cc;
@@ -1910,10 +2434,77 @@
 
 .lwa-acc-bar-track {
   flex: 1;
-  height: 7px;
+  height: 8px;
   border-radius: 999px;
   background: #0e1629;
   border: 1px solid #2c3e66;
+  overflow: hidden;
+}
+
+.lwa-acc-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #c98617 0%, #fce36d 100%);
+}
+
+.lwa-acc-claim-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 2px solid #fff4b8;
+  background: linear-gradient(180deg, #fff099 0%, #f0b124 100%);
+  color: #291602;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #8a560b;
+  transition: transform 0.12s var(--lwa-ease-snappy);
+}
+
+.lwa-acc-claim-btn:hover {
+  transform: translateY(-1px);
+}
+
+.lwa-acc-claim-btn:active {
+  transform: translateY(2px);
+}
+
+.lwa-acc-claim-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.lwa-acc-unclaimed-hint {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fce36d;
+}
+
+.lwa-acc-claimed-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #fce36d;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(245, 194, 59, 0.14);
+  border: 1px solid #a67c22;
+}
+
+.lwa-acc-claimed-stamp svg {
+  width: 12px;
+  height: 12px;
 }
 
 /* ==========================================================================
@@ -1978,6 +2569,99 @@
   }
   70% {
     transform: translateX(3px);
+  }
+}
+
+@keyframes lwaTrophyRing {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.9;
+  }
+  75% {
+    transform: scale(1.36);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.36);
+    opacity: 0;
+  }
+}
+
+@keyframes lwaBadgePop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.16);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes lwaClaimCardLift {
+  0% {
+    transform: scale(0.98);
+  }
+  38% {
+    transform: scale(1.03) translateY(-2px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes lwaClaimMedallionPop {
+  0% {
+    transform: scale(0.84) rotate(-8deg);
+  }
+  42% {
+    transform: scale(1.24) rotate(7deg);
+  }
+  72% {
+    transform: scale(0.96) rotate(-2deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes lwaClaimRingBurst {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes lwaClaimSparkFly {
+  0% {
+    transform: translate(0, 0) scale(0.35) rotate(0deg);
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--tx, 0px), var(--ty, -36px)) scale(1.1) rotate(var(--rot, 90deg));
+    opacity: 0;
+  }
+}
+
+@keyframes lwaClaimSheen {
+  0% {
+    transform: translateX(-130%) skewX(-16deg);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(220%) skewX(-16deg);
+    opacity: 0;
   }
 }
 

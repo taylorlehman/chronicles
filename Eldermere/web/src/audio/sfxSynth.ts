@@ -1017,3 +1017,205 @@ export function playDefeatChord(ctx: AudioContext | null): void {
     });
   });
 }
+
+// ---------------------------------------------------------------------------
+// Accomplishments — Claim Fanfare & Alderwick End-of-Match Nudge
+// ---------------------------------------------------------------------------
+
+export type AchievementAudioTier = 'bronze' | 'silver' | 'gold' | 'mythic';
+
+/**
+ * Joyful crystalline harp + warm tabletop bell fanfare when claiming an accomplishment.
+ * Scales in harmonic richness and sparkle for Bronze, Silver, Gold, and Mythic medallions.
+ */
+export function playAchievementClaim(
+  ctx: AudioContext | null,
+  tier: AchievementAudioTier = 'silver',
+): void {
+  if (!isPlayableContext(ctx)) return;
+  const chain = getMasterChain(ctx);
+
+  // Tactile gilded medallion snap / coin click on impact
+  playTone(ctx, chain, {
+    type: 'triangle',
+    freqStart: 1320,
+    freqEnd: 880,
+    duration: 0.055,
+    gainPeak: 0.14,
+    attack: 0.002,
+    filterType: 'bandpass',
+    filterFreq: 2400,
+    filterQ: 2.2,
+  });
+
+  if (tier === 'bronze') {
+    // Bright G-major ascending harp triad + warm chime resolve
+    const arp = [392.0, 493.88, 587.33, 783.99];
+    arp.forEach((freq, idx) => {
+      playTone(ctx, chain, {
+        type: idx === arp.length - 1 ? 'triangle' : 'sine',
+        freqStart: freq,
+        startOffset: 0.02 + idx * 0.052,
+        duration: idx === arp.length - 1 ? 0.52 : 0.32,
+        gainPeak: idx === arp.length - 1 ? 0.19 : 0.14,
+        attack: 0.006,
+      });
+    });
+    playTone(ctx, chain, {
+      type: 'sine',
+      freqStart: 1174.66,
+      startOffset: 0.19,
+      duration: 0.44,
+      gainPeak: 0.09,
+      attack: 0.01,
+    });
+    return;
+  }
+
+  if (tier === 'silver') {
+    // Shimmering A-major crystalline arpeggio + octave bell sparkle
+    const arp = [440.0, 554.37, 659.25, 880.0, 1108.73];
+    arp.forEach((freq, idx) => {
+      playTone(ctx, chain, {
+        type: idx >= 3 ? 'triangle' : 'sine',
+        freqStart: freq,
+        startOffset: 0.015 + idx * 0.048,
+        duration: idx === arp.length - 1 ? 0.62 : 0.34,
+        gainPeak: idx === arp.length - 1 ? 0.18 : 0.14,
+        attack: 0.006,
+      });
+    });
+    // Warm sunlit chord bed
+    playTone(ctx, chain, {
+      type: 'triangle',
+      freqStart: 220.0,
+      startOffset: 0.18,
+      duration: 0.55,
+      gainPeak: 0.13,
+      attack: 0.018,
+      filterType: 'lowpass',
+      filterFreq: 1200,
+    });
+    playTone(ctx, chain, {
+      type: 'sine',
+      freqStart: 1318.51,
+      startOffset: 0.25,
+      duration: 0.48,
+      gainPeak: 0.09,
+      attack: 0.01,
+    });
+    return;
+  }
+
+  if (tier === 'gold') {
+    // Grand D-major sunlit harp sweep + heroic horn fifth + twin starlight chimes
+    const arp = [392.0, 493.88, 587.33, 739.99, 880.0, 1174.66];
+    arp.forEach((freq, idx) => {
+      playTone(ctx, chain, {
+        type: idx % 2 === 0 ? 'triangle' : 'sine',
+        freqStart: freq,
+        startOffset: 0.015 + idx * 0.044,
+        duration: idx === arp.length - 1 ? 0.72 : 0.36,
+        gainPeak: idx === arp.length - 1 ? 0.2 : 0.15,
+        attack: 0.005,
+      });
+    });
+    // Heroic warm chord foundation
+    [293.66, 440.0].forEach((freq) => {
+      playTone(ctx, chain, {
+        type: 'triangle',
+        freqStart: freq,
+        startOffset: 0.22,
+        duration: 0.68,
+        gainPeak: 0.15,
+        attack: 0.016,
+        filterType: 'lowpass',
+        filterFreq: 1500,
+      });
+    });
+    // Shimmering high glockenspiel sparkles
+    [1479.98, 1760.0].forEach((freq, idx) => {
+      playTone(ctx, chain, {
+        type: 'sine',
+        freqStart: freq,
+        startOffset: 0.27 + idx * 0.065,
+        duration: 0.52,
+        gainPeak: 0.1,
+        attack: 0.008,
+      });
+    });
+    return;
+  }
+
+  // Mythic: Majestic Star-Crown cascade + deep warm resonance + radiant starlight crown chord
+  playTone(ctx, chain, {
+    type: 'sine',
+    freqStart: 146.83,
+    freqEnd: 146.83,
+    startOffset: 0.02,
+    duration: 0.85,
+    gainPeak: 0.22,
+    attack: 0.014,
+  });
+  const mythicRun = [293.66, 440.0, 587.33, 739.99, 880.0, 1174.66, 1479.98];
+  mythicRun.forEach((freq, idx) => {
+    playTone(ctx, chain, {
+      type: idx >= 4 ? 'triangle' : 'sine',
+      freqStart: freq,
+      startOffset: 0.015 + idx * 0.042,
+      duration: idx === mythicRun.length - 1 ? 0.88 : 0.42,
+      gainPeak: idx === mythicRun.length - 1 ? 0.2 : 0.15,
+      attack: 0.005,
+    });
+  });
+  // Triumphant brass-warm triad swell
+  [293.66, 369.99, 440.0, 587.33].forEach((freq) => {
+    playTone(ctx, chain, {
+      type: 'triangle',
+      freqStart: freq,
+      startOffset: 0.26,
+      duration: 0.86,
+      gainPeak: 0.13,
+      attack: 0.02,
+      filterType: 'lowpass',
+      filterFreq: 1850,
+    });
+  });
+  // Radiant trailing crystalline sparkles
+  [1760.0, 2349.32, 2959.96].forEach((freq, idx) => {
+    playTone(ctx, chain, {
+      type: 'sine',
+      freqStart: freq,
+      startOffset: 0.32 + idx * 0.07,
+      duration: 0.58,
+      gainPeak: 0.085,
+      attack: 0.008,
+    });
+  });
+}
+
+/**
+ * Warm golden twinkle chime when Alderwick nudges the player about newly earned
+ * or unclaimed accomplishments on Victory, Defeat, or Resignation screens.
+ */
+export function playAchievementNudgeChime(ctx: AudioContext | null): void {
+  if (!isPlayableContext(ctx)) return;
+  const chain = getMasterChain(ctx);
+
+  const notes: Array<[number, number, number]> = [
+    [659.25, 0.0, 0.24],
+    [830.61, 0.075, 0.26],
+    [987.77, 0.15, 0.32],
+    [1318.51, 0.23, 0.52],
+  ];
+  notes.forEach(([freq, offset, dur], idx) => {
+    playTone(ctx, chain, {
+      type: idx === notes.length - 1 ? 'triangle' : 'sine',
+      freqStart: freq,
+      startOffset: offset,
+      duration: dur,
+      gainPeak: idx === notes.length - 1 ? 0.14 : 0.11,
+      attack: 0.008,
+    });
+  });
+}

@@ -3,7 +3,10 @@ export type { AlderwickVoiceId } from './alderwickVoices';
 export { ALDERWICK_VOICE_PATHS } from './alderwickVoices';
 export type { MusicTrackId } from './musicTracks';
 export { MUSIC_TRACK_PATHS, getFactionMusicTrack } from './musicTracks';
+export type { AchievementAudioTier } from './sfxSynth';
 export {
+  playAchievementClaim,
+  playAchievementNudgeChime,
   playAgeUp,
   playBuildImprovement,
   playBuildRoad,

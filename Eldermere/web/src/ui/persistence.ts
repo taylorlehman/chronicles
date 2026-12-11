@@ -1,15 +1,34 @@
 import {
   FACTION_DEFINITIONS,
+  PLAYABLE_MAP_TYPES,
   TECH_DEFINITIONS,
+  claimAchievementInProfile,
+  createEmptyAchievementProfile,
+  createInitialMatchAchievementStats,
   getPlayer,
   getPlayerCities,
+  isPlayableMapType,
+  isValidAchievementId,
+  type AchievementId,
+  type AchievementProfileV1,
+  type MatchAchievementStats,
   type TutorialScenarioCoords,
 } from '../game';
-import type { Difficulty, FactionId, GameState, MapSize, PlayerId, TechId } from '../game/types';
+import type {
+  Difficulty,
+  FactionId,
+  GameState,
+  MapSize,
+  PlayableMapType,
+  PlayerId,
+  TechId,
+  UnitType,
+} from '../game/types';
 import type { TutorialStage } from './TutorialController';
 
 export const SAVED_CAMPAIGN_KEY = 'eldermere_saved_campaign_v1';
 export const TUTORIAL_DONE_KEY = 'eldermere_tutorial_done_v1';
+export const ACHIEVEMENTS_STORAGE_KEY = 'eldermere_achievements_v1';
 
 const VALID_DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
 const VALID_FACTIONS: readonly FactionId[] = ['humans', 'orcs', 'elves', 'dwarves'];
@@ -155,6 +174,7 @@ export interface SavedCampaignRecord {
   state: GameState;
   tutorialStage: TutorialStage | null;
   tutorialScenario: TutorialScenarioCoords | null;
+  achievementStats?: MatchAchievementStats | null;
 }
 
 export interface SavedCampaignSummary {
@@ -209,11 +229,70 @@ function isValidTutorialScenario(value: unknown): value is TutorialScenarioCoord
   );
 }
 
+function toNonNegInt(value: unknown, fallback = 0): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : fallback;
+}
+
+function normalizeMatchAchievementStats(
+  raw: unknown,
+  fallbackTutorial: boolean,
+  seed: number,
+): MatchAchievementStats {
+  const base = createInitialMatchAchievementStats({
+    startedAsTutorial: fallbackTutorial,
+    seed,
+  });
+  if (!raw || typeof raw !== 'object') {
+    return base;
+  }
+  const s = raw as Partial<MatchAchievementStats>;
+  const newlyUnlockedIds: AchievementId[] = Array.isArray(s.newlyUnlockedIds)
+    ? Array.from(new Set(s.newlyUnlockedIds.filter((id): id is AchievementId => isValidAchievementId(id))))
+    : [];
+  const killsByUnitType: Partial<Record<UnitType, number>> = {};
+  if (s.killsByUnitType && typeof s.killsByUnitType === 'object') {
+    for (const [k, v] of Object.entries(s.killsByUnitType)) {
+      const n = toNonNegInt(v, 0);
+      if (n > 0) {
+        killsByUnitType[k as UnitType] = n;
+      }
+    }
+  }
+  return {
+    matchId: typeof s.matchId === 'string' && s.matchId.length > 0 ? s.matchId : base.matchId,
+    startedAsTutorial:
+      typeof s.startedAsTutorial === 'boolean' ? s.startedAsTutorial : fallbackTutorial,
+    outcomeRecorded: Boolean(s.outcomeRecorded),
+    newlyUnlockedIds,
+    killsTotal: toNonNegInt(s.killsTotal, 0),
+    killsByUnitType,
+    ruinsExplored: toNonNegInt(s.ruinsExplored, 0),
+    villagesCaptured: toNonNegInt(s.villagesCaptured, 0),
+    enemyCitiesCaptured: toNonNegInt(s.enemyCitiesCaptured, 0),
+    capitalsCaptured: toNonNegInt(s.capitalsCaptured, 0),
+    veteransPromoted: toNonNegInt(s.veteransPromoted, 0),
+    championTrained: Boolean(s.championTrained),
+    forestsChopped: toNonNegInt(s.forestsChopped, 0),
+    ancientWoodsChopped: toNonNegInt(s.ancientWoodsChopped, 0),
+    maxCityLevel: Math.max(1, toNonNegInt(s.maxCityLevel, 1)),
+    maxGoldPerTurn: toNonNegInt(s.maxGoldPerTurn, 0),
+    maxConnectedCities: Math.max(1, toNonNegInt(s.maxConnectedCities, 1)),
+    maxVolcanoKillsInOneCast: toNonNegInt(s.maxVolcanoKillsInOneCast, 0),
+    eclipseActive: Boolean(s.eclipseActive),
+    eclipseWindowKills: toNonNegInt(s.eclipseWindowKills, 0),
+    bestEclipseWindowKills: toNonNegInt(s.bestEclipseWindowKills, 0),
+    drakeKills: toNonNegInt(s.drakeKills, 0),
+  };
+}
+
 export function saveCampaign(
   state: GameState,
   humanPlayerId: PlayerId,
   tutorialStage: TutorialStage | null = null,
   tutorialScenario: TutorialScenarioCoords | null = null,
+  achievementStats: MatchAchievementStats | null = null,
 ): boolean {
   if (state.phase !== 'playing') {
     clearSavedCampaign();
@@ -229,6 +308,7 @@ export function saveCampaign(
     state,
     tutorialStage,
     tutorialScenario,
+    ...(achievementStats ? { achievementStats } : {}),
   };
   try {
     storage.setItem(SAVED_CAMPAIGN_KEY, JSON.stringify(record));
@@ -262,11 +342,16 @@ export function loadSavedCampaign(): SavedCampaignRecord | null {
     if (!human || !human.alive) return null;
     if (!parsed.state.config || typeof parsed.state.config !== 'object') return null;
 
+    const resolvedMapType = isPlayableMapType(parsed.state.config.mapType)
+      ? parsed.state.config.mapType
+      : undefined;
+
     const normalizedState: GameState = {
       ...parsed.state,
       config: {
         ...parsed.state.config,
         difficulty: normalizeDifficulty(parsed.state.config.difficulty),
+        ...(resolvedMapType ? { mapType: resolvedMapType } : { mapType: undefined }),
       },
       players: parsed.state.players.map((p) => {
         const rawUses = (p as { superpowerUses?: unknown }).superpowerUses;
@@ -293,15 +378,27 @@ export function loadSavedCampaign(): SavedCampaignRecord | null {
       }),
     };
 
+    const normalizedTutorialStage = isValidTutorialStage(parsed.tutorialStage)
+      ? parsed.tutorialStage
+      : null;
+    const normalizedTutorialScenario = isValidTutorialScenario(parsed.tutorialScenario)
+      ? parsed.tutorialScenario
+      : null;
+    const inferredTutorial =
+      normalizedTutorialStage !== null && normalizedTutorialStage !== 'complete';
+
     return {
       version: 1,
       savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now(),
       humanPlayerId: parsed.humanPlayerId,
       state: normalizedState,
-      tutorialStage: isValidTutorialStage(parsed.tutorialStage) ? parsed.tutorialStage : null,
-      tutorialScenario: isValidTutorialScenario(parsed.tutorialScenario)
-        ? parsed.tutorialScenario
-        : null,
+      tutorialStage: normalizedTutorialStage,
+      tutorialScenario: normalizedTutorialScenario,
+      achievementStats: normalizeMatchAchievementStats(
+        parsed.achievementStats,
+        inferredTutorial,
+        normalizedState.config.seed,
+      ),
     };
   } catch {
     return null;
@@ -361,12 +458,155 @@ export function markTutorialCompleted(): void {
   }
 }
 
+function normalizeAchievementProfile(raw: unknown): AchievementProfileV1 {
+  const empty = createEmptyAchievementProfile();
+  if (!raw || typeof raw !== 'object') return empty;
+  const parsed = raw as Partial<AchievementProfileV1>;
+  if (parsed.version !== 1) return empty;
+
+  const unlocked: AchievementProfileV1['unlocked'] = {};
+  if (parsed.unlocked && typeof parsed.unlocked === 'object') {
+    for (const [id, rec] of Object.entries(parsed.unlocked)) {
+      if (!isValidAchievementId(id) || !rec || typeof rec !== 'object') continue;
+      const r = rec as { unlockedAt?: unknown; claimedAt?: unknown };
+      const unlockedAt =
+        typeof r.unlockedAt === 'number' && Number.isFinite(r.unlockedAt)
+          ? r.unlockedAt
+          : Date.now();
+      const claimedAt =
+        typeof r.claimedAt === 'number' && Number.isFinite(r.claimedAt) ? r.claimedAt : null;
+      unlocked[id] = { unlockedAt, claimedAt };
+    }
+  }
+
+  const lt = (parsed.lifetime && typeof parsed.lifetime === 'object'
+    ? parsed.lifetime
+    : {}) as Partial<AchievementProfileV1['lifetime']>;
+
+  const rawByFaction = (lt.winsByFaction ?? {}) as Partial<Record<FactionId, unknown>>;
+  const winsByFaction: Record<FactionId, number> = {
+    humans: toNonNegInt(rawByFaction.humans),
+    orcs: toNonNegInt(rawByFaction.orcs),
+    elves: toNonNegInt(rawByFaction.elves),
+    dwarves: toNonNegInt(rawByFaction.dwarves),
+  };
+
+  const rawByMap = (lt.winsByMap ?? {}) as Partial<Record<PlayableMapType, unknown>>;
+  const winsByMap = {} as Record<PlayableMapType, number>;
+  for (const mapId of PLAYABLE_MAP_TYPES) {
+    winsByMap[mapId] = toNonNegInt(rawByMap[mapId]);
+  }
+
+  const rawByDiff = (lt.winsByDifficulty ?? {}) as Partial<Record<Difficulty, unknown>>;
+  const winsByDifficulty: Record<Difficulty, number> = {
+    easy: toNonNegInt(rawByDiff.easy),
+    normal: toNonNegInt(rawByDiff.normal),
+    hard: toNonNegInt(rawByDiff.hard),
+  };
+
+  const rawSpByFaction = (lt.superpowersUsedByFaction ?? {}) as Partial<
+    Record<FactionId, unknown>
+  >;
+  const superpowersUsedByFaction: Record<FactionId, number> = {
+    humans: toNonNegInt(rawSpByFaction.humans),
+    orcs: toNonNegInt(rawSpByFaction.orcs),
+    elves: toNonNegInt(rawSpByFaction.elves),
+    dwarves: toNonNegInt(rawSpByFaction.dwarves),
+  };
+
+  const fastestWinTurn =
+    typeof lt.fastestWinTurn === 'number' &&
+    Number.isFinite(lt.fastestWinTurn) &&
+    lt.fastestWinTurn > 0
+      ? Math.floor(lt.fastestWinTurn)
+      : null;
+
+  const recordedMatchIds = Array.isArray(parsed.recordedMatchIds)
+    ? parsed.recordedMatchIds.filter((id): id is string => typeof id === 'string' && id.length > 0).slice(-64)
+    : [];
+
+  return {
+    version: 1,
+    unlocked,
+    lifetime: {
+      winsTotal: toNonNegInt(lt.winsTotal),
+      winsByFaction,
+      winsByMap,
+      winsByDifficulty,
+      superpowersUsedByFaction,
+      totalKills: toNonNegInt(lt.totalKills),
+      totalRuinsExplored: toNonNegInt(lt.totalRuinsExplored),
+      totalCitiesCaptured: toNonNegInt(lt.totalCitiesCaptured),
+      totalVillagesCaptured: toNonNegInt(lt.totalVillagesCaptured),
+      totalCapitalsCaptured: toNonNegInt(lt.totalCapitalsCaptured),
+      totalVeteransPromoted: toNonNegInt(lt.totalVeteransPromoted),
+      bestRuinsInMatch: toNonNegInt(lt.bestRuinsInMatch),
+      bestCityLevel: Math.max(1, toNonNegInt(lt.bestCityLevel, 1)),
+      bestGoldPerTurn: toNonNegInt(lt.bestGoldPerTurn),
+      bestTechsInMatch: toNonNegInt(lt.bestTechsInMatch),
+      bestConnectedCities: toNonNegInt(lt.bestConnectedCities),
+      bestVolcanoKillsInOneCast: toNonNegInt(lt.bestVolcanoKillsInOneCast),
+      bestEclipseKills: toNonNegInt(lt.bestEclipseKills),
+      bestDrakeKills: toNonNegInt(lt.bestDrakeKills),
+      fastestWinTurn,
+      bestScore: toNonNegInt(lt.bestScore),
+    },
+    recordedMatchIds,
+  };
+}
+
+export function loadAchievementProfile(): AchievementProfileV1 {
+  const storage = getStorage();
+  if (!storage) return createEmptyAchievementProfile();
+  try {
+    const raw = storage.getItem(ACHIEVEMENTS_STORAGE_KEY);
+    if (!raw) return createEmptyAchievementProfile();
+    return normalizeAchievementProfile(JSON.parse(raw));
+  } catch {
+    return createEmptyAchievementProfile();
+  }
+}
+
+export function saveAchievementProfile(profile: AchievementProfileV1): boolean {
+  const storage = getStorage();
+  if (!storage) return false;
+  try {
+    storage.setItem(ACHIEVEMENTS_STORAGE_KEY, JSON.stringify(profile));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function claimAchievement(
+  id: AchievementId,
+  now = Date.now(),
+): { profile: AchievementProfileV1; claimed: boolean } {
+  const current = loadAchievementProfile();
+  const result = claimAchievementInProfile(current, id, now);
+  if (result.claimed) {
+    saveAchievementProfile(result.profile);
+  }
+  return result;
+}
+
+export function clearAchievementProfile(): void {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    storage.removeItem(ACHIEVEMENTS_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
 export function clearAllGameState(): void {
   const storage = getStorage();
   if (!storage) return;
   try {
     storage.removeItem(SAVED_CAMPAIGN_KEY);
     storage.removeItem(TUTORIAL_DONE_KEY);
+    storage.removeItem(ACHIEVEMENTS_STORAGE_KEY);
     storage.clear();
   } catch {
     // Ignore

@@ -1,8 +1,14 @@
-import { audioManager, playStarCrownShard, type AlderwickVoiceId } from '../audio';
+import {
+  audioManager,
+  playAchievementNudgeChime,
+  playStarCrownShard,
+  type AlderwickVoiceId,
+} from '../audio';
+import type { AchievementId } from '../game';
 import { FACTION_DEFINITIONS } from '../game/data';
 import type { FactionId } from '../game/types';
 import { renderAlderwickScene } from './AlderwickSpeech';
-import { FACTION_HERALDRY } from './Screens';
+import { FACTION_HERALDRY, renderAlderwickAchievementNudgeHtml } from './Screens';
 import {
   STAR_CROWN_TOTAL_SHARDS,
   getShardPalette,
@@ -50,6 +56,11 @@ export interface RivalDefeatCrownForge {
   onAfterScrimSettled?: () => void;
   onBeforeReturnToHud?: () => void;
   onLandedInHud?: () => void;
+}
+
+export interface DefeatAchievementNudge {
+  newlyUnlockedAchievements?: readonly AchievementId[];
+  unclaimedAchievementsCount?: number;
 }
 
 export interface DefeatNoticeCallbacks {
@@ -164,6 +175,7 @@ export class DefeatNoticeModal {
     isHumanDefeated = false,
     isHumanVictor = false,
     crownForge?: RivalDefeatCrownForge,
+    achievementNudge?: DefeatAchievementNudge,
   ): Promise<void> {
     if (this.pendingResolve || this.openState) {
       this.close(true);
@@ -199,13 +211,21 @@ export class DefeatNoticeModal {
       audioManager.playAlderwickVoice(`rival_defeat_${defeatedFaction}` as AlderwickVoiceId);
     } else {
       this.ceremonyActive = false;
-      this.renderStandardNotice(defeatedFaction, victorFaction, isHumanDefeated);
+      const hasNudge = this.renderStandardNotice(
+        defeatedFaction,
+        victorFaction,
+        isHumanDefeated,
+        isHumanDefeated ? achievementNudge : undefined,
+      );
       this.root.classList.remove('hidden');
 
       const continueBtn = this.root.querySelector<HTMLButtonElement>('[data-action="continue"]');
       window.requestAnimationFrame(() => {
         continueBtn?.focus();
       });
+      if (hasNudge && !audioManager.isMuted()) {
+        audioManager.playSfx((ctx) => playAchievementNudgeChime(ctx));
+      }
       audioManager.playAlderwickVoice(isHumanDefeated ? 'elim_human_fallen' : 'elim_ai_fallen');
     }
 
@@ -788,12 +808,22 @@ export class DefeatNoticeModal {
     defeatedFaction: FactionId,
     victorFaction: FactionId,
     isHumanDefeated: boolean,
-  ): void {
+    achievementNudge?: DefeatAchievementNudge,
+  ): boolean {
     const defeatedDef = FACTION_DEFINITIONS[defeatedFaction];
     const victorDef = FACTION_DEFINITIONS[victorFaction];
     const defeatedColor = FACTION_HERALDRY[defeatedFaction];
     const victorColor = FACTION_HERALDRY[victorFaction];
     const alderwickWhisper = getEliminationWhisper(defeatedFaction, victorFaction, isHumanDefeated);
+    const nudgeHtml =
+      isHumanDefeated && achievementNudge
+        ? renderAlderwickAchievementNudgeHtml(
+            achievementNudge.newlyUnlockedAchievements,
+            achievementNudge.unclaimedAchievementsCount,
+            'defeat',
+            true,
+          )
+        : '';
 
     this.root.className = 'modal-backdrop defeat-notice-modal';
     this.root.setAttribute('aria-label', 'Faction Defeated');
@@ -856,6 +886,8 @@ export class DefeatNoticeModal {
           </div>
         </div>
 
+        ${nudgeHtml}
+
         <button type="button" class="btn btn-cta defeat-notice-btn" data-action="continue">
           <span>${isHumanDefeated ? 'Next Chronicle' : 'Continue'}</span>
           ${renderIcon('chevronRight', 'icon icon-sm')}
@@ -868,5 +900,7 @@ export class DefeatNoticeModal {
       ?.addEventListener('click', () => {
         this.close();
       });
+
+    return Boolean(nudgeHtml);
   }
 }

@@ -1,11 +1,28 @@
 import {
   audioManager,
+  playAchievementClaim,
+  playAchievementNudgeChime,
   playDefeatChord,
   playFactionPreview,
   playUiTap,
   playVictoryFanfare,
   type AlderwickVoiceId,
 } from '../audio';
+import {
+  ACHIEVEMENT_BY_ID,
+  ACHIEVEMENT_CATEGORIES,
+  ACHIEVEMENT_DEFINITIONS,
+  getAchievementProgress,
+  getAchievementStatus,
+  getClaimedAchievementCount,
+  getUnclaimedAchievementIds,
+  isValidAchievementId,
+  type AchievementCategory,
+  type AchievementDefinition,
+  type AchievementId,
+  type AchievementProfileV1,
+  type AchievementTier,
+} from '../game';
 import {
   ALL_FACTIONS,
   ALL_MAP_TYPES,
@@ -27,10 +44,13 @@ import { mountAlderwickDialogue } from './AlderwickSpeech';
 import { FactionDossierModal } from './FactionDossierModal';
 import { renderStarCrownVictory } from './StarCrown';
 import {
+  ALDERWICK_ASSETS,
   ALDERWICK_FULL_TITLE,
   RESIGN_CHRONICLE,
   VICTORY_CHRONICLE,
+  getAchievementNudgeCopy,
   getDefeatChronicle,
+  type AchievementNudgeOutcome,
 } from './alderwick';
 import {
   isNativeApp,
@@ -38,7 +58,12 @@ import {
   triggerAndroidHaptic,
 } from './androidBridge';
 import { renderFactionCrest, renderIcon } from './icons';
-import { clearAllGameState, type SavedCampaignSummary } from './persistence';
+import {
+  claimAchievement,
+  clearAllGameState,
+  loadAchievementProfile,
+  type SavedCampaignSummary,
+} from './persistence';
 import { getUnitThumbnail } from './thumbs';
 
 export interface StartGameOptions {
@@ -78,6 +103,8 @@ export interface GameOverData {
   humanPlayerId: PlayerId;
   scoreBreakdowns?: Record<PlayerId, ScoreBreakdown>;
   victoryCrown?: VictoryCrownData;
+  newlyUnlockedAchievements?: readonly AchievementId[];
+  unclaimedAchievementsCount?: number;
 }
 
 export interface GameOverCallbacks {
@@ -91,6 +118,8 @@ export interface ResignationData {
   citiesCount: number;
   crownShardsCount?: number;
   score?: number;
+  newlyUnlockedAchievements?: readonly AchievementId[];
+  unclaimedAchievementsCount?: number;
 }
 
 export interface ResignationCallbacks {
@@ -174,78 +203,42 @@ const ATLAS_MAP_SIZES: ReadonlyArray<{ size: MapSize; label: string; tag: string
   { size: 18, label: '18×18', tag: 'Grand' },
 ];
 
-interface AccomplishmentPreview {
-  id: string;
-  title: string;
-  category: string;
-  desc: string;
-  progress: number;
-  total: number;
-  tier: 'Silver' | 'Gold' | 'Mythic';
-  getIconSrc: () => string;
-}
+type AchievementFilter = 'all' | AchievementCategory;
 
-const ATLAS_ACCOMPLISHMENTS: readonly AccomplishmentPreview[] = [
-  {
-    id: 'first_crown',
-    title: 'First Crown Reforged',
-    category: 'Star-Crown',
-    desc: 'Reunite all 4 shattered shards and claim the Star-Crown in any campaign.',
-    progress: 0,
-    total: 1,
-    tier: 'Mythic',
-    getIconSrc: () => publicAssetUrl('assets/crown/crown-full.webp'),
-  },
-  {
-    id: 'four_roads',
-    title: 'Lord of the Four Roads',
-    category: 'Humans · Valoria',
-    desc: 'Link 5 Valorian cities into a single sunlit Beacon Network.',
-    progress: 0,
-    total: 5,
-    tier: 'Gold',
-    getIconSrc: () => getUnitThumbnail('rohirrim_knight', 'humans'),
-  },
-  {
-    id: 'ash_and_iron',
-    title: 'Ash & Iron',
-    category: 'Orcs · Ashfell',
-    desc: 'Trigger Volcanic Cataclysm and capture 3 rival capitals in one Chronicle.',
-    progress: 0,
-    total: 3,
-    tier: 'Gold',
-    getIconSrc: () => publicAssetUrl('assets/codex/orcs_volcano.webp'),
-  },
-  {
-    id: 'starlight_sovereign',
-    title: 'Starlight Sovereign',
-    category: 'Elves · Sylvanvale',
-    desc: 'Win a campaign as the Elves without felling a single Ancient Wood.',
-    progress: 0,
-    total: 1,
-    tier: 'Mythic',
-    getIconSrc: () => publicAssetUrl('assets/codex/elves_eclipse.webp'),
-  },
-  {
-    id: 'unbroken_shieldwall',
-    title: 'Unbroken Shieldwall',
-    category: 'Dwarves · Deepforge',
-    desc: 'Hold a mountain citadel with an Ironbreaker against 5 consecutive assaults.',
-    progress: 0,
-    total: 5,
-    tier: 'Silver',
-    getIconSrc: () => getUnitThumbnail('ironbreaker', 'dwarves'),
-  },
-  {
-    id: 'awakener_of_drakes',
-    title: 'Awakener of Drakes',
-    category: 'Age III Mastery',
-    desc: 'Summon a Fire Drake from Deepforge and claim a rival Star-Crown shard.',
-    progress: 0,
-    total: 1,
-    tier: 'Gold',
-    getIconSrc: () => getUnitThumbnail('dragon', 'dwarves'),
-  },
+const ACHIEVEMENT_TIER_LABEL: Record<AchievementTier, string> = {
+  bronze: 'Bronze',
+  silver: 'Silver',
+  gold: 'Gold',
+  mythic: 'Mythic',
+};
+
+const ACHIEVEMENT_CATEGORY_LABEL: Record<AchievementCategory, string> = {
+  campaign: 'Campaign & Crown',
+  realms: 'Realm Victories',
+  atlas: 'Atlas & Maps',
+  codex: 'Codex & Economy',
+  mastery: 'Realm Mastery',
+};
+
+const CLAIM_BURST_SPARKS: ReadonlyArray<{
+  tx: number;
+  ty: number;
+  rot: number;
+  kind: 'star' | 'diamond';
+  color: string;
+}> = [
+  { tx: 0, ty: -46, rot: 95, kind: 'star', color: '#fff3a1' },
+  { tx: 26, ty: -38, rot: 120, kind: 'diamond', color: '#fce36d' },
+  { tx: 44, ty: -18, rot: 145, kind: 'star', color: '#f5b82e' },
+  { tx: 48, ty: 8, rot: 85, kind: 'diamond', color: '#fff6c9' },
+  { tx: 34, ty: 34, rot: 130, kind: 'star', color: '#fce36d' },
+  { tx: 10, ty: 44, rot: 110, kind: 'diamond', color: '#f59e0b' },
+  { tx: -14, ty: 42, rot: -105, kind: 'star', color: '#fff3a1' },
+  { tx: -36, ty: 30, rot: -135, kind: 'diamond', color: '#fce36d' },
+  { tx: -46, ty: 6, rot: -90, kind: 'star', color: '#f5b82e' },
+  { tx: -42, ty: -22, rot: -125, kind: 'diamond', color: '#fff6c9' },
+  { tx: -24, ty: -40, rot: -115, kind: 'star', color: '#fce36d' },
+  { tx: 14, ty: -28, rot: 65, kind: 'diamond', color: '#38bdf8' },
 ];
 
 const SKY_STARS = [
@@ -444,33 +437,235 @@ function renderMapPickerModalInnerHtml(selectedMapType: MapType): string {
   `;
 }
 
-function renderAccomplishmentsModalInnerHtml(): string {
-  const cardsHtml = ATLAS_ACCOMPLISHMENTS.map(
-    (feat) => `
-      <article class="lwa-acc-card">
-        <img class="lwa-acc-icon" src="${feat.getIconSrc()}" alt="${esc(feat.title)}" draggable="false" />
-        <div class="lwa-acc-meta">
-          <div class="lwa-acc-row">
-            <span class="lwa-acc-cat">${esc(feat.category)}</span>
-            <span class="lwa-acc-tier">${esc(feat.tier)}</span>
-          </div>
-          <strong class="lwa-acc-name">${esc(feat.title)}</strong>
-          <p class="lwa-acc-desc">${esc(feat.desc)}</p>
-          <div class="lwa-acc-bar tabular-nums">
-            <div class="lwa-acc-bar-track"></div>
-            <span>${feat.progress} / ${feat.total}</span>
-          </div>
-        </div>
-      </article>
-    `,
+function renderClaimBurstHtml(): string {
+  const sparks = CLAIM_BURST_SPARKS.map(
+    (s) =>
+      `<span class="lwa-acc-spark lwa-acc-spark--${s.kind}" style="--tx:${s.tx}px;--ty:${s.ty}px;--rot:${s.rot}deg;--spark-color:${s.color};"></span>`,
   ).join('');
+  return `
+    <span class="lwa-acc-burst-layer" aria-hidden="true">
+      <span class="lwa-acc-burst-ring"></span>
+      ${sparks}
+    </span>
+  `;
+}
+
+function formatAchievementProgressLabel(
+  def: AchievementDefinition,
+  current: number,
+  target: number,
+): string {
+  if (def.id === 'golden_treasury') {
+    return `${current}★ / ${target}★`;
+  }
+  if (def.id === 'full_map_explorer') {
+    return current >= target ? '100% / 100%' : '0% / 100%';
+  }
+  return `${current} / ${target}`;
+}
+
+function renderAccomplishmentsModalInnerHtml(
+  profile: AchievementProfileV1,
+  activeCategory: AchievementFilter = 'all',
+  justClaimedId: AchievementId | null = null,
+): string {
+  const totalCount = ACHIEVEMENT_DEFINITIONS.length;
+  const claimedCount = getClaimedAchievementCount(profile);
+  const unclaimedIds = getUnclaimedAchievementIds(profile);
+  const unclaimedCount = unclaimedIds.length;
+  const masteryPct = totalCount > 0 ? Math.round((claimedCount / totalCount) * 100) : 0;
+
+  const claimedByTier: Record<AchievementTier, number> = {
+    bronze: 0,
+    silver: 0,
+    gold: 0,
+    mythic: 0,
+  };
+  const totalByTier: Record<AchievementTier, number> = {
+    bronze: 0,
+    silver: 0,
+    gold: 0,
+    mythic: 0,
+  };
+  const unclaimedByCategory = new Set<AchievementCategory>();
+
+  for (const def of ACHIEVEMENT_DEFINITIONS) {
+    totalByTier[def.tier] += 1;
+    const status = getAchievementStatus(profile, def.id);
+    if (status === 'claimed') {
+      claimedByTier[def.tier] += 1;
+    } else if (status === 'unclaimed') {
+      unclaimedByCategory.add(def.category);
+    }
+  }
+
+  const filterPillsHtml = [
+    `
+      <button
+        type="button"
+        class="lwa-acc-filter-pill${activeCategory === 'all' ? ' is-active' : ''}"
+        data-acc-filter="all"
+        aria-pressed="${activeCategory === 'all'}"
+      >
+        <span>All (${totalCount})</span>
+        ${unclaimedCount > 0 ? '<span class="lwa-acc-filter-dot" aria-hidden="true"></span>' : ''}
+      </button>
+    `,
+    ...ACHIEVEMENT_CATEGORIES.map((cat) => {
+      const active = activeCategory === cat.id;
+      const hasDot = unclaimedByCategory.has(cat.id);
+      return `
+        <button
+          type="button"
+          class="lwa-acc-filter-pill${active ? ' is-active' : ''}"
+          data-acc-filter="${cat.id}"
+          aria-pressed="${active}"
+        >
+          <span>${esc(cat.label)}</span>
+          ${hasDot ? '<span class="lwa-acc-filter-dot" aria-hidden="true"></span>' : ''}
+        </button>
+      `;
+    }),
+  ].join('');
+
+  const visibleDefs = ACHIEVEMENT_DEFINITIONS.filter(
+    (def) => activeCategory === 'all' || def.category === activeCategory,
+  );
+
+  // Sort unclaimed to the top, then claimed, then locked (preserving canonical order within each group)
+  const statusRank: Record<'unclaimed' | 'claimed' | 'locked', number> = {
+    unclaimed: 0,
+    claimed: 1,
+    locked: 2,
+  };
+  const sortedDefs = [...visibleDefs].sort((a, b) => {
+    const sa = statusRank[getAchievementStatus(profile, a.id)];
+    const sb = statusRank[getAchievementStatus(profile, b.id)];
+    return sa - sb;
+  });
+
+  const cardsHtml = sortedDefs
+    .map((def) => {
+      const status = getAchievementStatus(profile, def.id);
+      const progress = getAchievementProgress(profile, def.id);
+      const isJustClaimed = justClaimedId === def.id && status === 'claimed';
+      const pct =
+        progress.target > 0
+          ? Math.max(0, Math.min(100, Math.round((progress.current / progress.target) * 100)))
+          : 0;
+
+      const statusPipIcon =
+        status === 'claimed'
+          ? LWA_SVG.check
+          : status === 'unclaimed'
+            ? LWA_SVG.star4
+            : LWA_SVG.lock;
+
+      const checklistHtml = def.checklist
+        ? `
+          <div class="lwa-acc-checklist">
+            ${def.checklist.items
+              .map((item) => {
+                const done =
+                  status !== 'locked' || Boolean(progress.completedKeys?.includes(item.id));
+                const pipStyle = item.color ? ` style="--pip-color:${item.color};"` : '';
+                return `
+                  <span class="lwa-acc-check-pip${done ? ' is-done' : ''}"${pipStyle}>
+                    <span class="lwa-acc-check-dot" aria-hidden="true"></span>
+                    <span>${esc(item.label)}</span>
+                  </span>
+                `;
+              })
+              .join('')}
+          </div>
+        `
+        : '';
+
+      const footerHtml =
+        status === 'unclaimed'
+          ? `
+            <span class="lwa-acc-unclaimed-hint">Earned · Ready to Claim</span>
+            <button
+              type="button"
+              class="lwa-acc-claim-btn"
+              data-action="claim-achievement"
+              data-claim-id="${def.id}"
+              aria-label="Claim ${esc(def.title)}"
+            >
+              ${LWA_SVG.star4}
+              <span>Claim</span>
+            </button>
+          `
+          : status === 'claimed'
+            ? `
+              <span class="lwa-acc-claimed-stamp">
+                ${LWA_SVG.check}
+                <span>Claimed</span>
+              </span>
+            `
+            : `
+              <div class="lwa-acc-bar tabular-nums">
+                <div class="lwa-acc-bar-track">
+                  <div class="lwa-acc-bar-fill" style="width:${pct}%"></div>
+                </div>
+                <span>${esc(formatAchievementProgressLabel(def, progress.current, progress.target))}</span>
+              </div>
+            `;
+
+      return `
+        <article
+          class="lwa-acc-card is-${status}${isJustClaimed ? ' is-claiming' : ''}"
+          data-acc-card="${def.id}"
+          data-acc-status="${status}"
+          data-tier="${def.tier}"
+        >
+          ${isJustClaimed ? '<span class="lwa-acc-card-sheen" aria-hidden="true"></span>' : ''}
+          <div class="lwa-acc-medallion" data-tier="${def.tier}">
+            <img
+              class="lwa-acc-icon"
+              src="${publicAssetUrl(def.iconPath)}"
+              alt="${esc(def.title)}"
+              loading="lazy"
+              draggable="false"
+            />
+            <span class="lwa-acc-stone-veil" aria-hidden="true"></span>
+            <span class="lwa-acc-status-pip is-${status}" aria-hidden="true">
+              ${statusPipIcon}
+            </span>
+            ${isJustClaimed ? renderClaimBurstHtml() : ''}
+          </div>
+          <div class="lwa-acc-meta">
+            <div class="lwa-acc-row">
+              <span class="lwa-acc-cat">${esc(ACHIEVEMENT_CATEGORY_LABEL[def.category])}</span>
+              <span class="lwa-acc-tier" data-tier="${def.tier}">${esc(ACHIEVEMENT_TIER_LABEL[def.tier])}</span>
+            </div>
+            <strong class="lwa-acc-name">${esc(def.title)}</strong>
+            <p class="lwa-acc-desc">${esc(def.description)}</p>
+            ${checklistHtml}
+            <div class="lwa-acc-foot">${footerHtml}</div>
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+
+  const tierTalliesHtml = (['bronze', 'silver', 'gold', 'mythic'] as const)
+    .map(
+      (tier) => `
+        <span class="lwa-acc-tier-tally tabular-nums">
+          <span class="lwa-acc-tier-dot" data-tier="${tier}" aria-hidden="true"></span>
+          <span>${ACHIEVEMENT_TIER_LABEL[tier]} ${claimedByTier[tier]}/${totalByTier[tier]}</span>
+        </span>
+      `,
+    )
+    .join('');
 
   return `
     <div class="lwa-modal-panel" data-accomplishments-panel="true">
       <div class="lwa-modal-head">
         <div>
-          <span class="lwa-modal-eyebrow">${LWA_SVG.trophy} Next Upcoming Feature · Preview</span>
-          <h3 class="lwa-modal-title">Star-Crown Accomplishments</h3>
+          <span class="lwa-modal-eyebrow">${LWA_SVG.trophy} Star-Crown Chronicle Hall</span>
+          <h3 class="lwa-modal-title">Accomplishments</h3>
         </div>
         <button
           type="button"
@@ -482,15 +677,93 @@ function renderAccomplishmentsModalInnerHtml(): string {
           ${LWA_SVG.close}
         </button>
       </div>
-      <div class="lwa-modal-body">
+      <div class="lwa-modal-body" data-accomplishments-body="true">
         <div class="lwa-acc-banner">
-          <div>
-            <strong>Star-Crown Chronicle Milestones · Coming Next</strong>
-            <p>Track victories across all four realms, unlock gilded banners, and immortalize heroic deeds.</p>
+          <div class="lwa-acc-banner-top">
+            <div>
+              <strong>Chronicle Mastery · ${masteryPct}% Complete</strong>
+              <p>Earn gilded medallions across all four realms, five maps, and Age III wonders.</p>
+            </div>
+            <div class="lwa-acc-banner-pills tabular-nums">
+              ${
+                unclaimedCount > 0
+                  ? `<span class="lwa-acc-ready-pip" data-unclaimed-pill="true">${unclaimedCount} Ready to Claim</span>`
+                  : ''
+              }
+              <span class="lwa-acc-count-pip" data-claimed-pill="true">${claimedCount} / ${totalCount} Claimed</span>
+            </div>
           </div>
-          <span class="lwa-soon-pip">0 / 16 · Soon</span>
+          <div class="lwa-acc-mastery-row">
+            <div class="lwa-acc-mastery-bar" role="progressbar" aria-valuenow="${claimedCount}" aria-valuemin="0" aria-valuemax="${totalCount}">
+              <div class="lwa-acc-mastery-fill" style="width:${masteryPct}%"></div>
+            </div>
+          </div>
+          <div class="lwa-acc-tier-tallies">${tierTalliesHtml}</div>
+        </div>
+        <div class="lwa-acc-filters" role="tablist" aria-label="Accomplishment Categories">
+          ${filterPillsHtml}
         </div>
         <div class="lwa-acc-grid">${cardsHtml}</div>
+      </div>
+    </div>
+  `;
+}
+
+export function renderAlderwickAchievementNudgeHtml(
+  newlyUnlockedIds: readonly AchievementId[] | undefined,
+  unclaimedAchievementsCount: number | undefined,
+  outcome: AchievementNudgeOutcome,
+  compact = false,
+): string {
+  const validNew: AchievementId[] = [];
+  if (Array.isArray(newlyUnlockedIds)) {
+    for (const id of newlyUnlockedIds) {
+      if (isValidAchievementId(id) && !validNew.includes(id)) {
+        validNew.push(id);
+      }
+    }
+  }
+  const totalUnclaimed = Math.max(validNew.length, unclaimedAchievementsCount ?? 0);
+  if (validNew.length === 0 && totalUnclaimed <= 0) {
+    return '';
+  }
+
+  const copy = getAchievementNudgeCopy(validNew.length, totalUnclaimed, outcome);
+  const previewIds = validNew.slice(0, 3);
+  const extraCount = Math.max(0, validNew.length - previewIds.length);
+  const medallionsHtml =
+    previewIds.length > 0
+      ? `
+        <div class="alderwick-acc-nudge-medallions">
+          ${previewIds
+            .map((id) => {
+              const def = ACHIEVEMENT_BY_ID[id];
+              return `
+                <span class="alderwick-acc-nudge-chip">
+                  <img src="${publicAssetUrl(def.iconPath)}" alt="${esc(def.title)}" draggable="false" />
+                  <span>${esc(def.title)}</span>
+                </span>
+              `;
+            })
+            .join('')}
+          ${extraCount > 0 ? `<span class="alderwick-acc-nudge-more">+${extraCount} more</span>` : ''}
+        </div>
+      `
+      : '';
+
+  return `
+    <div class="alderwick-acc-nudge${compact ? ' is-compact' : ''}" data-achievement-nudge="true">
+      <div class="alderwick-acc-nudge-portrait" aria-hidden="true">
+        <img src="${ALDERWICK_ASSETS.magic}" alt="" draggable="false" />
+      </div>
+      <div class="alderwick-acc-nudge-copy">
+        <span class="alderwick-acc-nudge-eyebrow">
+          ${LWA_SVG.trophy}
+          <span>${esc(copy.eyebrow)}</span>
+        </span>
+        <p class="alderwick-acc-nudge-quote">${esc(copy.quote)}</p>
+        ${medallionsHtml}
+        <p class="alderwick-acc-nudge-hint">${esc(copy.ctaHint)}</p>
       </div>
     </div>
   `;
@@ -552,6 +825,9 @@ export class TitleScreen {
   private mapType: MapType = 'random';
   private savedCampaign: SavedCampaignSummary | null = null;
   private accomplishmentsOpen = false;
+  private accCategory: AchievementFilter = 'all';
+  private lastClaimedId: AchievementId | null = null;
+  private claimAnimTimer: ReturnType<typeof setTimeout> | null = null;
   private mapPickerOpen = false;
   private dwarfResetTaps = 0;
   private lastDwarfTapMs = 0;
@@ -693,6 +969,8 @@ export class TitleScreen {
   public openAccomplishments(withFeedback = true): void {
     if (this.accomplishmentsOpen) return;
     this.accomplishmentsOpen = true;
+    this.lastClaimedId = null;
+    this.renderAccomplishmentsModal();
     const modalEl = this.root.querySelector<HTMLElement>('[data-accomplishments-modal]');
     modalEl?.classList.remove('hidden');
     if (withFeedback) {
@@ -706,6 +984,11 @@ export class TitleScreen {
   public closeAccomplishments(withFeedback = false): void {
     if (!this.accomplishmentsOpen) return;
     this.accomplishmentsOpen = false;
+    this.lastClaimedId = null;
+    if (this.claimAnimTimer !== null) {
+      clearTimeout(this.claimAnimTimer);
+      this.claimAnimTimer = null;
+    }
     const modalEl = this.root.querySelector<HTMLElement>('[data-accomplishments-modal]');
     modalEl?.classList.add('hidden');
     if (withFeedback) {
@@ -713,6 +996,14 @@ export class TitleScreen {
       if (!audioManager.isMuted()) {
         audioManager.playSfx((ctx) => playUiTap(ctx));
       }
+    }
+  }
+
+  public refreshAchievements(): void {
+    const profile = loadAchievementProfile();
+    this.syncTrophyBadge(profile);
+    if (this.accomplishmentsOpen) {
+      this.renderAccomplishmentsModal(profile);
     }
   }
 
@@ -756,6 +1047,7 @@ export class TitleScreen {
     this.fallbackGuideModal?.close();
     this.root.classList.remove('hidden');
     this.syncMuteButtons(audioManager.isMuted());
+    this.syncTrophyBadge();
     this.syncStage();
     this.syncSelectionState();
     audioManager.playMusic('civ-select');
@@ -769,6 +1061,10 @@ export class TitleScreen {
   }
 
   public destroy(): void {
+    if (this.claimAnimTimer !== null) {
+      clearTimeout(this.claimAnimTimer);
+      this.claimAnimTimer = null;
+    }
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.onKeyDown);
     }
@@ -922,12 +1218,14 @@ export class TitleScreen {
         <div class="lwa-stage1-top-left">
           <button
             type="button"
-            class="lwa-icon-btn"
+            class="lwa-icon-btn lwa-trophy-btn"
             data-action="open-accomplishments"
             aria-label="Accomplishments"
             title="Accomplishments"
           >
             ${LWA_SVG.trophy}
+            <span class="lwa-trophy-ring hidden" data-trophy-ring="true" aria-hidden="true"></span>
+            <span class="lwa-trophy-badge hidden" data-trophy-badge="true" aria-hidden="true"></span>
           </button>
         </div>
 
@@ -1138,7 +1436,7 @@ export class TitleScreen {
         ${renderMapPickerModalInnerHtml(this.mapType)}
       </div>
 
-      <!-- ACCOMPLISHMENTS PREVIEW MODAL (Zero Blur, Tabletop Dark-Gold) -->
+      <!-- ACCOMPLISHMENTS CHRONICLE HALL MODAL (Zero Blur, Tabletop Dark-Gold) -->
       <div
         class="lwa-modal-backdrop hidden"
         data-accomplishments-modal="true"
@@ -1146,7 +1444,7 @@ export class TitleScreen {
         aria-modal="true"
         aria-label="Star-Crown Accomplishments"
       >
-        ${renderAccomplishmentsModalInnerHtml()}
+        ${renderAccomplishmentsModalInnerHtml(loadAchievementProfile(), this.accCategory, this.lastClaimedId)}
       </div>
     `;
 
@@ -1162,12 +1460,6 @@ export class TitleScreen {
         btn.addEventListener('click', () => {
           this.openAccomplishments(true);
         });
-      });
-
-    this.root
-      .querySelector<HTMLButtonElement>('[data-action="close-accomplishments"]')
-      ?.addEventListener('click', () => {
-        this.closeAccomplishments(true);
       });
 
     const accBackdrop = this.root.querySelector<HTMLElement>('[data-accomplishments-modal]');
@@ -1240,6 +1532,10 @@ export class TitleScreen {
             clearAllGameState();
             this.savedCampaign = null;
             this.syncResumeBanner();
+            this.syncTrophyBadge();
+            if (this.accomplishmentsOpen) {
+              this.renderAccomplishmentsModal();
+            }
             triggerAndroidHaptic('capture');
             requestAndroidStateResetAndExit();
           }
@@ -1293,7 +1589,123 @@ export class TitleScreen {
 
     this.bindCharterActions();
     this.bindMapPickerActions();
+    this.bindAccomplishmentsActions();
+    this.syncTrophyBadge();
     this.syncStage();
+  }
+
+  private renderAccomplishmentsModal(profileOverride?: AchievementProfileV1): void {
+    const modalEl = this.root.querySelector<HTMLElement>('[data-accomplishments-modal]');
+    if (!modalEl) return;
+    const prevBody = modalEl.querySelector<HTMLElement>('[data-accomplishments-body]');
+    const prevScrollTop = prevBody ? prevBody.scrollTop : 0;
+    const profile = profileOverride ?? loadAchievementProfile();
+    modalEl.innerHTML = renderAccomplishmentsModalInnerHtml(
+      profile,
+      this.accCategory,
+      this.lastClaimedId,
+    );
+    const nextBody = modalEl.querySelector<HTMLElement>('[data-accomplishments-body]');
+    if (nextBody && prevScrollTop > 0) {
+      nextBody.scrollTop = prevScrollTop;
+    }
+    this.bindAccomplishmentsActions();
+  }
+
+  private bindAccomplishmentsActions(): void {
+    const modalEl = this.root.querySelector<HTMLElement>('[data-accomplishments-modal]');
+    if (!modalEl) return;
+
+    modalEl
+      .querySelector<HTMLButtonElement>('[data-action="close-accomplishments"]')
+      ?.addEventListener('click', () => {
+        this.closeAccomplishments(true);
+      });
+
+    modalEl.querySelectorAll<HTMLButtonElement>('[data-acc-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const filter = btn.dataset.accFilter as AchievementFilter | undefined;
+        if (!filter || filter === this.accCategory) return;
+        this.accCategory = filter;
+        this.lastClaimedId = null;
+        this.renderAccomplishmentsModal();
+        triggerAndroidHaptic('tap');
+        if (!audioManager.isMuted()) {
+          audioManager.playSfx((ctx) => playUiTap(ctx));
+        }
+      });
+    });
+
+    modalEl
+      .querySelectorAll<HTMLButtonElement>('[data-action="claim-achievement"]')
+      .forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const rawId = btn.dataset.claimId;
+          if (!isValidAchievementId(rawId)) return;
+          this.handleClaimAchievement(rawId);
+        });
+      });
+  }
+
+  private handleClaimAchievement(id: AchievementId): void {
+    const res = claimAchievement(id);
+    if (!res.claimed) return;
+
+    const def = ACHIEVEMENT_BY_ID[id];
+    this.lastClaimedId = id;
+
+    triggerAndroidHaptic(def.tier === 'gold' || def.tier === 'mythic' ? 'victory' : 'capture');
+    if (!audioManager.isMuted()) {
+      audioManager.playSfx((ctx) => playAchievementClaim(ctx, def.tier));
+    }
+
+    this.syncTrophyBadge(res.profile);
+    this.renderAccomplishmentsModal(res.profile);
+
+    if (this.claimAnimTimer !== null) {
+      clearTimeout(this.claimAnimTimer);
+    }
+    this.claimAnimTimer = setTimeout(() => {
+      this.claimAnimTimer = null;
+      this.lastClaimedId = null;
+      const card = this.root.querySelector<HTMLElement>(`[data-acc-card="${id}"]`);
+      card?.classList.remove('is-claiming');
+    }, 700);
+  }
+
+  private syncTrophyBadge(profileOverride?: AchievementProfileV1): void {
+    const profile = profileOverride ?? loadAchievementProfile();
+    const unclaimedCount = getUnclaimedAchievementIds(profile).length;
+    const claimedCount = getClaimedAchievementCount(profile);
+    const totalCount = ACHIEVEMENT_DEFINITIONS.length;
+
+    const btn = this.root.querySelector<HTMLButtonElement>('[data-action="open-accomplishments"]');
+    const ring = this.root.querySelector<HTMLElement>('[data-trophy-ring]');
+    const badge = this.root.querySelector<HTMLElement>('[data-trophy-badge]');
+    if (!btn || !badge) return;
+
+    if (unclaimedCount > 0) {
+      btn.classList.add('has-unclaimed');
+      btn.setAttribute('aria-label', `Accomplishments (${unclaimedCount} unclaimed)`);
+      btn.title = `Accomplishments · ${unclaimedCount} ready to claim`;
+      ring?.classList.remove('hidden');
+      badge.className = 'lwa-trophy-badge is-unclaimed tabular-nums';
+      badge.textContent = `+${unclaimedCount}`;
+    } else if (claimedCount > 0) {
+      btn.classList.remove('has-unclaimed');
+      btn.setAttribute('aria-label', `Accomplishments (${claimedCount} of ${totalCount} claimed)`);
+      btn.title = `Accomplishments · ${claimedCount}/${totalCount} claimed`;
+      ring?.classList.add('hidden');
+      badge.className = 'lwa-trophy-badge is-count tabular-nums';
+      badge.textContent = `${claimedCount}/${totalCount}`;
+    } else {
+      btn.classList.remove('has-unclaimed');
+      btn.setAttribute('aria-label', 'Accomplishments');
+      btn.title = 'Accomplishments';
+      ring?.classList.add('hidden');
+      badge.className = 'lwa-trophy-badge hidden';
+      badge.textContent = '';
+    }
   }
 
   private bindCharterActions(): void {
@@ -1621,6 +2033,12 @@ export class GameOverOverlay {
       const voiceId = (
         isVictory ? `victory_${winnerFactionId}` : `defeat_${humanFactionId}`
       ) as AlderwickVoiceId;
+      const celebrationNudgeHtml = renderAlderwickAchievementNudgeHtml(
+        data.newlyUnlockedAchievements,
+        data.unclaimedAchievementsCount,
+        isVictory ? 'victory' : 'defeat',
+        true,
+      );
       mountAlderwickDialogue(
         host,
         [
@@ -1628,10 +2046,14 @@ export class GameOverOverlay {
             pose: isVictory ? 'cheer' : 'console',
             voiceId,
             bodyHtml: isVictory
-              ? `<p class="alderwick-bubble-lead">${esc(chronicle.alderwickQuote)}</p>`
+              ? `
+                <p class="alderwick-bubble-lead">${esc(chronicle.alderwickQuote)}</p>
+                ${celebrationNudgeHtml}
+              `
               : `
                 <p class="alderwick-bubble-lead">${esc(chronicle.alderwickQuote)}</p>
                 <p class="alderwick-bubble-narration">${esc(chronicle.epilogue)}</p>
+                ${celebrationNudgeHtml}
               `,
             actionLabel: 'View Chronicle Summary',
           },
@@ -1696,6 +2118,13 @@ export class GameOverOverlay {
       })
       .join('');
 
+    const scoresNudgeHtml = renderAlderwickAchievementNudgeHtml(
+      data.newlyUnlockedAchievements,
+      data.unclaimedAchievementsCount,
+      isVictory ? 'victory' : 'defeat',
+      false,
+    );
+
     this.root.innerHTML = `
       <div class="gameover-panel gameover-scores-panel">
         <div class="gameover-badge ${isVictory ? 'victory' : 'defeat'}">
@@ -1733,6 +2162,8 @@ export class GameOverOverlay {
           </table>
         </div>
 
+        ${scoresNudgeHtml}
+
         <p class="gameover-chronicle-footnote">
           ${renderIcon('star', 'icon icon-xs icon-star')}
           <span>${esc(formatDifficultyLabel(state.config.difficulty))} · Recorded in the Great Ledger by ${ALDERWICK_FULL_TITLE}</span>
@@ -1744,6 +2175,10 @@ export class GameOverOverlay {
         </button>
       </div>
     `;
+
+    if (scoresNudgeHtml && !audioManager.isMuted()) {
+      audioManager.playSfx((ctx) => playAchievementNudgeChime(ctx));
+    }
 
     const playAgainBtn = this.root.querySelector<HTMLButtonElement>('[data-action="play-again"]');
     playAgainBtn?.addEventListener('click', () => {
@@ -1775,7 +2210,12 @@ export class ResignationOverlay {
     this.openState = true;
     this.render(data);
     this.root.classList.remove('hidden');
-    audioManager.playSfx((ctx) => playDefeatChord(ctx));
+    const hasNudge =
+      (data.newlyUnlockedAchievements?.length ?? 0) > 0 ||
+      (data.unclaimedAchievementsCount ?? 0) > 0;
+    audioManager.playSfx((ctx) =>
+      hasNudge ? playAchievementNudgeChime(ctx) : playDefeatChord(ctx),
+    );
   }
 
   public hide(): void {
@@ -1798,12 +2238,18 @@ export class ResignationOverlay {
   private render(data: ResignationData): void {
     const heraldry = FACTION_HERALDRY[data.faction];
     const resignChronicle = RESIGN_CHRONICLE[data.faction];
+    const resignNudgeHtml = renderAlderwickAchievementNudgeHtml(
+      data.newlyUnlockedAchievements,
+      data.unclaimedAchievementsCount,
+      'resign',
+      true,
+    );
 
     mountAlderwickDialogue(
       this.root,
       [
         {
-          pose: 'console',
+          pose: resignNudgeHtml ? 'idea' : 'console',
           voiceId: `resign_${data.faction}` as AlderwickVoiceId,
           headerHtml: `
             <span class="resignation-bubble-crest" style="background: ${heraldry};" aria-hidden="true">
@@ -1813,6 +2259,7 @@ export class ResignationOverlay {
           `,
           bodyHtml: `
             <p class="alderwick-bubble-lead">${esc(resignChronicle.alderwickQuote)}</p>
+            ${resignNudgeHtml}
           `,
           actionLabel: 'Next Chronicle',
         },

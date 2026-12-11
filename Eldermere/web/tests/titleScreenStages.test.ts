@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TitleScreen } from '../src/ui/Screens';
+import { createEmptyAchievementProfile, createGame } from '../src/game';
+import { DefeatNoticeModal } from '../src/ui/DefeatNoticeModal';
+import { GameOverOverlay, ResignationOverlay, TitleScreen } from '../src/ui/Screens';
+import { loadAchievementProfile, saveAchievementProfile } from '../src/ui/persistence';
 
 class MockElement {
   public className = '';
@@ -15,7 +18,9 @@ class MockElement {
   public attributes = new Map<string, string>();
   public listeners = new Map<string, Array<(e: unknown) => void>>();
   public textContent = '';
+  public title = '';
   public offsetWidth = 100;
+  public scrollTop = 0;
   private _innerHTML = '';
   private parsedBySelector = new Map<string, MockElement>();
   private parsedListBySelector = new Map<string, MockElement[]>();
@@ -79,6 +84,46 @@ class MockElement {
       () => '[data-accomplishments-modal]',
     );
     registerTag(
+      /<div\b[^>]*data-accomplishments-body="true"[^>]*>/g,
+      () => '[data-accomplishments-body]',
+    );
+    registerTag(
+      /<span\b[^>]*data-trophy-ring="true"[^>]*>/g,
+      () => '[data-trophy-ring]',
+    );
+    registerTag(
+      /<span\b[^>]*data-trophy-badge="true"[^>]*>/g,
+      () => '[data-trophy-badge]',
+    );
+    registerTag(
+      /<div\b[^>]*data-alderwick-host[^>]*>/g,
+      () => '[data-alderwick-host]',
+    );
+    registerTag(
+      /<button\b[^>]*data-alderwick-advance[^>]*>/g,
+      () => '[data-alderwick-advance]',
+    );
+    registerTag(
+      /<article\b[^>]*data-acc-card="([^"]+)"[^>]*>/g,
+      (m) => `[data-acc-card="${m[1]}"]`,
+      {
+        listKey: '[data-acc-card]',
+        extra: (el, m) => {
+          el.dataset.accCard = m[1];
+        },
+      },
+    );
+    registerTag(
+      /<button\b[^>]*data-acc-filter="([^"]+)"[^>]*>/g,
+      (m) => `[data-acc-filter="${m[1]}"]`,
+      {
+        listKey: '[data-acc-filter]',
+        extra: (el, m) => {
+          el.dataset.accFilter = m[1];
+        },
+      },
+    );
+    registerTag(
       /<div\b[^>]*data-map-picker-modal="true"[^>]*>/g,
       () => '[data-map-picker-modal]',
     );
@@ -120,6 +165,11 @@ class MockElement {
       {
         extra: (el, m) => {
           el.dataset.action = m[1];
+          const claimMatch = /\bdata-claim-id="([^"]+)"/.exec(m[0]);
+          if (claimMatch) {
+            el.dataset.claimId = claimMatch[1];
+            addParsed(`[data-claim-id="${claimMatch[1]}"]`, el);
+          }
           const listKey = `[data-action="${m[1]}"]`;
           const list = this.parsedListBySelector.get(listKey) ?? [];
           list.push(el);
@@ -196,11 +246,15 @@ class MockElement {
   public getAttribute(k: string): string | null {
     return this.attributes.get(k) ?? null;
   }
+  public removeAttribute(k: string): void {
+    this.attributes.delete(k);
+  }
   public appendChild(child: MockElement): MockElement {
     this.children.push(child);
     return child;
   }
   public remove(): void {}
+  public focus(): void {}
   public addEventListener(type: string, cb: (e: unknown) => void): void {
     const arr = this.listeners.get(type) ?? [];
     arr.push(cb);
@@ -236,13 +290,47 @@ class MockElement {
 const origDocument = (globalThis as { document?: unknown }).document;
 const origWindow = (globalThis as { window?: unknown }).window;
 
-function installMockDom() {
+function createMockStorage() {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k: string) => (map.has(k) ? map.get(k)! : null),
+    setItem: (k: string, v: string) => {
+      map.set(k, String(v));
+    },
+    removeItem: (k: string) => {
+      map.delete(k);
+    },
+    clear: () => {
+      map.clear();
+    },
+    get length() {
+      return map.size;
+    },
+    key: (i: number) => Array.from(map.keys())[i] ?? null,
+  };
+}
+
+function installMockDom(opts?: { androidNative?: boolean }) {
   const winListeners = new Map<string, Array<(e: unknown) => void>>();
+  const localStorage = createMockStorage();
+  const androidResetSpy = vi.fn();
+  const androidHapticSpy = vi.fn();
   (globalThis as { document?: unknown }).document = {
     createElement: () => new MockElement(),
     documentElement: new MockElement(),
   };
   (globalThis as { window?: unknown }).window = {
+    localStorage,
+    requestAnimationFrame: (cb: () => void) => {
+      cb();
+      return 1;
+    },
+    EldermereAndroid: opts?.androidNative
+      ? {
+          resetAppStateAndExit: androidResetSpy,
+          haptic: androidHapticSpy,
+        }
+      : undefined,
     addEventListener: (type: string, cb: (e: unknown) => void) => {
       const arr = winListeners.get(type) ?? [];
       arr.push(cb);
@@ -257,6 +345,9 @@ function installMockDom() {
     },
   };
   return {
+    localStorage,
+    androidResetSpy,
+    androidHapticSpy,
     pressEscape: () => {
       for (const cb of winListeners.get('keydown') ?? []) {
         cb({ key: 'Escape', stopPropagation: vi.fn() });
@@ -546,5 +637,181 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     expect(configPanel.classList.contains('hidden')).toBe(true);
 
     titleScreen.destroy();
+  });
+
+  it('shows gleaming unclaimed trophy badge, live Chronicle Hall filtering & dopamine claim flow, and 4-tap Dwarves reset', () => {
+    const { androidResetSpy } = installMockDom({ androidNative: true });
+
+    const profile = createEmptyAchievementProfile();
+    profile.unlocked.first_crown = { unlockedAt: 1000, claimedAt: null };
+    profile.unlocked.hard_sovereign = { unlockedAt: 2000, claimedAt: null };
+    profile.lifetime.winsTotal = 1;
+    profile.lifetime.winsByFaction.humans = 1;
+    saveAchievementProfile(profile);
+
+    const container = new MockElement();
+    const titleScreen = new TitleScreen(container as unknown as HTMLElement, {
+      onStartGame: vi.fn(),
+      onResumeGame: vi.fn(),
+    });
+
+    const root = container.children[0];
+    titleScreen.show();
+
+    const trophyBtn = root.querySelector('[data-action="open-accomplishments"]')!;
+    const trophyRing = root.querySelector('[data-trophy-ring]')!;
+    const trophyBadge = root.querySelector('[data-trophy-badge]')!;
+
+    // Gleaming unclaimed indicator (+2)
+    expect(trophyBtn.classList.contains('has-unclaimed')).toBe(true);
+    expect(trophyRing.classList.contains('hidden')).toBe(false);
+    expect(trophyBadge.classList.contains('is-unclaimed')).toBe(true);
+    expect(trophyBadge.textContent).toBe('+2');
+
+    // Open Accomplishments Chronicle Hall -> unclaimed cards float to top with Claim buttons
+    trophyBtn.dispatch('click');
+    expect(titleScreen.isAccomplishmentsOpen()).toBe(true);
+    const accModal = root.querySelector('[data-accomplishments-modal]')!;
+    expect(accModal.innerHTML).toContain('2 Ready to Claim');
+    expect(accModal.innerHTML).toContain('0 / 28 Claimed');
+    expect(accModal.innerHTML).toContain('0% / 100%');
+    expect(accModal.innerHTML).not.toContain('0% / 1%');
+    expect(accModal.innerHTML).toContain('assets/achievements/first_crown.webp');
+    const firstCardIdx = accModal.innerHTML.indexOf('data-acc-card="first_crown"');
+    const lockedCardIdx = accModal.innerHTML.indexOf('data-acc-card="ruins_seeker"');
+    expect(firstCardIdx).toBeGreaterThan(-1);
+    expect(firstCardIdx).toBeLessThan(lockedCardIdx);
+
+    // Category filter pill narrows visible cards cleanly
+    accModal.querySelector('[data-acc-filter="realms"]')!.dispatch('click');
+    expect(accModal.innerHTML).toContain('data-acc-card="win_humans"');
+    expect(accModal.innerHTML).not.toContain('data-acc-card="first_crown"');
+    accModal.querySelector('[data-acc-filter="all"]')!.dispatch('click');
+    expect(accModal.innerHTML).toContain('data-acc-card="first_crown"');
+
+    // Claiming first_crown persists claimedAt, triggers burst celebration markup, updates header & trophy badge
+    accModal.querySelector('[data-claim-id="first_crown"]')!.dispatch('click');
+    expect(loadAchievementProfile().unlocked.first_crown?.claimedAt).not.toBeNull();
+    expect(accModal.innerHTML).toContain('1 Ready to Claim');
+    expect(accModal.innerHTML).toContain('1 / 28 Claimed');
+    expect(accModal.innerHTML).toContain('lwa-acc-burst-layer');
+    expect(accModal.innerHTML).toContain('lwa-acc-card-sheen');
+    expect(trophyBadge.textContent).toBe('+1');
+
+    // Claiming second achievement transitions trophy badge to steady-state 2/28 rim counter
+    accModal.querySelector('[data-claim-id="hard_sovereign"]')!.dispatch('click');
+    expect(loadAchievementProfile().unlocked.hard_sovereign?.claimedAt).not.toBeNull();
+    expect(trophyBtn.classList.contains('has-unclaimed')).toBe(false);
+    expect(trophyRing.classList.contains('hidden')).toBe(true);
+    expect(trophyBadge.classList.contains('is-count')).toBe(true);
+    expect(trophyBadge.textContent).toBe('2/28');
+
+    // Close modal, add a saved campaign, then 4-tap Dwarves in Stage 2 -> clears achievements + saved game + resets badge
+    titleScreen.closeAccomplishments(false);
+    titleScreen.setSavedCampaign({
+      faction: 'humans',
+      turn: 5,
+      crownShardsCount: 1,
+      score: 500,
+      citiesCount: 2,
+      mapSize: 16,
+      difficulty: 'normal',
+      savedAt: Date.now(),
+    });
+    const resumeSlot = root.querySelector('[data-resume-slot]')!;
+    expect(resumeSlot.classList.contains('hidden')).toBe(false);
+
+    const dwarvesBtn = root.querySelector('[data-faction-pick="dwarves"]')!;
+    dwarvesBtn.dispatch('click');
+    dwarvesBtn.dispatch('click');
+    dwarvesBtn.dispatch('click');
+    dwarvesBtn.dispatch('click');
+
+    expect(androidResetSpy).toHaveBeenCalledTimes(1);
+    expect(resumeSlot.classList.contains('hidden')).toBe(true);
+    expect(Object.keys(loadAchievementProfile().unlocked)).toHaveLength(0);
+    expect(trophyBadge.classList.contains('hidden')).toBe(true);
+    expect(trophyBadge.textContent).toBe('');
+
+    titleScreen.destroy();
+  });
+
+  it('renders Alderwick Accomplishment Nudge banner on GameOverOverlay (Victory & Defeat) and ResignationOverlay', () => {
+    installMockDom();
+    const container = new MockElement();
+    const gameOver = new GameOverOverlay(container as unknown as HTMLElement, {
+      onPlayAgain: vi.fn(),
+    });
+
+    const state = createGame({
+      humanFaction: 'humans',
+      difficulty: 'normal',
+      mapSize: 16,
+      mapType: 'sunlit_vales',
+      maxTurns: 30,
+      seed: 42,
+    });
+    state.phase = 'game_over';
+    state.winnerId = 'p0';
+
+    gameOver.show({
+      state,
+      humanPlayerId: 'p0',
+      newlyUnlockedAchievements: ['first_crown', 'win_humans'],
+      unclaimedAchievementsCount: 2,
+    });
+
+    const overRoot = container.children[0];
+    const celebrationHost = overRoot.querySelector('[data-alderwick-host]')!;
+    expect(celebrationHost.innerHTML).toContain('data-achievement-nudge="true"');
+    expect(celebrationHost.innerHTML).toContain('alderwick-magic.webp');
+    expect(celebrationHost.innerHTML).toContain('First Crown Reforged');
+    expect(celebrationHost.innerHTML).toContain('Champion of Valoria');
+    expect(celebrationHost.innerHTML).toContain('assets/achievements/first_crown.webp');
+
+    // Advance to Chronicle Summary scores stage -> full Alderwick Nudge Banner still visible
+    celebrationHost.querySelector('[data-alderwick-advance]')!.dispatch('click');
+    expect(overRoot.innerHTML).toContain('data-achievement-nudge="true"');
+    expect(overRoot.innerHTML).toContain('Trophy Hall');
+
+    // ResignationOverlay also shows Alderwick Nudge Banner when achievements were earned before resigning
+    const resign = new ResignationOverlay(container as unknown as HTMLElement, {
+      onReturnToTitle: vi.fn(),
+    });
+    resign.show({
+      faction: 'elves',
+      turn: 7,
+      citiesCount: 2,
+      newlyUnlockedAchievements: ['ruins_seeker'],
+      unclaimedAchievementsCount: 1,
+    });
+    const resignRoot = container.children[1];
+    expect(resignRoot.innerHTML).toContain('data-achievement-nudge="true"');
+    expect(resignRoot.innerHTML).toContain('Seeker of Forgotten Lore');
+    expect(resignRoot.innerHTML).toContain('Trophy Hall');
+
+    // DefeatNoticeModal renders Alderwick Nudge Banner on human defeat (standard maxTurns:0 elimination path)
+    const defeatNotice = new DefeatNoticeModal(container as unknown as HTMLElement);
+    void defeatNotice.show('humans', 'orcs', true, false, undefined, {
+      newlyUnlockedAchievements: ['veteran_forged'],
+      unclaimedAchievementsCount: 1,
+    });
+    const defeatRoot = container.children[2];
+    expect(defeatRoot.innerHTML).toContain('data-achievement-nudge="true"');
+    expect(defeatRoot.innerHTML).toContain('alderwick-magic.webp');
+    expect(defeatRoot.innerHTML).toContain('Forged in Battle');
+    expect(defeatRoot.innerHTML).toContain('assets/achievements/veteran_forged.webp');
+    expect(defeatRoot.innerHTML).toContain('Trophy Hall');
+
+    // Non-human AI elimination notice does NOT show the player's achievement nudge
+    void defeatNotice.show('dwarves', 'orcs', false, false, undefined, {
+      newlyUnlockedAchievements: ['veteran_forged'],
+      unclaimedAchievementsCount: 1,
+    });
+    expect(defeatRoot.innerHTML).not.toContain('data-achievement-nudge="true"');
+
+    defeatNotice.destroy();
+    resign.destroy();
+    gameOver.destroy();
   });
 });
