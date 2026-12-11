@@ -969,12 +969,10 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       const root = container.children[0];
       const rail = root.children[1];
 
-      // Living World Atlas Realm Charter: realm name, archetype, mechanic, superpower, Back & Civ Guide buttons
+      // Living World Atlas compact Realm Charter: realm name, archetype, Back & Civ Guide buttons
       expect(rail.innerHTML).toContain('lwa-charter');
       expect(rail.innerHTML).toContain('Valoria &amp; Sunmark');
       expect(rail.innerHTML).toContain('Cavalry &amp; Roads');
-      expect(rail.innerHTML).toContain('Beacon Network');
-      expect(rail.innerHTML).toContain('Raise Watchtower');
       expect(rail.innerHTML).toContain('data-action="open-guide"');
       expect(rail.innerHTML).toContain('aria-label="Civilization Guide"');
       expect(rail.innerHTML).toContain('data-action="back-to-menu"');

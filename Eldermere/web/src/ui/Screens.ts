@@ -275,7 +275,7 @@ const LWA_SVG = {
 };
 
 function renderAtlasCrownHtml(stage: TitleScreenStage): string {
-  if (stage === 'match-config') return '';
+  if (stage !== 'menu') return '';
   return `
     <div class="lwa-crown-float">
       <img class="lwa-crown-layer" src="${publicAssetUrl('assets/crown/crown-full.webp')}" alt="Five-Jewel Star-Crown" draggable="false" />
@@ -329,23 +329,6 @@ function renderRealmCharterInnerHtml(factionId: FactionId): string {
         ${LWA_SVG.codex}
       </button>
     </div>
-
-    <div class="lwa-charter-lore">
-      <div class="lwa-lore-badge">
-        <img src="${publicAssetUrl(meta.mechanicIcon)}" alt="${esc(def.uniqueMechanicName)}" draggable="false" />
-        <div class="lwa-lore-copy">
-          <span>Unique Mechanic</span>
-          <strong>${esc(def.uniqueMechanicName)}</strong>
-        </div>
-      </div>
-      <div class="lwa-lore-badge">
-        <img src="${publicAssetUrl(meta.superpowerIcon)}" alt="${esc(def.guide.superpower.name)}" draggable="false" />
-        <div class="lwa-lore-copy">
-          <span>Age III Superpower</span>
-          <strong>${esc(def.guide.superpower.name)}</strong>
-        </div>
-      </div>
-    </div>
   `;
 }
 
@@ -377,10 +360,6 @@ function renderMapTriggerInnerHtml(mapType: MapType): string {
     <span class="lwa-map-trigger-copy">
       <strong class="lwa-map-trigger-name">${esc(def.name)}</strong>
       <span class="lwa-map-trigger-sub">${esc(def.tagline)}</span>
-    </span>
-    <span class="lwa-map-trigger-action" aria-hidden="true">
-      <span>Change</span>
-      ${LWA_SVG.chevronRight}
     </span>
   `;
 }
@@ -451,8 +430,14 @@ function renderMapPickerModalInnerHtml(selectedMapType: MapType): string {
       </div>
 
       <div class="lwa-map-modal-footer">
-        <button type="button" class="lwa-map-confirm-btn" data-action="confirm-map-picker">
-          Select ${esc(activeDef.name)}
+        <button
+          type="button"
+          class="lwa-map-confirm-btn"
+          data-action="confirm-map-picker"
+          aria-label="Select ${esc(activeDef.name)}"
+          title="Select ${esc(activeDef.name)}"
+        >
+          ${LWA_SVG.check}
         </button>
       </div>
     </div>
@@ -822,7 +807,7 @@ export class TitleScreen {
   private syncCrown(): void {
     const crownAnchor = this.root.querySelector<HTMLElement>('[data-crown-anchor]');
     if (!crownAnchor) return;
-    const hideCrown = this.stage === 'match-config';
+    const hideCrown = this.stage !== 'menu';
     crownAnchor.classList.toggle('hidden', hideCrown);
     if (hideCrown) {
       crownAnchor.innerHTML = '';
@@ -974,13 +959,18 @@ export class TitleScreen {
         </div>
 
         <div class="lwa-stage1-dock">
-          <button type="button" class="lwa-newgame-pill" data-action="new-game">
-            <span class="lwa-btn-icon" aria-hidden="true">${LWA_SVG.crossedSwords}</span>
-            <span class="lwa-newgame-copy">
-              <strong>New Game</strong>
-              <span>Choose Your Realm</span>
-            </span>
-          </button>
+          <div class="lwa-circle-cta-wrap">
+            <button
+              type="button"
+              class="lwa-newgame-circle"
+              data-action="new-game"
+              aria-label="New Game"
+              title="New Game"
+            >
+              <span class="lwa-btn-icon" aria-hidden="true">${LWA_SVG.crossedSwords}</span>
+            </button>
+            <span class="lwa-circle-cta-label">New Game</span>
+          </div>
 
           <div class="lwa-resume-slot hidden" data-resume-slot="true"></div>
         </div>
@@ -1013,30 +1003,30 @@ export class TitleScreen {
           </div>
         </div>
 
+        <section
+          class="lwa-charter"
+          data-faction="${this.selectedFaction}"
+          data-showcase-active="true"
+          aria-label="Realm Charter"
+          aria-live="polite"
+        >
+          ${renderRealmCharterInnerHtml(this.selectedFaction)}
+        </section>
+
         <div class="lwa-pins-layer" role="group" aria-label="Select Civilization">
           ${pinsHtml}
         </div>
 
-        <div class="lwa-civ-dock">
-          <section
-            class="lwa-charter"
-            data-faction="${this.selectedFaction}"
-            data-showcase-active="true"
-            aria-label="Realm Charter"
-            aria-live="polite"
+        <div class="lwa-charter-next">
+          <button
+            type="button"
+            class="lwa-next-btn"
+            data-action="to-match-config"
+            aria-label="Next: Match Setup"
+            title="Next: Match Setup"
           >
-            ${renderRealmCharterInnerHtml(this.selectedFaction)}
-          </section>
-
-          <div class="lwa-charter-next">
-            <button type="button" class="lwa-next-btn" data-action="to-match-config">
-              <span class="lwa-next-copy">
-                <strong>Next</strong>
-                <span>Match Setup</span>
-              </span>
-              <span class="lwa-next-arrow" aria-hidden="true">${LWA_SVG.arrowRight}</span>
-            </button>
-          </div>
+            ${LWA_SVG.arrowRight}
+          </button>
         </div>
       </div>
 
@@ -1119,10 +1109,18 @@ export class TitleScreen {
             </section>
 
             <div class="lwa-config-play-row">
-              <button type="button" class="lwa-play-cta" data-action="begin">
-                <span class="lwa-btn-icon" aria-hidden="true">${LWA_SVG.crossedSwords}</span>
-                <span data-begin-label="true">Play as ${esc(activeDef.name)}</span>
-              </button>
+              <div class="lwa-circle-cta-wrap">
+                <button
+                  type="button"
+                  class="lwa-play-cta"
+                  data-action="begin"
+                  aria-label="Play as ${esc(activeDef.name)}"
+                  title="Play as ${esc(activeDef.name)}"
+                >
+                  <span class="lwa-btn-icon" aria-hidden="true">${LWA_SVG.crossedSwords}</span>
+                </button>
+                <span class="lwa-circle-cta-label" data-begin-label="true">Play as ${esc(activeDef.name)}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -1393,6 +1391,11 @@ export class TitleScreen {
     });
 
     const activeDef = FACTION_DEFINITIONS[this.selectedFaction];
+    const beginBtn = this.root.querySelector<HTMLButtonElement>('[data-action="begin"]');
+    if (beginBtn) {
+      beginBtn.setAttribute('aria-label', `Play as ${activeDef.name}`);
+      beginBtn.title = `Play as ${activeDef.name}`;
+    }
     const beginLabel = this.root.querySelector<HTMLElement>('[data-begin-label]');
     if (beginLabel) {
       beginLabel.textContent = `Play as ${activeDef.name}`;
@@ -1425,21 +1428,21 @@ export class TitleScreen {
 
     slot.classList.remove('hidden');
     slot.innerHTML = `
-      <button
-        type="button"
-        class="lwa-resume-pill"
-        data-action="resume"
-        data-resume-card="true"
-        aria-label="Resume ${esc(def.name)} (${esc(def.realm)}) — ${esc(citiesLabel)}, ${esc(crownLabel)}"
-      >
-        <span class="lwa-resume-badge" style="background: ${heraldry};" aria-hidden="true">
+      <div class="lwa-circle-cta-wrap">
+        <button
+          type="button"
+          class="lwa-resume-circle"
+          data-action="resume"
+          data-resume-card="true"
+          style="--resume-heraldry: ${heraldry};"
+          aria-label="Resume ${esc(def.name)} (${esc(def.realm)}) — ${esc(citiesLabel)}, ${esc(crownLabel)}"
+          title="Resume ${esc(meta.shortRealm)} · ${esc(def.name)}"
+        >
           ${renderFactionCrest(saved.faction, 'icon lwa-resume-crest')}
-        </span>
-        <span class="lwa-resume-copy">
-          <strong>Resume ${esc(meta.shortRealm)} · ${esc(def.name)}</strong>
-          <span class="tabular-nums">${esc(turnLabel)} · ${esc(citiesLabel)} · ${esc(crownLabel)}</span>
-        </span>
-      </button>
+        </button>
+        <span class="lwa-circle-cta-label">Resume</span>
+        <span class="lwa-circle-cta-sub tabular-nums">${esc(meta.shortRealm)} · ${esc(turnLabel)} · ${esc(citiesLabel)} · ${esc(crownLabel)}</span>
+      </div>
     `;
     const resumeBtn = slot.querySelector<HTMLButtonElement>('[data-action="resume"]');
     resumeBtn?.addEventListener('click', (e) => {

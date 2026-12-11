@@ -346,7 +346,7 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     expect(titleScreen.isAccomplishmentsOpen()).toBe(false);
     expect(titleScreen.getStage()).toBe('menu');
 
-    // With a saved campaign: Resume pill appears with faction crest, turn, cities & Crown Pieces
+    // With a saved campaign: circular Resume button appears centered alongside New Game with faction crest, turn, cities & Crown Pieces
     titleScreen.setSavedCampaign({
       faction: 'dwarves',
       turn: 9,
@@ -359,11 +359,13 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     });
 
     expect(resumeSlot.classList.contains('hidden')).toBe(false);
-    expect(resumeSlot.innerHTML).toContain('Resume Deepforge');
-    expect(resumeSlot.innerHTML).toContain('Dwarves');
+    expect(resumeSlot.innerHTML).toContain('class="lwa-resume-circle"');
+    expect(resumeSlot.innerHTML).toContain('Resume');
+    expect(resumeSlot.innerHTML).toContain('Deepforge');
     expect(resumeSlot.innerHTML).toContain('Turn 9');
     expect(resumeSlot.innerHTML).toContain('3 Cities');
     expect(resumeSlot.innerHTML).toContain('2/4 Crown Pieces');
+    expect(newGameBtn.classList.contains('lwa-newgame-circle')).toBe(true);
     expect(newGameBtn.classList.contains('is-secondary')).toBe(true);
 
     // Clicking Resume triggers onResumeGame immediately
@@ -405,19 +407,17 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     expect(menuPanel.classList.contains('hidden')).toBe(true);
     expect(civPanel.classList.contains('hidden')).toBe(false);
     expect(configPanel.classList.contains('hidden')).toBe(true);
-    expect(crownAnchor.classList.contains('hidden')).toBe(false);
+    // Star-Crown is hidden on Stage 2 (Civ Card occupies that upper sky zone)
+    expect(crownAnchor.classList.contains('hidden')).toBe(true);
 
-    // Stage 2 crown stays solid full golden crown without dormant stone shards or gem tag
+    // Stage 2 topbar has no center step pill, compact Civ Card sits above pins without lore badges, and Next CTA is circular
     const stageHtml = root.children[1].innerHTML;
-    expect(stageHtml).toContain('crown-full.webp');
-    expect(crownAnchor.innerHTML).not.toContain('is-dormant');
-    expect(crownAnchor.innerHTML).not.toContain('lwa-crown-gem-tag');
-
-    // Stage 2 topbar has no center step pill, Codex button is icon-only, and Next CTA is separate below .lwa-charter
     const stage2Html = stageHtml.split('<!-- STAGE 2')[1].split('<!-- STAGE 3')[0];
     expect(stage2Html).not.toContain('lwa-topbar-center');
     expect(stage2Html).not.toContain('step-to-config');
-    expect(stage2Html).toContain('class="lwa-civ-dock"');
+    expect(stage2Html).not.toContain('lwa-charter-lore');
+    expect(stage2Html).not.toContain('Unique Mechanic');
+    expect(stage2Html).not.toContain('Age III Superpower');
     const charterSection = stage2Html.split('<section')[1].split('</section>')[0];
     const afterCharterSection = stage2Html.split('</section>')[1];
     expect(charterSection).toContain('class="lwa-codex-icon-btn"');
@@ -425,16 +425,17 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     expect(charterSection).not.toContain('to-match-config');
     expect(afterCharterSection).toContain('class="lwa-charter-next"');
     expect(afterCharterSection).toContain('data-action="to-match-config"');
+    expect(afterCharterSection).not.toContain('Match Setup</span>');
 
-    // Select Elves via island pin -> updates faction, theme, and charter while keeping solid crown & separate Next CTA
+    // Select Elves via island pin -> updates faction, theme, and compact charter while keeping crown hidden
     root.querySelector('[data-faction-pick="elves"]')!.dispatch('click');
     expect(titleScreen.getSelectedFaction()).toBe('elves');
     expect(root.getAttribute('data-faction')).toBe('elves');
     expect(onSelectFaction).toHaveBeenCalledWith('elves');
-    expect(crownAnchor.innerHTML).not.toContain('lwa-crown-gem-tag');
+    expect(crownAnchor.classList.contains('hidden')).toBe(true);
     const updatedCharter = root.querySelector('[data-showcase-active]')!;
     expect(updatedCharter.innerHTML).toContain('class="lwa-codex-icon-btn"');
-    expect(updatedCharter.innerHTML).not.toContain('<span>Codex</span>');
+    expect(updatedCharter.innerHTML).not.toContain('lwa-charter-lore');
     expect(updatedCharter.innerHTML).not.toContain('to-match-config');
 
     // Stage 2 -> Stage 3 (Match Setup) via NEXT pill
@@ -447,10 +448,11 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     expect(configPanel.classList.contains('hidden')).toBe(false);
     expect(crownAnchor.classList.contains('hidden')).toBe(true);
 
-    // Stage 3 cleanup: no topbar center pill, no Change Realm, no Grid Dimensions / 4-Realm Match notes, and Play CTA is separate below card
+    // Stage 3 cleanup: no topbar center pill, no Change Realm, no Change badge on Map Selection, no Grid Dimensions / 4-Realm Match notes, and circular Play CTA below card
     const stage3Html = stageHtml.split('<!-- STAGE 3')[1].split('<!-- SECONDARY MAP PICKER')[0];
     expect(stage3Html).not.toContain('lwa-topbar-center');
     expect(stage3Html).not.toContain('Change Realm');
+    expect(stage3Html).not.toContain('lwa-map-trigger-action');
     expect(stage3Html).not.toContain('Grid Dimensions');
     expect(stage3Html).not.toContain('4-Realm Match');
     expect(stage3Html).not.toContain('lwa-config-summary');
@@ -475,11 +477,12 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     expect(mapModal.innerHTML).toContain('assets/maps/map_random.webp');
     expect(mapModal.innerHTML).toContain('assets/maps/map_iron_spine.webp');
 
-    // Selecting Iron Spine inside the modal updates selection, preview, and Stage 3 trigger
+    // Selecting Iron Spine inside the modal updates selection, circular confirm aria-label, and Stage 3 trigger
     mapModal.querySelector('[data-map-pick="iron_spine"]')!.dispatch('click');
     expect(titleScreen.getMapType()).toBe('iron_spine');
-    expect(mapModal.innerHTML).toContain('Select Iron Spine');
+    expect(mapModal.innerHTML).toContain('aria-label="Select Iron Spine"');
     expect(root.querySelector('[data-map-trigger]')!.innerHTML).toContain('Iron Spine');
+    expect(root.querySelector('[data-map-trigger]')!.innerHTML).not.toContain('lwa-map-trigger-action');
 
     // Escape closes Map Picker modal first without leaving Match Setup
     pressEscape();
