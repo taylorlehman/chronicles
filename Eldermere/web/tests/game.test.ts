@@ -652,9 +652,9 @@ describe('Economy, Tech Tree, Faction Mechanics & City Leveling', () => {
     expect(getPlayer(r2.state, player.id)!.gold).toBe(goldBeforeChop + 2);
     expect(getTile(r2.state, forestTile.x, forestTile.y)!.terrain).toBe('plains');
 
-    // Reach Age II (3 techs) via Age I War Spoils -> unlocks Age II Siege Catapults
-    const r3 = applyAction(r2.state, { type: 'RESEARCH_TECH', techId: 'orcs_spoils_mastery' });
-    expect(getCityUnitCap(r3.state, r3.state.cities[cap.id])).toBe(3);
+    // Reach Age II (3 techs) via Age I Shield Defenders -> unlocks Age II Siege Catapults (prereq: War-Pillage)
+    const r3 = applyAction(r2.state, { type: 'RESEARCH_TECH', techId: 'orcs_defenders' });
+    expect(getPlayerAge(getPlayer(r3.state, player.id)!)).toBe(2);
 
     const r4 = applyAction(r3.state, { type: 'RESEARCH_TECH', techId: 'orcs_siege' });
     expect(getUnitCost(r4.state, player.id, 'catapult')).toBe(6);
@@ -868,11 +868,12 @@ describe('Economy, Tech Tree, Faction Mechanics & City Leveling', () => {
     expect(getTrainableUnits(state, cap.id)).toEqual(['warrior', 'rider']);
 
     getPlayer(state, 'player_humans')!.gold = 30;
-    const r1 = applyAction(state, { type: 'RESEARCH_TECH', techId: 'humans_archers' });
-    expect(getTrainableUnits(r1.state, cap.id)).toEqual(['warrior', 'archer', 'rider']);
-    // Reach Age II (3 techs) so Royal Defenders (Age II Garrison) is learnable
+    // Humans Garrison: Age I Defenders -> Age II Archers -> Age III Bastion Walls
+    const r1 = applyAction(state, { type: 'RESEARCH_TECH', techId: 'humans_defenders' });
+    expect(getTrainableUnits(r1.state, cap.id)).toEqual(['warrior', 'defender', 'rider']);
+    // Reach Age II (3 techs) so Valoria Archers (Age II Garrison) is learnable
     const r1b = applyAction(r1.state, { type: 'RESEARCH_TECH', techId: 'humans_berries' });
-    const r2 = applyAction(r1b.state, { type: 'RESEARCH_TECH', techId: 'humans_defenders' });
+    const r2 = applyAction(r1b.state, { type: 'RESEARCH_TECH', techId: 'humans_archers' });
     expect(getTrainableUnits(r2.state, cap.id)).toEqual(['warrior', 'defender', 'archer', 'rider']);
   });
 });
@@ -1218,7 +1219,7 @@ describe('Five-Building Per-Civ Codex (64 Techs) & Faction Mechanics', () => {
     expect(getValidMoves(state, rider.id)).toContainEqual({ x: 6, y: 5 });
   });
 
-  it('Orcs 5-Building skills: Dark Foundries, Volcanic Furnaces, War Spoils, Pack Fury & Discounted Berserkers', () => {
+  it('Orcs 5-Building skills: Dark Foundries, Volcanic Furnaces, War-Pillage Spoils, Age II Berserkers & Age III Ashen Horde', () => {
     const state = createGame(makeConfig({ humanFaction: 'orcs' }));
     const player = getPlayer(state, 'player_orcs')!;
     const cap = getPlayerCities(state, 'player_orcs')[0];
@@ -1233,8 +1234,8 @@ describe('Five-Building Per-Civ Codex (64 Techs) & Faction Mechanics', () => {
     player.techs.push('orcs_dark_forges', 'orcs_furnaces');
     expect(calculatePlayerIncome(state, player.id)).toBe(incBefore + 2);
 
-    // War Spoils: +3★/kill
-    player.techs.push('orcs_spoils_mastery', 'orcs_archers');
+    // War-Pillage baseline Spoils: +2★/kill
+    player.techs.push('orcs_archers');
     clearBoardUnits(state);
     for (let x = 3; x <= 7; x++) getTile(state, x, 5)!.terrain = 'plains';
     const archer = placeTestUnit(state, player.id, 'archer', 3, 5);
@@ -1245,14 +1246,23 @@ describe('Five-Building Per-Civ Codex (64 Techs) & Faction Mechanics', () => {
       attackerId: archer.id,
       defenderId: victim.id,
     });
-    expect(getPlayer(atkRes.state, player.id)!.gold).toBe(goldBefore + 3);
+    expect(getPlayer(atkRes.state, player.id)!.gold).toBe(goldBefore + 2);
 
-    // Pack Fury: Direwolf Riders +3 maxHP (10 + 3 = 13) & +0.75 ATK; Age III Berserkers discounted to 4★
-    player.techs.push('orcs_wargs', 'orcs_pack_fury', 'orcs_uruk_breeding');
+    // Pack Fury: Direwolf Riders +3 maxHP (10 + 3 = 13) & +0.75 ATK;
+    // Age II Berserkers cost 5★ (18 HP); Age III Ashen Horde discounts to 4★ and +3 maxHP (21 HP)
+    player.techs.push('orcs_wargs', 'orcs_pack_fury', 'orcs_defenders', 'orcs_uruk_breeding');
     expect(getUnitTrainMaxHp(state, player.id, 'rider')).toBe(13);
-    expect(getUnitCost(state, player.id, 'uruk_berserker')).toBe(4);
-    const warg = placeTestUnit(state, player.id, 'rider', 4, 5, { maxHp: 13 });
-    expect(getEffectiveAttack(state, warg)).toBe(2.75);
+    expect(getUnitCost(state, player.id, 'uruk_berserker')).toBe(5);
+    expect(getUnitTrainMaxHp(state, player.id, 'uruk_berserker')).toBe(18);
+    const liveBerserker = placeTestUnit(state, player.id, 'uruk_berserker', 3, 6, { maxHp: 18, hp: 18 });
+    player.gold = 50;
+    const hordeRes = applyAction(state, { type: 'RESEARCH_TECH', techId: 'orcs_ashen_horde' });
+    expect(getUnitCost(hordeRes.state, player.id, 'uruk_berserker')).toBe(4);
+    expect(getUnitTrainMaxHp(hordeRes.state, player.id, 'uruk_berserker')).toBe(21);
+    expect(hordeRes.state.units[liveBerserker.id].maxHp).toBe(21);
+    expect(hordeRes.state.units[liveBerserker.id].hp).toBe(21);
+    const warg = placeTestUnit(hordeRes.state, player.id, 'rider', 4, 5, { maxHp: 13 });
+    expect(getEffectiveAttack(hordeRes.state, warg)).toBe(2.75);
   });
 
   it('Elves 5-Building skills: Golden Sanctum, Sanctuary preserves Ancient Woods stars, Starlight Lore & Star Bows', () => {
@@ -1778,9 +1788,9 @@ describe('Ages Progression & Tap-to-Research Metadata', () => {
     player.techs.push('humans_berries', 'humans_roads');
     expect(canResearchTech(state, player.id, 'humans_chivalry')).toBe(true);
     expect(getTechResearchBlockReason(state, player.id, 'humans_chivalry')).toBeNull();
-    expect(canResearchTech(state, player.id, 'humans_defenders')).toBe(false);
-    expect(getTechResearchBlockReason(state, player.id, 'humans_defenders')).toBe(
-      'Learn Valoria Archers first',
+    expect(canResearchTech(state, player.id, 'humans_archers')).toBe(false);
+    expect(getTechResearchBlockReason(state, player.id, 'humans_archers')).toBe(
+      'Learn Royal Defenders first',
     );
 
     // Age III skill blocked in Age II (3 techs -> needs 3 more)

@@ -194,7 +194,7 @@ function awardOrcCombatKill(
   coord: Coord,
   events: GameEvent[],
 ): void {
-  const killSpoils = hasTech(orcPlayer, 'orcs_spoils_mastery') ? 3 : 2;
+  const killSpoils = 2;
   orcPlayer.gold += killSpoils;
   events.push({
     type: 'SPOILS_GAINED',
@@ -268,9 +268,7 @@ function applyOrcScorchedEarth(
       ) {
         t.improvement = null;
         razedCount += 1;
-        plunderGold += hasTech(orcPlayer, 'orcs_spoils_mastery')
-          ? ORC_SCORCH_PLUNDER_PER_BUILDING + 1
-          : ORC_SCORCH_PLUNDER_PER_BUILDING;
+        plunderGold += ORC_SCORCH_PLUNDER_PER_BUILDING;
       }
     }
   }
@@ -1007,7 +1005,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
 
         let spoilsGold: number | undefined;
         if (activePlayer.faction === 'orcs') {
-          spoilsGold = hasTech(activePlayer, 'orcs_spoils_mastery') ? 5 : 4;
+          spoilsGold = 4;
           activePlayer.gold += spoilsGold;
         }
 
@@ -1071,7 +1069,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
 
         let spoilsGold: number | undefined;
         if (activePlayer.faction === 'orcs') {
-          spoilsGold = hasTech(activePlayer, 'orcs_spoils_mastery') ? 5 : 4;
+          spoilsGold = 4;
           activePlayer.gold += spoilsGold;
         }
 
@@ -1501,6 +1499,13 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       } else if (action.techId === 'orcs_pack_fury') {
         for (const u of Object.values(next.units)) {
           if (u.ownerId === activePlayer.id && u.type === 'rider') {
+            u.maxHp += 3;
+            u.hp += 3;
+          }
+        }
+      } else if (action.techId === 'orcs_ashen_horde') {
+        for (const u of Object.values(next.units)) {
+          if (u.ownerId === activePlayer.id && u.type === 'uruk_berserker') {
             u.maxHp += 3;
             u.hp += 3;
           }

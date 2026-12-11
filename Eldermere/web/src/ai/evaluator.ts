@@ -296,8 +296,6 @@ export function scoreTech(
   // Age I/II focused economic / military synergies
   if (techId === 'humans_bastion_walls' || techId === 'dwarves_stone_walls') {
     score += ctx.ownCities.filter((c) => c.level >= 2).length * 8;
-  } else if (techId === 'orcs_spoils_mastery') {
-    score += 12 + ctx.ownCities.length * 6 + ctx.enemyUnits.length * 3;
   } else if (techId === 'humans_stewards_charter') {
     score += ctx.ownCities.filter((c) => c.level >= 3).length * 8 + 8;
   } else if (techId === 'dwarves_great_forges') {
@@ -337,6 +335,9 @@ export function scoreTech(
         (u) => u.type === 'rider' || u.type === 'rohirrim_knight',
       ).length;
       score += cavCount * 6 + 10;
+    } else if (techId === 'orcs_ashen_horde') {
+      const berserkers = ctx.ownUnits.filter((u) => u.type === 'uruk_berserker').length;
+      score += berserkers * 6 + ctx.ownCities.length * 4 + 8;
     } else if (techId === 'orcs_pack_fury' || techId === 'dwarves_horned_charge') {
       const riders = ctx.ownUnits.filter((u) => u.type === 'rider').length;
       score += riders * 6 + 6;

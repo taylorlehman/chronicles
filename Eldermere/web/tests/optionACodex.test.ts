@@ -160,6 +160,7 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
       'foundry',
       'great_forge',
       'city_wall',
+      'watchtower',
     ]);
 
     let webpMiniatureCount = 0;
@@ -258,6 +259,32 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
       }
     }
     expect(webpMiniatureCount + live3DCount).toBe(64);
+
+    // Explicit regressions for Humans Garrison order, Orcs Age II Berserkers & War Hall,
+    // and 1:1 Watchtower / Fire Drake Codex visuals
+    expect(getFactionTechsByBuilding('humans', 'garrison').map((t) => t.id)).toEqual([
+      'humans_defenders',
+      'humans_archers',
+      'humans_bastion_walls',
+    ]);
+    expect(getFactionTechsByBuilding('orcs', 'barracks').map((t) => t.id)).toEqual([
+      'orcs_defenders',
+      'orcs_uruk_breeding',
+      'orcs_ashen_horde',
+    ]);
+    expect(getFactionTechsByBuilding('orcs', 'grand_hall').map((t) => t.id)).toEqual([
+      'orcs_pillage',
+      'orcs_siege',
+      'orcs_war_feasts',
+    ]);
+    expect(TECH_DEFINITIONS.humans_watchtower_power.visualAsset).toEqual({
+      kind: 'thumb3d',
+      iconKey: 'watchtower',
+    });
+    expect(TECH_DEFINITIONS.dwarves_fire_drake_power.visualAsset).toEqual({
+      kind: 'sprite',
+      path: 'sprites/dwarves_dragon.webp',
+    });
   });
 
   it('Intra-Building Age I -> Age II -> Age III Prerequisites & Exclusive Dwarven Mining', () => {

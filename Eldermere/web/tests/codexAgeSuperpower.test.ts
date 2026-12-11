@@ -84,6 +84,16 @@ class MockElement {
         this.parsedActionButtons.set(key, btn);
       }
     }
+
+    if (value.includes('codex-v2-panel')) {
+      this.parsedActionButtons.set('.codex-v2-panel', new MockElement());
+    }
+    if (value.includes('data-codex-drag-handle')) {
+      this.parsedActionButtons.set('data-codex-drag-handle', new MockElement());
+    }
+    if (value.includes('data-dismiss-preview-backdrop')) {
+      this.parsedActionButtons.set('data-dismiss-preview-backdrop', new MockElement());
+    }
   }
 
   public classList = {
@@ -471,7 +481,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       expect(root.innerHTML).toContain('data-codex-building="grand_hall"');
       expect(root.innerHTML).toContain('data-codex-superpower-card="true"');
 
-      // Tapping Card 6 Top-Level Superpower opens Slide-Up Preview directly on Campus!
+      // Tapping Card 6 Top-Level Superpower opens vertically centered preview modal directly on Campus!
       const spTech = getFactionSuperpowerTech('humans')!;
       const spCampusBtn = root
         .querySelectorAll('[data-research-tech]')
@@ -479,19 +489,24 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       expect(spCampusBtn).toBeDefined();
       spCampusBtn!.dispatch('click');
       expect(root.innerHTML).toContain('data-codex-campus="true"');
-      expect(root.innerHTML).toContain('codex-slide-drawer');
-      expect(root.innerHTML).toContain('codex-drawer-superpower-callout');
+      expect(root.innerHTML).toContain('codex-preview-backdrop');
+      expect(root.innerHTML).toContain('codex-preview-modal');
+      expect(root.innerHTML).toContain('data-superpower-callout="true"');
       expect(root.innerHTML).toContain(`${SUPERPOWER_COOLDOWN_TURNS}-turn cooldown`);
 
-      // Drill into Granary -> exact 3-step Age I -> Age II -> Age III chain with 2 directional arrows
+      // Drill into Granary -> exact 3-step circular Age I -> Age II -> Age III chain with 2 arrows, arrow-only back button, no count/whisper
       const granaryBtn = root
         .querySelectorAll('[data-codex-building]')
         .find((b) => b.dataset.codexBuilding === 'granary');
       expect(granaryBtn).toBeDefined();
       granaryBtn!.dispatch('click');
       expect(root.innerHTML).toContain('data-codex-building-grid="granary"');
+      expect(root.innerHTML).toContain('codex-back-circle-btn');
       expect(root.innerHTML).toContain('data-action="back-to-buildings"');
+      expect(root.innerHTML).not.toContain('of 3 learned');
+      expect(root.innerHTML).not.toContain('codex-v2-whisper');
       expect(root.innerHTML).toContain('codex-age-chain');
+      expect(root.innerHTML).toContain('codex-skill-medallion');
       const granaryTiles = root.innerHTML.match(/data-research-tech="[^"]+"/g) ?? [];
       expect(granaryTiles).toHaveLength(3);
       const chainArrows = root.innerHTML.match(/data-chain-arrow="[^"]+"/g) ?? [];
@@ -500,7 +515,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       expect(root.innerHTML).toContain('data-research-tech="humans_hunting"');
       expect(root.innerHTML).toContain('data-research-tech="humans_homesteads"');
 
-      // Locked Age III tile inside Granary is still clickable to preview (no HTML disabled attribute)
+      // Locked Age III circle inside Granary is still clickable to open centered preview modal
       const tier3Granary = getFactionTechs('humans').find(
         (t) => t.buildingId === 'granary' && t.tier === 3,
       )!;
@@ -511,25 +526,25 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         .find((b) => b.dataset.researchTech === tier3Granary.id);
       expect(tier3Btn).toBeDefined();
       tier3Btn!.dispatch('click');
-      expect(root.innerHTML).toContain('codex-slide-drawer');
+      expect(root.innerHTML).toContain('codex-preview-modal');
       expect(root.innerHTML).toContain(tier3Granary.name);
 
-      // Tap <- Buildings -> returns cleanly to Level 1 Campus
+      // Tap <- circular back button -> returns cleanly to Level 1 Campus
       const backBtn = root.querySelector('[data-action="back-to-buildings"]');
       expect(backBtn).not.toBeNull();
       backBtn!.dispatch('click');
       expect(root.innerHTML).toContain('data-codex-campus="true"');
 
-      // openToTech automatically drills straight into Crown Works with Golden Farming preview open
+      // openToTech automatically drills straight into Crown Works with centered preview modal open
       modal.openToTech({ player: human, cityCount: 1, isHumanTurn: true, state }, 'humans_farming');
       expect(root.innerHTML).toContain('data-codex-building-grid="crown_works"');
-      expect(root.innerHTML).toContain('codex-slide-drawer');
+      expect(root.innerHTML).toContain('codex-preview-modal');
       expect(root.innerHTML).toContain('Golden Farming');
 
-      // openToTech for the Top-Level Superpower stays on Campus with the Superpower preview open
+      // openToTech for the Top-Level Superpower stays on Campus with centered preview modal open
       modal.openToTech({ player: human, cityCount: 1, isHumanTurn: true, state }, spTech.id);
       expect(root.innerHTML).toContain('data-codex-campus="true"');
-      expect(root.innerHTML).toContain('codex-drawer-superpower-callout');
+      expect(root.innerHTML).toContain('data-superpower-callout="true"');
 
       modal.destroy();
     });
@@ -683,7 +698,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         'orcs_berries',
         'orcs_ash_kilns',
         'orcs_archers',
-        'orcs_spoils_mastery',
+        'orcs_defenders',
       ];
 
       const unit = Object.values(baseState.units).find((u) => u.ownerId === human.id)!;
@@ -903,7 +918,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       topBar.destroy();
     });
 
-    it('triggers unified Civ Guide from Codex header instead of swapping to an embedded guide view', () => {
+    it('keeps Codex header ultra-minimal (no Civ Guide, no X close button) and closes on swipe-down gesture', () => {
       installMockDom();
       const state = createGame({
         humanFaction: 'humans',
@@ -914,11 +929,10 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       });
       const human = state.players.find((p) => p.isHuman)!;
       const container = new MockElement();
-      const onOpenCivGuide = vi.fn();
+      const onClose = vi.fn();
       const modal = new TechModal(container as unknown as HTMLElement, {
         onResearch: vi.fn(),
-        onOpenCivGuide,
-        onClose: vi.fn(),
+        onClose,
       });
       modal.open({
         player: human,
@@ -928,18 +942,20 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       });
 
       const root = container.children[0];
-      expect(root.innerHTML).toContain('data-action="open-civ-guide"');
-      expect(root.innerHTML).toContain('Civ Guide');
+      expect(root.innerHTML).not.toContain('data-action="open-civ-guide"');
+      expect(root.innerHTML).not.toContain('Civ Guide');
+      expect(root.innerHTML).not.toContain('data-action="close"');
       expect(root.innerHTML).toContain('codex-building-card');
-      expect(root.innerHTML).not.toContain('data-action="toggle-guide"');
-      expect(root.innerHTML).not.toContain('data-codex-guide-body');
+      expect(root.innerHTML).toContain('data-codex-drag-handle="true"');
 
-      // Tap Civ Guide -> delegates to unified 4-civ modal with player's faction
-      const openGuideBtn = root.querySelector('[data-action="open-civ-guide"]');
-      expect(openGuideBtn).not.toBeNull();
-      openGuideBtn!.dispatch('click');
-      expect(onOpenCivGuide).toHaveBeenCalledTimes(1);
-      expect(onOpenCivGuide).toHaveBeenCalledWith('humans');
+      // Swipe down on the top handle -> closes Codex cleanly
+      const dragHandle = root.querySelector('[data-codex-drag-handle]');
+      expect(dragHandle).not.toBeNull();
+      dragHandle!.dispatch('pointerdown', { clientY: 120 });
+      dragHandle!.dispatch('pointermove', { clientY: 210 });
+      dragHandle!.dispatch('pointerup', { clientY: 210 });
+      expect(modal.isOpen()).toBe(false);
+      expect(onClose).toHaveBeenCalledTimes(1);
       modal.destroy();
     });
 

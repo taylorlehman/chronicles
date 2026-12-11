@@ -533,8 +533,7 @@ export class ActionBar {
 
     let bonusHtml = '';
     if (isLethal && attackerOwner.faction === 'orcs') {
-      const hasSpoilsMastery = attackerOwner.techs.includes('orcs_spoils_mastery');
-      const killGold = hasSpoilsMastery ? 3 : 2;
+      const killGold = 2;
       bonusHtml = `<span class="combat-strip-bonus">+${killGold}${renderIcon('star', 'icon icon-sm icon-star')}</span>`;
     } else if (isLethal && atkDef.traits.includes('persist') && !defDef.traits.includes('stalwart')) {
       bonusHtml = `<span class="combat-strip-bonus">Persist</span>`;

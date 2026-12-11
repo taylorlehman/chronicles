@@ -3935,22 +3935,71 @@ html.android-webview .tt-stage-back-btn {
 }
 
 /* ==========================================================================
-   2-LEVEL BUILDING-CAMPUS TECH CODEX + SLIDE-UP PREVIEW
+   2-LEVEL BUILDING-CAMPUS TECH CODEX (FLOATING ROUNDED TABLETOP CARD)
    ========================================================================== */
+.modal-backdrop.tech-modal {
+  align-items: flex-end !important;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+
+@media (min-width: 768px) {
+  .modal-backdrop.tech-modal {
+    align-items: center !important;
+    padding: 20px !important;
+  }
+}
+
 .tech-modal-panel.codex-v2-panel {
-  width: min(500px, 95vw) !important;
-  max-height: 92dvh !important;
-  padding: 10px 12px 12px !important;
+  width: calc(100% - 20px) !important;
+  max-width: 440px !important;
+  max-height: calc(100dvh - max(16px, var(--safe-top)) - max(16px, calc(env(safe-area-inset-bottom, 0px) + 10px)) - 12px) !important;
+  margin: 0 auto max(16px, calc(env(safe-area-inset-bottom, 0px) + 10px)) auto !important;
+  padding: 10px 14px 16px !important;
   display: flex !important;
   flex-direction: column !important;
-  gap: 7px !important;
+  gap: 10px !important;
   overflow: hidden !important;
   position: relative !important;
   background: var(--ui-surface-solid) !important;
-  border: 2.5px solid var(--ui-border-color) !important;
-  border-radius: 18px !important;
+  border: 2.5px solid var(--ui-gold) !important;
+  border-bottom: 2.5px solid var(--ui-gold) !important;
+  border-radius: 28px !important;
   color: var(--ui-ink) !important;
   box-sizing: border-box !important;
+}
+
+@media (min-width: 768px) {
+  .tech-modal-panel.codex-v2-panel {
+    width: min(460px, calc(100% - 24px)) !important;
+    max-width: 460px !important;
+    margin: 0 auto !important;
+  }
+}
+
+.codex-drag-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.codex-drag-zone:active {
+  cursor: grabbing;
+}
+
+.codex-sheet-handle {
+  display: block !important;
+  width: 48px !important;
+  height: 4.5px !important;
+  border-radius: 999px !important;
+  background: var(--ui-border-strong) !important;
+  opacity: 0.72;
+  margin: 0 auto 2px !important;
 }
 
 .codex-v2-header {
@@ -3958,7 +4007,7 @@ html.android-webview .tt-stage-back-btn {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 7px;
+  padding-bottom: 8px;
   border-bottom: 1.5px solid var(--ui-border-color);
   flex-shrink: 0;
 }
@@ -3966,7 +4015,7 @@ html.android-webview .tt-stage-back-btn {
 .codex-v2-title-group {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
   min-width: 0;
 }
 
@@ -3979,14 +4028,14 @@ html.android-webview .tt-stage-back-btn {
 }
 
 .codex-v2-crest {
-  width: 28px !important;
-  height: 28px !important;
+  width: 34px !important;
+  height: 34px !important;
   flex-shrink: 0;
 }
 
 .codex-v2-title {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 17px;
   font-weight: 900;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -3996,12 +4045,12 @@ html.android-webview .tt-stage-back-btn {
 }
 
 .codex-v2-age-pill {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 800;
   padding: 0;
   color: var(--ui-ink-muted);
   white-space: nowrap;
-  line-height: 1.1;
+  line-height: 1.15;
 }
 
 .codex-v2-header-right {
@@ -4011,70 +4060,28 @@ html.android-webview .tt-stage-back-btn {
   flex-shrink: 0;
 }
 
-.codex-v2-civ-guide-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 10px;
-  background: var(--ui-surface-elevated);
-  border: 1.5px solid var(--ui-gold);
-  box-shadow: 0 2px 0 var(--ui-border-strong);
-  color: var(--ui-ink);
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.codex-v2-civ-guide-btn:hover {
-  background: var(--ui-surface-solid);
-}
-
-.codex-v2-civ-guide-btn:active {
-  transform: translateY(1px);
-  box-shadow: none;
-}
-
-.codex-v2-civ-guide-btn .icon {
-  color: var(--ui-gold);
-  flex-shrink: 0;
-}
-
 .codex-v2-stars-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 10px;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
   background: var(--ui-surface-elevated);
-  border: 1.5px solid var(--ui-border-color);
-  font-size: 13px;
+  border: 1.5px solid var(--ui-border-strong);
+  font-size: 14px;
   font-weight: 900;
   color: var(--ui-ink);
-}
-
-.codex-v2-close {
-  width: 32px !important;
-  height: 32px !important;
-  min-width: 32px !important;
 }
 
 .codex-v2-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   overflow-y: auto;
   overflow-x: hidden;
   flex: 1 1 auto;
   min-height: 0;
   padding: 2px 1px 4px;
-}
-
-.codex-v2-panel.has-preview .codex-v2-body {
-  padding-bottom: 10px;
 }
 
 /* Full-Width Capsule Age Progress Bar Card (Wireframe Proportions) */
@@ -4304,6 +4311,15 @@ html.android-webview .tt-stage-back-btn {
   top: -9px;
 }
 
+.codex-medallion-rim-badge.is-pricey {
+  background: var(--ui-surface-recessed);
+  border: 2px solid var(--ui-border-strong);
+  color: var(--ui-ink-muted);
+  padding: 0 7px;
+  height: 22px;
+  top: -9px;
+}
+
 .codex-medallion-rim-badge.is-tutorial {
   background: var(--ui-gold);
   border: 2px solid var(--ui-surface-solid);
@@ -4353,124 +4369,90 @@ html.android-webview .tt-stage-back-btn {
   color: var(--ui-ink-muted);
 }
 
-/* Level 2 — Inside a Building Sub-Header + Single-Benefit Skill Grid */
+/* Level 2 — Minimal Building Sub-Header (Circular Arrow-Only Back Button + Clean Building Name) */
 .codex-building-subbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 12px;
-  background: var(--ui-surface-recessed);
-  border: 1.5px solid var(--ui-border-color);
+  gap: 11px;
+  padding: 2px 2px 4px;
   flex-shrink: 0;
 }
 
-.codex-back-btn {
+.codex-back-circle-btn {
   appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 9px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+  border-radius: 50%;
   background: var(--ui-surface-elevated);
-  border: 1.5px solid var(--ui-border-strong);
+  border: 2px solid var(--ui-border-strong);
   box-shadow: 0 2px 0 var(--ui-border-color);
   color: var(--ui-ink);
-  font-size: 12px;
-  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  white-space: nowrap;
   flex-shrink: 0;
+  transition: transform 0.1s ease;
 }
 
-.codex-back-btn:active {
+.codex-back-circle-btn:active {
   transform: translateY(1px);
   box-shadow: none;
 }
 
-.codex-subbar-identity {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  flex: 1 1 auto;
-  justify-content: flex-end;
-}
-
-.codex-subbar-art {
-  width: 30px;
-  height: 30px;
-  min-width: 30px;
-  border-radius: 8px;
-  background: var(--ui-surface-solid);
-  border: 1px solid var(--ui-border-color);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.codex-building-mini-img {
+.codex-back-arrow-svg {
+  width: 18px;
+  height: 18px;
   display: block;
-  width: 26px;
-  height: 26px;
-  object-fit: contain;
-  pointer-events: none;
 }
 
-.codex-subbar-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  min-width: 0;
-}
-
-.codex-subbar-name {
-  font-size: 13.5px;
+.codex-subbar-title {
+  margin: 0;
+  font-size: 18px;
   font-weight: 900;
   color: var(--ui-ink);
-  line-height: 1.1;
+  line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
 }
 
-.codex-subbar-sub {
-  font-size: 10.5px;
-  font-weight: 800;
-  color: var(--ui-ink-muted);
-  line-height: 1.15;
-  white-space: nowrap;
-}
-
-/* Level 2 — Horizontal 3-Step Progression Chain: [Age I] -> [Age II] -> [Age III] */
+/* Level 2 — Horizontal 3-Step Circular Skill Chain: [Circle Age I] -> [Circle Age II] -> [Circle Age III] */
 .codex-age-chain {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr) 18px minmax(0, 1fr);
-  gap: 3px;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr) 20px minmax(0, 1fr);
+  gap: 4px;
+  align-items: start;
   width: 100%;
-  padding: 4px 0 2px;
+  padding: 14px 2px 12px;
   box-sizing: border-box;
+}
+
+.codex-skill-medallion.is-locked .codex-medallion-circle {
+  border-color: var(--ui-border-color);
+  box-shadow: 0 3px 0 var(--ui-border-color);
+}
+
+.codex-skill-medallion.is-locked .codex-medallion-art {
+  opacity: 0.62;
 }
 
 .codex-chain-arrow {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
+  width: 20px;
   height: 24px;
+  margin-top: 34px;
   pointer-events: none;
   flex-shrink: 0;
 }
 
 .codex-chain-arrow-svg {
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
   display: block;
 }
 
@@ -4637,73 +4619,106 @@ html.android-webview .tt-stage-back-btn {
   color: var(--ui-ink-muted);
 }
 
-/* Slide-Up Preview Drawer (Flat Surface, Zero Blur) */
-.codex-slide-drawer {
-  flex-shrink: 0;
-  background: var(--ui-surface-elevated);
-  border: 2.5px solid var(--ui-gold);
-  border-radius: 15px;
-  padding: 8px 12px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  animation: codexDrawerSlideUp 0.16s ease-out;
-}
-
-@keyframes codexDrawerSlideUp {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.codex-drawer-handle {
-  appearance: none;
-  border: none;
-  background: transparent;
-  padding: 2px 0;
-  cursor: pointer;
-  display: flex;
-  justify-content: center;
-}
-
-.codex-drawer-handle span {
-  width: 36px;
-  height: 4px;
-  border-radius: 3px;
-  background: var(--ui-border-color);
-}
-
-.codex-drawer-main {
+/* Vertically Centered Collector's Skill Preview Modal Overlay (Zero Blur!) */
+.codex-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(10, 15, 28, 0.72);
   display: flex;
   align-items: center;
-  gap: 11px;
+  justify-content: center;
+  padding: 20px 18px;
+  box-sizing: border-box;
 }
 
-.codex-drawer-art-frame {
-  width: 78px;
-  height: 78px;
-  min-width: 78px;
-  padding: 4px;
-  border-radius: 12px;
+.codex-preview-modal {
+  width: min(352px, calc(100vw - 36px));
   background: var(--ui-surface-solid);
-  border: 2px solid var(--ui-border-color);
+  border: 2.5px solid var(--ui-gold);
+  border-radius: 24px;
+  padding: 20px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  color: var(--ui-ink);
+  box-sizing: border-box;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+}
+
+.codex-preview-medallion {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, var(--ui-surface-elevated) 0%, var(--ui-surface-recessed) 100%);
+  border: 3px solid var(--ui-border-strong);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  margin-bottom: 2px;
 }
 
-.codex-drawer-art-frame.is-signature {
-  border-color: var(--codex-heraldry, var(--ui-accent));
-}
-
-.codex-drawer-art-frame.is-superpower {
+.codex-preview-medallion.is-superpower {
   border-color: var(--ui-gold);
+}
+
+.codex-preview-medallion.is-complete {
+  border-color: #16875c;
+}
+
+.codex-preview-medallion .codex-art-img.is-large {
+  width: 84px;
+  height: 84px;
+  object-fit: contain;
+}
+
+.codex-preview-eyebrow {
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--codex-heraldry, var(--ui-accent));
+}
+
+.codex-preview-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.12;
+  color: var(--ui-ink);
+}
+
+.codex-preview-desc {
+  margin: 0 0 4px;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.38;
+  color: var(--ui-ink-muted);
+}
+
+.codex-preview-sp-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--ui-surface-recessed);
+  border: 1.5px solid var(--ui-gold);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ui-ink);
+  margin-bottom: 4px;
+}
+
+.codex-preview-sp-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-gold);
 }
 
 /* Crisp 3-Step Chain Skill Cards inside Building Detail */
@@ -4884,17 +4899,17 @@ html.android-webview .tt-stage-back-btn {
 
 @media (max-width: 400px) {
   .tech-modal-panel.codex-v2-panel {
-    padding: 9px 10px 12px !important;
+    padding: 10px 12px 14px !important;
   }
 
   .codex-medallion-grid {
-    column-gap: 9px;
+    column-gap: 10px;
     row-gap: 15px;
     padding: 10px 2px 8px;
   }
 
   .codex-medallion-circle {
-    max-width: 98px;
+    max-width: 96px;
   }
 
   .codex-medallion-name {
@@ -4907,31 +4922,18 @@ html.android-webview .tt-stage-back-btn {
   }
 
   .codex-age-chain {
-    grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr) 14px minmax(0, 1fr);
-    gap: 2px;
+    grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) 16px minmax(0, 1fr);
+    gap: 3px;
   }
 
   .codex-chain-arrow {
-    width: 14px;
+    width: 16px;
+    margin-top: 32px;
   }
 
   .codex-chain-arrow-svg {
-    width: 14px;
-    height: 14px;
-  }
-
-  .codex-pic-tile.codex-chain-card {
-    height: 118px;
-    padding: 5px 4px 6px;
-  }
-
-  .codex-chain-card .codex-art-img {
-    width: 48px;
-    height: 46px;
-  }
-
-  .codex-chain-card .codex-tile-name {
-    font-size: 10.6px;
+    width: 15px;
+    height: 15px;
   }
 
   .codex-age-progress-text {
@@ -4947,7 +4949,7 @@ html.android-webview .tt-stage-back-btn {
   }
 
   .codex-medallion-circle {
-    max-width: 122px;
+    max-width: 118px;
   }
 
   .codex-medallion-name {
@@ -4959,31 +4961,18 @@ html.android-webview .tt-stage-back-btn {
   }
 
   .codex-age-chain {
-    grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr) 22px minmax(0, 1fr);
-    gap: 5px;
+    grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr) 24px minmax(0, 1fr);
+    gap: 6px;
   }
 
   .codex-chain-arrow {
-    width: 22px;
+    width: 24px;
+    margin-top: 44px;
   }
 
   .codex-chain-arrow-svg {
     width: 20px;
     height: 20px;
-  }
-
-  .codex-pic-tile.codex-chain-card {
-    height: 136px;
-    padding: 8px 7px 8px;
-  }
-
-  .codex-chain-card .codex-art-img {
-    width: 62px;
-    height: 58px;
-  }
-
-  .codex-chain-card .codex-tile-name {
-    font-size: 12px;
   }
 }
 
@@ -5103,12 +5092,11 @@ html.android-webview .codex-building-card,
 html.android-webview .codex-medallion-btn,
 html.android-webview .codex-medallion-circle,
 html.android-webview .codex-age-fill,
-html.android-webview .codex-back-btn,
-html.android-webview .codex-chain-card,
-html.android-webview .codex-pic-tile,
-html.android-webview .codex-node-sp-badge,
-html.android-webview .codex-drawer-superpower-callout,
-html.android-webview .codex-slide-drawer,
+html.android-webview .codex-back-circle-btn,
+html.android-webview .codex-preview-backdrop,
+html.android-webview .codex-preview-modal,
+html.android-webview .codex-preview-medallion,
+html.android-webview .codex-preview-sp-pill,
 html.android-webview .codex-drawer-learn-btn,
 html.android-webview .sp-round-btn.is-recharging,
 html.android-webview .sp-round-badge.is-recharging {

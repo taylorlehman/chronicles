@@ -201,7 +201,7 @@ describe('Sculpted 3D Props, Foliage, Resources & Specialty Units', () => {
     expect(mountainUnit.z).toBeCloseTo(base.z + MOUNTAIN_LEDGE_OFFSET_Z);
   });
 
-  it('builds tall sculpted 3D Watchtower (> T4 city spire) and Fire Drake', () => {
+  it('builds tall sculpted 3D Watchtower (> T4 city spire) and hovering 2.5D Fire Drake tabletop sprite', () => {
     const tower = createUnitSprite('watchtower', 'humans', { isHumanOwner: true });
     expect(tower.isProcedural3D).toBe(true);
     expect(tower.unitHeight).toBeGreaterThanOrEqual(2.9);
@@ -210,10 +210,12 @@ describe('Sculpted 3D Props, Foliage, Resources & Specialty Units', () => {
     expect(getWorldMaxY(tower.group)).toBeGreaterThan(2.9);
 
     const drake = createUnitSprite('dragon', 'dwarves', { isHumanOwner: true });
-    expect(drake.isProcedural3D).toBe(true);
-    expect(drake.wingLeft).toBeDefined();
-    expect(drake.wingRight).toBeDefined();
-    expect(drake.proceduralRoot).toBeDefined();
+    expect(drake.isProcedural3D).toBe(false);
+    expect(drake.isFlying).toBe(true);
+    expect(drake.sprite.visible).toBe(true);
+    expect(drake.sprite.position.y).toBeGreaterThan(0.3);
+    expect(drake.baseScaleY).toBeGreaterThan(2.0);
+    expect(drake.unitHeight).toBeGreaterThan(2.4);
   });
 
   it('builds sculpted 3D mountains across all 4 biomes with preserved peak scale', () => {

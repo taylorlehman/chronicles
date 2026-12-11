@@ -52,7 +52,7 @@ const LEGACY_TECH_MIGRATIONS: Record<string, TechId> = {
   orcs_siege_works: 'orcs_siege',
   orcs_mount_doom: 'orcs_furnaces',
   orcs_black_gate: 'orcs_volcano_power',
-  orcs_ashen_horde: 'orcs_volcano_power',
+  orcs_spoils_mastery: 'orcs_pillage',
   orcs_civic_zenith: 'orcs_war_feasts',
   orcs_veterans: 'orcs_defenders',
   orcs_veteran_armory: 'orcs_defenders',

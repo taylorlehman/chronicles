@@ -47,6 +47,7 @@ export interface TechModalViewModel {
 
 export interface TechModalCallbacks {
   onResearch: (techId: TechId) => void;
+  /** @deprecated Civ Guide button removed from Codex header; kept optional for compatibility. */
   onOpenCivGuide?: (faction: FactionId) => void;
   onClose: () => void;
 }
@@ -69,6 +70,7 @@ const THUMB_3D_KEYS: ReadonlySet<string> = new Set([
   'homestead',
   'mountain',
   'city_wall',
+  'watchtower',
 ]);
 
 function esc(value: string): string {
@@ -125,17 +127,23 @@ function renderTechArtwork(tech: TechDefinition, faction: FactionId, large = fal
   return renderVisualAsset(tech.visualAsset, tech.iconKey, faction, tech.name, cls, large);
 }
 
-function renderBuildingArtwork(
-  building: CodexBuildingDefinition,
-  faction: FactionId,
-  compact = false,
-): string {
-  const cls = compact ? 'codex-building-mini-img' : 'codex-building-art-img';
-  return renderVisualAsset(building.visual, undefined, faction, building.name, cls, false);
+function renderBuildingArtwork(building: CodexBuildingDefinition, faction: FactionId): string {
+  return renderVisualAsset(
+    building.visual,
+    undefined,
+    faction,
+    building.name,
+    'codex-building-art-img',
+    false,
+  );
 }
 
 function renderChainArrowSvg(): string {
   return `<svg class="codex-chain-arrow-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 10h11M10.5 5.2L15.8 10l-5.3 4.8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+function renderBackArrowSvg(): string {
+  return `<svg class="codex-back-arrow-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16 10H5M9.8 5L4.6 10l5.2 5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
 export class TechModal {
@@ -146,6 +154,7 @@ export class TechModal {
   private selectedTechId: TechId | null = null;
   private lastVm: TechModalViewModel | null = null;
   private readonly onKeyDown: (e: KeyboardEvent) => void;
+  private dragCleanup: (() => void) | null = null;
 
   constructor(container: HTMLElement, callbacks: TechModalCallbacks) {
     this.callbacks = callbacks;
@@ -194,7 +203,15 @@ export class TechModal {
     }
   }
 
+  private clearActiveDrag(): void {
+    if (this.dragCleanup) {
+      this.dragCleanup();
+      this.dragCleanup = null;
+    }
+  }
+
   public open(vm: TechModalViewModel): void {
+    this.clearActiveDrag();
     this.openState = true;
     this.syncOpenClass();
     this.activeBuildingId = null;
@@ -205,6 +222,7 @@ export class TechModal {
   }
 
   public openToTech(vm: TechModalViewModel, techId: TechId): void {
+    this.clearActiveDrag();
     this.openState = true;
     this.syncOpenClass();
     const target = TECH_DEFINITIONS[techId];
@@ -219,14 +237,6 @@ export class TechModal {
     this.lastVm = vm;
     this.render(vm);
     this.root.classList.remove('hidden');
-    if (this.selectedTechId) {
-      const el = this.root.querySelector<HTMLElement>(
-        `[data-research-tech="${this.selectedTechId}"]`,
-      );
-      if (el && typeof el.scrollIntoView === 'function') {
-        el.scrollIntoView({ block: 'nearest' });
-      }
-    }
   }
 
   public update(vm: TechModalViewModel): void {
@@ -242,6 +252,7 @@ export class TechModal {
 
   public close(): void {
     if (!this.openState) return;
+    this.clearActiveDrag();
     this.openState = false;
     this.syncOpenClass();
     this.activeBuildingId = null;
@@ -251,6 +262,7 @@ export class TechModal {
   }
 
   public destroy(): void {
+    this.clearActiveDrag();
     this.openState = false;
     this.syncOpenClass();
     window.removeEventListener('keydown', this.onKeyDown);
@@ -345,7 +357,10 @@ export class TechModal {
         </div>
       `;
     }
-    const pct = Math.max(8, Math.min(100, Math.round((player.techs.length / Math.max(1, totalFactionTechs)) * 100)));
+    const pct = Math.max(
+      8,
+      Math.min(100, Math.round((player.techs.length / Math.max(1, totalFactionTechs)) * 100)),
+    );
     return `
       <div class="codex-age-progress-card is-max-age" data-age-progress="true">
         <div class="codex-age-progress-head">
@@ -383,15 +398,12 @@ export class TechModal {
       rimBadgeHtml = `<span class="codex-medallion-rim-badge is-complete" aria-label="Learned">${renderIcon('check', 'icon icon-xs')}</span>`;
     } else if (isAgeLocked || isTutorialLocked) {
       rimBadgeHtml = `<span class="codex-medallion-rim-badge is-locked" data-medallion-lock="true" aria-label="Locked until Age III">${renderIcon('lock', 'icon icon-xs')}</span>`;
-    } else if (canResearchNow) {
-      rimBadgeHtml = `<span class="codex-medallion-rim-badge is-cost" aria-label="${cost} stars">${cost}${renderIcon('star', 'icon icon-xs icon-star')}</span>`;
+    } else {
+      const affordCls = player.gold >= cost ? 'is-cost' : 'is-pricey';
+      rimBadgeHtml = `<span class="codex-medallion-rim-badge ${affordCls}" aria-label="${cost} stars">${cost}${renderIcon('star', 'icon icon-xs icon-star')}</span>`;
     }
 
-    const subLabel = isOwned
-      ? 'Learned'
-      : isAgeLocked
-        ? 'Age III'
-        : `${cost} ★`;
+    const subLabel = isOwned ? 'Learned' : isAgeLocked ? 'Age III' : `${cost} ★`;
 
     const classes = [
       'codex-medallion-btn',
@@ -490,7 +502,7 @@ export class TechModal {
             <span class="codex-medallion-circle">
               ${rimBadgeHtml}
               <span class="codex-medallion-art" aria-hidden="true">
-                ${renderBuildingArtwork(building, player.faction, false)}
+                ${renderBuildingArtwork(building, player.faction)}
               </span>
             </span>
             <span class="codex-medallion-name">${esc(building.name)}</span>
@@ -521,7 +533,6 @@ export class TechModal {
   ): string {
     const { player } = vm;
     const techs = getFactionTechsByBuilding(player.faction, building.id);
-    const ownedCount = techs.filter((t) => researchedSet.has(t.id)).length;
 
     const chainParts: string[] = [];
 
@@ -548,11 +559,7 @@ export class TechModal {
         const prevTech = techs[idx - 1];
         const prevOwned = researchedSet.has(prevTech.id);
         const arrowState =
-          prevOwned && isOwned
-            ? 'is-researched'
-            : prevOwned
-              ? 'is-unlocked'
-              : 'is-locked';
+          prevOwned && isOwned ? 'is-researched' : prevOwned ? 'is-unlocked' : 'is-locked';
         chainParts.push(`
           <div class="codex-chain-arrow ${arrowState}" data-chain-arrow="${tech.id}" aria-hidden="true">
             ${renderChainArrowSvg()}
@@ -560,28 +567,28 @@ export class TechModal {
         `);
       }
 
-      let badgeHtml = '';
-      if (isOwned) {
-        badgeHtml = `<span class="codex-tile-badge is-owned" aria-label="Learned">${renderIcon('check', 'icon icon-xs')}</span>`;
+      let rimBadgeHtml = '';
+      if (isTutorialTarget) {
+        rimBadgeHtml = `<span class="codex-medallion-rim-badge is-tutorial">Tap</span>`;
+      } else if (isOwned) {
+        rimBadgeHtml = `<span class="codex-medallion-rim-badge is-complete" aria-label="Learned">${renderIcon('check', 'icon icon-xs')}</span>`;
       } else if (isLocked || isTutorialLocked) {
-        badgeHtml = `<span class="codex-tile-badge is-locked" aria-label="Locked">${renderIcon('lock', 'icon icon-xs')}</span>`;
+        rimBadgeHtml = `<span class="codex-medallion-rim-badge is-locked" data-medallion-lock="true" aria-label="Locked">${renderIcon('lock', 'icon icon-xs')}</span>`;
       } else {
-        const affordCls = vm.player.gold >= cost ? 'is-affordable' : 'is-pricey';
-        badgeHtml = `<span class="codex-tile-badge is-cost ${affordCls}">${cost}${renderIcon('star', 'icon icon-xs icon-star')}</span>`;
+        const affordCls = vm.player.gold >= cost ? 'is-cost' : 'is-pricey';
+        rimBadgeHtml = `<span class="codex-medallion-rim-badge ${affordCls}" aria-label="${cost} stars">${cost}${renderIcon('star', 'icon icon-xs icon-star')}</span>`;
       }
 
       const ageShort = AGE_LABELS[tech.age]?.short ?? `Age ${AGE_ROMAN[tech.age]}`;
-      const agePillHtml = `<span class="codex-node-age-pill is-age-${tech.age}${isAgeLocked ? ' is-age-locked' : ''}">${esc(ageShort)}</span>`;
 
       const classes = [
-        'codex-pic-tile',
-        'codex-chain-card',
-        isOwned ? 'is-owned' : '',
+        'codex-medallion-btn',
+        'codex-skill-medallion',
+        isOwned ? 'is-complete' : '',
         isLocked ? 'is-locked' : '',
         isAgeLocked ? 'is-age-locked' : '',
         isPrereqLocked ? 'is-prereq-locked' : '',
-        canResearchNow ? 'is-available' : '',
-        tech.isFactionSignature ? 'is-signature' : '',
+        canResearchNow ? 'has-ready' : '',
         isSelected ? 'is-selected' : '',
         isTutorialTarget ? 'is-tutorial-target' : '',
         isTutorialLocked ? 'is-tutorial-locked' : '',
@@ -600,16 +607,14 @@ export class TechModal {
           aria-pressed="${isSelected}"
           aria-label="${esc(tech.name)}${isOwned ? ' (Learned)' : isLocked ? ' (Locked)' : ` (${cost} stars)`}"
         >
-          <span class="codex-skill-top">
-            ${agePillHtml}
-            ${badgeHtml}
+          <span class="codex-medallion-circle">
+            ${rimBadgeHtml}
+            <span class="codex-medallion-art" aria-hidden="true">
+              ${renderTechArtwork(tech, player.faction, false)}
+            </span>
           </span>
-          <span class="codex-skill-art" aria-hidden="true">
-            ${renderTechArtwork(tech, player.faction, false)}
-          </span>
-          <span class="codex-skill-foot">
-            <span class="codex-tile-name">${esc(tech.shortName)}</span>
-          </span>
+          <span class="codex-medallion-name">${esc(tech.shortName)}</span>
+          <span class="codex-medallion-meta">${esc(ageShort)}</span>
         </button>
       `);
     });
@@ -618,21 +623,13 @@ export class TechModal {
       <div class="codex-building-subbar" data-building-detail="${building.id}">
         <button
           type="button"
-          class="codex-back-btn"
+          class="codex-back-circle-btn"
           data-action="back-to-buildings"
-          aria-label="Back to all buildings"
+          aria-label="Back to buildings"
         >
-          <span>&larr; Buildings</span>
+          ${renderBackArrowSvg()}
         </button>
-        <div class="codex-subbar-identity">
-          <span class="codex-subbar-art" aria-hidden="true">
-            ${renderBuildingArtwork(building, player.faction, true)}
-          </span>
-          <div class="codex-subbar-text">
-            <span class="codex-subbar-name">${esc(building.name)}</span>
-            <span class="codex-subbar-sub">${ownedCount} of ${techs.length} learned</span>
-          </div>
-        </div>
+        <h3 class="codex-subbar-title">${esc(building.name)}</h3>
       </div>
       <div class="codex-age-chain" data-codex-building-grid="${building.id}" role="list" aria-label="${esc(building.name)} Age I to Age III skills">
         ${chainParts.join('')}
@@ -641,6 +638,7 @@ export class TechModal {
   }
 
   private render(vm: TechModalViewModel): void {
+    this.clearActiveDrag();
     const { player } = vm;
     const factionDef = FACTION_DEFINITIONS[player.faction];
     const heraldry = FACTION_HERALDRY[player.faction];
@@ -649,11 +647,7 @@ export class TechModal {
     const totalFactionTechs = getFactionTechs(player.faction).length;
 
     const ageBadgeText =
-      playerAge === 3
-        ? 'Age III Open'
-        : playerAge === 2
-          ? 'Age II Open'
-          : 'Age I';
+      playerAge === 3 ? 'Age III Open' : playerAge === 2 ? 'Age II Open' : 'Age I';
 
     const activeBuilding = this.activeBuildingId
       ? getFactionBuildingById(player.faction, this.activeBuildingId) ?? null
@@ -663,7 +657,6 @@ export class TechModal {
       ? this.renderBuildingDetail(vm, activeBuilding, researchedSet, playerAge)
       : this.renderBuildingCampus(vm, researchedSet, playerAge);
 
-    // Allow preview drawer on Level 2 (building skills) AND on Level 1 (Card 6 Top-Level Superpower!)
     const selectedTech = this.selectedTechId ? TECH_DEFINITIONS[this.selectedTechId] : undefined;
     const canShowPreviewHere = Boolean(
       selectedTech &&
@@ -672,62 +665,31 @@ export class TechModal {
           ? selectedTech.buildingId === activeBuilding.id
           : selectedTech.buildingId === null),
     );
-    const previewDrawerHtml =
+    const previewOverlayHtml =
       canShowPreviewHere && this.selectedTechId
-        ? this.renderSlideUpPreview(vm, this.selectedTechId, researchedSet, heraldry)
+        ? this.renderCenteredPreviewModal(vm, this.selectedTechId, researchedSet, heraldry)
         : '';
 
-    const hasPreview = Boolean(previewDrawerHtml);
-
-    let tutorialWhisperText: string | null = null;
-    if (!activeBuilding && vm.tutorialTargetTechId) {
-      const targetTech = TECH_DEFINITIONS[vm.tutorialTargetTechId];
-      if (targetTech && targetTech.faction === player.faction && targetTech.buildingId) {
-        const targetBldg = getFactionBuildingById(player.faction, targetTech.buildingId);
-        if (targetBldg) {
-          tutorialWhisperText = `Tap ${targetBldg.name} to learn ${targetTech.name}`;
-        }
-      }
-    }
-
-    const footerHtml = hasPreview
-      ? previewDrawerHtml
-      : activeBuilding
-        ? `<div class="codex-v2-whisper">Tap any skill to see what it unlocks</div>`
-        : tutorialWhisperText
-          ? `<div class="codex-v2-whisper">${esc(tutorialWhisperText)}</div>`
-          : '';
-
     this.root.innerHTML = `
-      <div class="modal-panel tech-modal-panel codex-v2-panel${hasPreview ? ' has-preview' : ''}${activeBuilding ? ' is-building-view' : ' is-campus-view'}" style="--codex-heraldry: ${heraldry};">
-        <div class="sheet-handle" aria-hidden="true"></div>
-        <div class="codex-v2-header">
-          <div class="codex-v2-title-group">
-            <span class="faction-crest-badge codex-v2-crest" style="background: ${heraldry};">
-              ${renderFactionCrest(player.faction, 'icon icon-crest-sm')}
-            </span>
-            <div class="codex-v2-title-col">
-              <h2 class="codex-v2-title">${esc(factionDef.name)} Codex</h2>
-              <span class="codex-v2-age-pill">${esc(ageBadgeText)}</span>
+      <div class="modal-panel tech-modal-panel codex-v2-panel${activeBuilding ? ' is-building-view' : ' is-campus-view'}" style="--codex-heraldry: ${heraldry};">
+        <div class="codex-drag-zone" data-codex-drag-handle="true">
+          <div class="sheet-handle codex-sheet-handle" aria-hidden="true"></div>
+          <div class="codex-v2-header">
+            <div class="codex-v2-title-group">
+              <span class="faction-crest-badge codex-v2-crest" style="background: ${heraldry};">
+                ${renderFactionCrest(player.faction, 'icon icon-crest-sm')}
+              </span>
+              <div class="codex-v2-title-col">
+                <h2 class="codex-v2-title">${esc(factionDef.name)} Codex</h2>
+                <span class="codex-v2-age-pill">${esc(ageBadgeText)}</span>
+              </div>
             </div>
-          </div>
-          <div class="codex-v2-header-right">
-            <button
-              type="button"
-              class="codex-v2-civ-guide-btn"
-              data-action="open-civ-guide"
-              aria-label="Open Civ Guide for ${esc(factionDef.name)}"
-            >
-              ${renderIcon('codex', 'icon icon-xs')}
-              <span>Civ Guide</span>
-            </button>
-            <span class="codex-v2-stars-pill" aria-label="${player.gold} stars">
-              ${renderIcon('star', 'icon icon-xs icon-star')}
-              <span>${player.gold}</span>
-            </span>
-            <button type="button" class="btn btn-icon modal-close-btn codex-v2-close" data-action="close" aria-label="Close Codex">
-              ${renderIcon('close', 'icon')}
-            </button>
+            <div class="codex-v2-header-right">
+              <span class="codex-v2-stars-pill" aria-label="${player.gold} stars">
+                ${renderIcon('star', 'icon icon-xs icon-star')}
+                <span>${player.gold}</span>
+              </span>
+            </div>
           </div>
         </div>
 
@@ -736,15 +698,14 @@ export class TechModal {
         <div class="codex-v2-body" data-codex-grid-body="true" data-codex-view="${activeBuilding ? 'building' : 'campus'}">
           ${bodyInnerHtml}
         </div>
-
-        ${footerHtml}
       </div>
+      ${previewOverlayHtml}
     `;
 
     this.bindEvents(vm);
   }
 
-  private renderSlideUpPreview(
+  private renderCenteredPreviewModal(
     vm: TechModalViewModel,
     techId: TechId,
     researchedSet: ReadonlySet<TechId>,
@@ -757,31 +718,23 @@ export class TechModal {
     const cost = this.resolveCost(vm, tech);
     const blockReason = this.computeBlockReason(vm, tech, cost);
     const canResearchNow = !isOwned && blockReason === null;
-    const factionDef = FACTION_DEFINITIONS[vm.player.faction];
     const isSuperpower = tech.unlocksSuperpower === true;
     const buildingName = tech.buildingId
       ? getFactionBuildingById(vm.player.faction, tech.buildingId)?.name ?? tech.treeLabel
-      : 'Realm Superpower';
+      : 'Superpower';
 
-    const kickerText = isSuperpower
-      ? `Age ${AGE_ROMAN[tech.age]} · Realm Superpower`
-      : tech.isFactionSignature
-        ? `Age ${AGE_ROMAN[tech.age]} · ${factionDef.name} Special`
-        : `Age ${AGE_ROMAN[tech.age]} · ${buildingName}`;
+    const eyebrowText = isSuperpower
+      ? `Age ${AGE_ROMAN[tech.age]} · Superpower`
+      : `Age ${AGE_ROMAN[tech.age]} · ${buildingName}`;
 
     const spDef = isSuperpower ? SUPERPOWER_DEFINITIONS[vm.player.faction] : null;
     const superpowerCalloutHtml = spDef
       ? `
-        <div class="codex-drawer-superpower-callout" data-superpower-callout="true">
-          <span class="codex-drawer-sp-icon" aria-hidden="true">
-            ${renderFactionSuperpowerIcon(vm.player.faction, 'icon icon-sm')}
+        <div class="codex-preview-sp-pill" data-superpower-callout="true">
+          <span class="codex-preview-sp-icon" aria-hidden="true">
+            ${renderFactionSuperpowerIcon(vm.player.faction, 'icon icon-xs')}
           </span>
-          <div class="codex-drawer-sp-copy">
-            <div class="codex-drawer-sp-label">Unlocks Bottom-Bar Superpower &middot; ${esc(spDef.name)}</div>
-            <div class="codex-drawer-sp-meta">
-              0${renderIcon('star', 'icon icon-xs icon-star')} cast &middot; ${SUPERPOWER_COOLDOWN_TURNS}-turn cooldown
-            </div>
-          </div>
+          <span>0${renderIcon('star', 'icon icon-xs icon-star')} cast &middot; ${SUPERPOWER_COOLDOWN_TURNS}-turn cooldown</span>
         </div>
       `
       : '';
@@ -816,39 +769,115 @@ export class TechModal {
     }
 
     return `
-      <div class="codex-slide-drawer" role="region" aria-label="${esc(tech.name)} preview">
-        <button type="button" class="codex-drawer-handle" data-dismiss-preview="true" aria-label="Hide preview">
-          <span></span>
-        </button>
-        <div class="codex-drawer-main">
-          <div class="codex-drawer-art-frame${tech.isFactionSignature ? ' is-signature' : ''}${isSuperpower ? ' is-superpower' : ''}">
+      <div class="codex-preview-backdrop" data-dismiss-preview-backdrop="true" role="dialog" aria-modal="true" aria-label="${esc(tech.name)} details">
+        <div class="codex-preview-modal${isSuperpower ? ' is-superpower' : ''}" style="--codex-heraldry: ${heraldry};">
+          <div class="codex-preview-medallion${isSuperpower ? ' is-superpower' : ''}${isOwned ? ' is-complete' : ''}">
             ${renderTechArtwork(tech, vm.player.faction, true)}
           </div>
-          <div class="codex-drawer-copy">
-            <div class="codex-drawer-kicker">${esc(kickerText)}</div>
-            <div class="codex-drawer-title">${esc(tech.name)}</div>
-            <p class="codex-drawer-desc">${formatStars(tech.summary)}</p>
-          </div>
+          <div class="codex-preview-eyebrow">${esc(eyebrowText)}</div>
+          <h3 class="codex-preview-title">${esc(tech.name)}</h3>
+          <p class="codex-preview-desc">${formatStars(tech.summary)}</p>
+          ${superpowerCalloutHtml}
+          ${actionHtml}
         </div>
-        ${superpowerCalloutHtml}
-        ${actionHtml}
-        <div class="codex-drawer-hint">${isSuperpower ? 'Tap handle to return to Campus' : 'Tap another skill to compare &middot; Tap handle to close'}</div>
       </div>
     `;
   }
 
-  private bindEvents(vm: TechModalViewModel): void {
-    this.root
-      .querySelector<HTMLButtonElement>('[data-action="close"]')
-      ?.addEventListener('click', () => {
-        this.close();
-      });
+  private bindSwipeToClose(): void {
+    const panel = this.root.querySelector<HTMLElement>('.codex-v2-panel');
+    const handle = this.root.querySelector<HTMLElement>('[data-codex-drag-handle]');
+    if (!panel || !handle) return;
 
-    this.root
-      .querySelector<HTMLButtonElement>('[data-action="open-civ-guide"]')
-      ?.addEventListener('click', () => {
-        this.callbacks.onOpenCivGuide?.(vm.player.faction);
-      });
+    let dragging = false;
+    let startY = 0;
+    let startTime = 0;
+    let lastDy = 0;
+
+    const getClientY = (e: Event): number => {
+      const pe = e as PointerEvent;
+      if (typeof pe.clientY === 'number') return pe.clientY;
+      const te = e as TouchEvent;
+      if (te.touches && te.touches.length > 0) return te.touches[0].clientY;
+      if (te.changedTouches && te.changedTouches.length > 0) return te.changedTouches[0].clientY;
+      return startY;
+    };
+
+    const detachWindowListeners = () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onEnd);
+        window.removeEventListener('pointercancel', onEnd);
+      }
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onEnd);
+      handle.removeEventListener('pointercancel', onEnd);
+    };
+
+    const onMove = (e: Event) => {
+      if (!dragging) return;
+      const dy = Math.max(0, getClientY(e) - startY);
+      lastDy = dy;
+      panel.style.setProperty('--sheet-drag-y', `${dy}px`);
+      panel.style.transform = `translateY(${dy}px)`;
+    };
+
+    const onEnd = (e: Event) => {
+      if (!dragging) return;
+      dragging = false;
+      detachWindowListeners();
+      const endY = getClientY(e);
+      const dy = Math.max(lastDy, Math.max(0, endY - startY));
+      const elapsed = Math.max(1, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startTime);
+      const velocity = dy / elapsed;
+
+      panel.classList.remove('is-dragging');
+
+      if (dy > 56 || (dy > 20 && velocity > 0.45)) {
+        panel.style.transform = '';
+        panel.style.removeProperty('--sheet-drag-y');
+        this.close();
+        return;
+      }
+
+      panel.classList.add('is-snapping-back');
+      panel.style.transform = '';
+      panel.style.removeProperty('--sheet-drag-y');
+      if (typeof window !== 'undefined') {
+        window.setTimeout(() => {
+          panel.classList.remove('is-snapping-back');
+        }, 190);
+      }
+    };
+
+    const onStart = (e: Event) => {
+      if (this.selectedTechId) return;
+      dragging = true;
+      lastDy = 0;
+      startY = getClientY(e);
+      startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      panel.classList.remove('is-snapping-back');
+      panel.classList.add('is-dragging');
+      if (typeof window !== 'undefined') {
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onEnd);
+        window.addEventListener('pointercancel', onEnd);
+      }
+      handle.addEventListener('pointermove', onMove);
+      handle.addEventListener('pointerup', onEnd);
+      handle.addEventListener('pointercancel', onEnd);
+    };
+
+    handle.addEventListener('pointerdown', onStart);
+    this.dragCleanup = () => {
+      dragging = false;
+      detachWindowListeners();
+      handle.removeEventListener('pointerdown', onStart);
+    };
+  }
+
+  private bindEvents(vm: TechModalViewModel): void {
+    this.bindSwipeToClose();
 
     this.root
       .querySelector<HTMLButtonElement>('[data-action="back-to-buildings"]')
@@ -864,11 +893,12 @@ export class TechModal {
       });
     });
 
-    this.root
-      .querySelector<HTMLButtonElement>('[data-dismiss-preview]')
-      ?.addEventListener('click', () => {
+    const previewBackdrop = this.root.querySelector<HTMLElement>('[data-dismiss-preview-backdrop]');
+    previewBackdrop?.addEventListener('click', (e) => {
+      if (e.target === previewBackdrop) {
         this.dismissPreview();
-      });
+      }
+    });
 
     const confirmBtn = this.root.querySelector<HTMLButtonElement>('[data-confirm-research]');
     confirmBtn?.addEventListener('click', () => {

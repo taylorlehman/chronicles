@@ -265,10 +265,10 @@ describe('EL-25: Watchtower stays full vivid color (no gray ghost) when unavaila
       actedThisTurn: true,
     });
     expect(drake.isStationaryStructure).toBe(false);
+    expect(drake.isFlying).toBe(true);
     expect(drake.baseDiscMat.opacity).toBeLessThan(1);
-    expect(drake.bodyMaterials[1].material.color.getHex()).not.toBe(
-      drake.bodyMaterials[1].originalColor.getHex(),
-    );
+    expect(drake.spriteMat.color.getHex()).not.toBe(0xffffff);
+    expect(drake.spriteMat.opacity).toBeLessThan(1);
   });
 
   it('keeps Watchtower WorldBadges HP pill crisp (never .exhausted) when idle with no targets in range', () => {

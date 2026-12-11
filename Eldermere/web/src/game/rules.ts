@@ -149,8 +149,8 @@ export function getUnitCost(state: GameState, playerId: PlayerId, unitType: Unit
   if (unitType === 'catapult' && hasTech(player, 'orcs_siege')) {
     cost = Math.max(2, cost - 1);
   }
-  // Age III Ironblood Berserkers arrive at a fierce war discount (4★)
-  if (unitType === 'uruk_berserker' && hasTech(player, 'orcs_uruk_breeding')) {
+  // Age III Ashen Horde discounts Ironblood Berserkers to 4★
+  if (unitType === 'uruk_berserker' && hasTech(player, 'orcs_ashen_horde')) {
     cost = Math.max(2, cost - 1);
   }
   return cost;
@@ -179,6 +179,9 @@ export function getUnitTrainMaxHp(
   if (unitType === 'rider' && hasTech(player, 'orcs_pack_fury')) {
     maxHp += 3;
   }
+  if (unitType === 'uruk_berserker' && hasTech(player, 'orcs_ashen_horde')) {
+    maxHp += 3;
+  }
   if (
     (unitType === 'ironbreaker' || unitType === 'defender') &&
     hasTech(player, 'dwarves_runic_plate')
@@ -195,9 +198,6 @@ export function getCityUnitCap(state: GameState, city: City): number {
   const owner = getPlayer(state, city.ownerId);
   let cap = Math.min(4, city.level + 1) + city.parks;
   if (owner && hasTech(owner, 'humans_stewards_charter') && city.level >= 3) {
-    cap += 1;
-  }
-  if (owner && hasTech(owner, 'orcs_spoils_mastery')) {
     cap += 1;
   }
   return cap;

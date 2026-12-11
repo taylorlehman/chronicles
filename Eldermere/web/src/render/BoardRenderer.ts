@@ -1616,20 +1616,20 @@ export class BoardRenderer {
 
       if (!this.animatingUnitIds.has(id)) {
         const isTower = Boolean(built.flameMesh);
-        const isDragon = Boolean(built.wingLeft && built.wingRight);
+        const isDragon = Boolean(built.isFlying || (built.wingLeft && built.wingRight));
 
         if (meta?.isHumanOwner) {
           if (meta.exhausted) {
-            // Acted units stay still like stone figurines (dragons keep a very gentle glide)
+            // Acted units stay still like stone figurines (dragons keep a very gentle hover glide)
             built.bodyGroup.position.y = isDragon
-              ? 0.055 + Math.sin(elapsed * 2.0 + phase) * 0.025
+              ? 0.055 + Math.sin(elapsed * 2.0 + phase) * 0.032
               : 0.055;
           } else {
             // Ready human units: lively vertical bounce (watchtower stays firmly planted!)
             built.bodyGroup.position.y = isTower
               ? 0.055
               : isDragon
-                ? 0.055 + Math.sin(elapsed * 3.2 + phase) * 0.09
+                ? 0.055 + Math.sin(elapsed * 2.8 + phase) * 0.095
                 : 0.055 + Math.sin(elapsed * 3.4 + phase) * 0.045;
             if (built.readyRing.visible) {
               const isSpecial = meta.canCapture || meta.canExploreRuins;

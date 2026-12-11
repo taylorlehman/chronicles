@@ -349,17 +349,15 @@ describe('AoE2-style Unified Civ Guide & Trait Glossary', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     titleScreen.destroy();
 
-    // 2. Codex entry point (TechModal header "Civ Guide" -> ← Codex back pill)
+    // 2. Codex header stays minimal (no Civ Guide button), while FactionDossierModal still supports codex origin cleanly
     const codexContainer = new MockElement();
     const techModal = new TechModal(codexContainer as unknown as HTMLElement, {
       onResearch: vi.fn(),
-      onOpenCivGuide: (faction) => {
-        modal.open({ humanPlayer: human, allPlayers: state.players, origin: 'codex' }, faction);
-      },
       onClose: vi.fn(),
     });
     techModal.open({ player: human, cityCount: 1, isHumanTurn: true, state });
-    codexContainer.children[0].querySelector('[data-action="open-civ-guide"]')!.dispatch('click');
+    expect(codexContainer.children[0].querySelector('[data-action="open-civ-guide"]')).toBeNull();
+    modal.open({ humanPlayer: human, allPlayers: state.players, origin: 'codex' }, human.faction);
     expect(modal.isOpen()).toBe(true);
     expect(modal.getOrigin()).toBe('codex');
     expect(modal.getActiveFaction()).toBe('elves');
