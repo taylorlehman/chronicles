@@ -52,7 +52,7 @@ export function getHarvestCost(
   if (
     player &&
     (resource === 'ore' || resource === 'mithril') &&
-    hasTech(player, 'dwarves_quarry')
+    hasTech(player, 'dwarves_ore_delving')
   ) {
     return Math.max(1, HARVEST_COST - 1);
   }
@@ -60,23 +60,11 @@ export function getHarvestCost(
 }
 
 export function getImprovementCost(
-  state: GameState,
-  playerId: PlayerId,
+  _state: GameState,
+  _playerId: PlayerId,
   improvement: ImprovementType,
 ): number {
-  let cost = IMPROVEMENT_DEFINITIONS[improvement].cost;
-  const player = getPlayer(state, playerId);
-  if (!player) return cost;
-  if (improvement === 'farm' && hasTech(player, 'humans_granaries')) {
-    cost = Math.max(1, cost - 1);
-  } else if (improvement === 'foundry' && hasTech(player, 'orcs_war_forges')) {
-    cost = Math.max(1, cost - 1);
-  } else if (improvement === 'sanctuary' && hasTech(player, 'elves_silver_groves')) {
-    cost = Math.max(1, cost - 1);
-  } else if (improvement === 'homestead' && hasTech(player, 'dwarves_hall_vaults')) {
-    cost = Math.max(1, cost - 1);
-  }
-  return cost;
+  return IMPROVEMENT_DEFINITIONS[improvement].cost;
 }
 
 export function getRoadCost(state: GameState, playerId: PlayerId): number {
@@ -87,11 +75,7 @@ export function getRoadCost(state: GameState, playerId: PlayerId): number {
   return ROAD_COST;
 }
 
-export function getPlantWoodsCost(state: GameState, playerId: PlayerId): number {
-  const player = getPlayer(state, playerId);
-  if (player && hasTech(player, 'elves_starlight_wards')) {
-    return Math.max(1, PLANT_WOODS_COST - 1);
-  }
+export function getPlantWoodsCost(_state: GameState, _playerId: PlayerId): number {
   return PLANT_WOODS_COST;
 }
 
@@ -177,12 +161,6 @@ export function getUnitCost(state: GameState, playerId: PlayerId, unitType: Unit
   if (unitType === 'catapult' && hasTech(player, 'orcs_siege')) {
     cost = Math.max(2, cost - 1);
   }
-  if (unitType === 'catapult' && hasTech(player, 'dwarves_arsenal')) {
-    cost = Math.max(2, cost - 1);
-  }
-  if (unitType === 'uruk_berserker' && hasTech(player, 'orcs_ashen_horde')) {
-    cost = Math.max(2, cost - 1);
-  }
   return cost;
 }
 
@@ -202,24 +180,18 @@ export function getUnitTrainMaxHp(
   }
   if (
     (unitType === 'rider' || unitType === 'rohirrim_knight') &&
-    hasTech(player, 'humans_sunmark_zenith')
+    hasTech(player, 'humans_sunmark_charge')
   ) {
     maxHp += 3;
   }
-  if (unitType === 'uruk_berserker' && hasTech(player, 'orcs_ashen_horde')) {
-    maxHp += 3;
-  }
-  if (unitType === 'elven_sentinel' && hasTech(player, 'elves_starlight_zenith')) {
+  if (unitType === 'rider' && hasTech(player, 'orcs_pack_tactics')) {
     maxHp += 3;
   }
   if (
     (unitType === 'ironbreaker' || unitType === 'defender') &&
-    hasTech(player, 'dwarves_runic_phalanx')
+    hasTech(player, 'dwarves_runic_plate')
   ) {
-    maxHp += 4;
-  }
-  if (unitType === 'catapult' && hasTech(player, 'dwarves_arsenal')) {
-    maxHp += 5;
+    maxHp += 3;
   }
   return maxHp;
 }
@@ -228,16 +200,6 @@ export function getCityUnitCap(state: GameState, city: City): number {
   const owner = getPlayer(state, city.ownerId);
   let cap = Math.min(4, city.level + 1) + city.parks;
   if (owner && hasTech(owner, 'orcs_spoils_mastery')) {
-    cap += 1;
-  }
-  if (
-    owner &&
-    city.level >= 4 &&
-    (hasTech(owner, 'humans_arsenal') ||
-      hasTech(owner, 'orcs_arsenal') ||
-      hasTech(owner, 'elves_arsenal') ||
-      hasTech(owner, 'dwarves_arsenal'))
-  ) {
     cap += 1;
   }
   return cap;
@@ -465,7 +427,7 @@ export function getCityFestivalOption(state: GameState, cityId: string): ActionO
   };
 }
 
-export const AGE_THRESHOLDS: Record<PlayerAge, number> = { 1: 0, 2: 3, 3: 6 };
+export const AGE_THRESHOLDS: Record<PlayerAge, number> = { 1: 0, 2: 4, 3: 8 };
 export const AGE_ROMAN: Record<PlayerAge, string> = { 1: 'I', 2: 'II', 3: 'III' };
 
 export function getPlayerAge(player: PlayerState): PlayerAge {
@@ -512,7 +474,9 @@ export function getTechCost(state: GameState, playerId: PlayerId, techId: TechId
   if (!player || !tech) return 999;
 
   const cityCount = Math.max(1, getPlayerCities(state, playerId).length);
-  let cost = 3 + tech.tier * cityCount;
+  const baseByAge = tech.age === 1 ? 2 : tech.age === 2 ? 4 : 6;
+  const perCity = tech.age === 1 ? 1 : tech.age === 2 ? 1.5 : 2;
+  let cost = Math.floor(baseByAge + perCity * cityCount);
 
   // EL-09: Elves Starlight Wisdom discounts all future Codex skills by -1★ (min 2★)
   if (hasTech(player, 'elves_elven_lore')) {
@@ -713,13 +677,6 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
   let bastionWallBonus = 0;
   let quarryBonus = 0;
   let charterBonus = 0;
-  let lv3CivicBonus = 0;
-
-  const hasLv3CivicBonus =
-    hasTech(player, 'humans_granaries') ||
-    hasTech(player, 'orcs_tribute_pits') ||
-    hasTech(player, 'elves_starlight_wards') ||
-    hasTech(player, 'dwarves_hall_vaults');
 
   for (const city of ownedCities) {
     if (isCityBesieged(state, city)) continue;
@@ -746,25 +703,17 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
     if (hasTech(player, 'dwarves_quarry') && city.level >= 2 && quarryBonus < 3) {
       quarryBonus += 1;
     }
-
-    // Mid-tier Economy Tree bonuses (Granaries / Ashland Tribute / Wards / Hall Vaults):
-    // Lv 3+ cities earn +1★/turn (capped at +3★ empire-wide)
-    if (hasLv3CivicBonus && city.level >= 3 && lv3CivicBonus < 3) {
-      lv3CivicBonus += 1;
-    }
   }
 
-  income += bastionWallBonus + quarryBonus + charterBonus + lv3CivicBonus;
+  income += bastionWallBonus + quarryBonus + charterBonus;
 
   // Tile-based city income with gentle late-game parity caps (~45–55★/turn across all 4 civs)
   if (unbesiegedCityIds.size > 0) {
     const isElves = player.faction === 'elves';
     const hasMilling = hasTech(player, 'humans_milling');
-    const hasOrcWarForges = hasTech(player, 'orcs_war_forges');
-    const hasOrcFurnaces = hasTech(player, 'orcs_furnaces');
     const hasSilverGroves = hasTech(player, 'elves_silver_groves');
     const hasGoldenSanctum = hasTech(player, 'elves_golden_sanctum');
-    const hasHeartOfDeep = hasTech(player, 'dwarves_heart_of_deep');
+    const hasDeepVaults = hasTech(player, 'dwarves_deep_vaults');
     const woodsByCity: Record<string, number> = {};
     let foundryStars = 0;
     let mineForgeStars = 0;
@@ -786,13 +735,11 @@ export function calculatePlayerIncome(state: GameState, playerId: PlayerId): num
         const baseGold = IMPROVEMENT_DEFINITIONS[tile.improvement].goldPerTurn;
 
         if (tile.improvement === 'foundry') {
-          foundryStars += baseGold + (hasOrcFurnaces ? 1 : 0);
-        } else if (tile.improvement === 'slag_pit') {
-          foundryStars += baseGold + (hasOrcWarForges ? 1 : 0);
+          foundryStars += baseGold;
         } else if (tile.improvement === 'mine') {
-          mineForgeStars += baseGold + (hasHeartOfDeep ? 1 : 0);
+          mineForgeStars += baseGold + (hasDeepVaults ? 1 : 0);
         } else if (tile.improvement === 'great_forge') {
-          if (hasHeartOfDeep) mineForgeStars += 1;
+          if (hasDeepVaults) mineForgeStars += 1;
         } else {
           income += baseGold;
         }
@@ -935,9 +882,9 @@ export function getValidMoves(state: GameState, unitId: string): Coord[] {
   if (owner.faction === 'humans' && startTile.hasRoad) {
     maxMp += 1;
   }
-  // Humans Crown Watchtowers (Age III): Riders & Sunmark Knights travel 1 tile farther
+  // Humans Charge of Sunmark (Age III): Riders & Sunmark Knights travel 1 tile farther
   if (
-    hasTech(owner, 'humans_sunmark_zenith') &&
+    hasTech(owner, 'humans_sunmark_charge') &&
     (unit.type === 'rider' || unit.type === 'rohirrim_knight')
   ) {
     maxMp += 1;
@@ -1362,10 +1309,8 @@ export function getTileActionOptions(
         const extraGold =
           def.goldPerTurn +
           adjFarmsForWindmill +
-          (imp === 'mine' && hasTech(player, 'dwarves_heart_of_deep') ? 1 : 0) +
-          (imp === 'great_forge' && hasTech(player, 'dwarves_heart_of_deep') ? 1 : 0) +
-          (imp === 'foundry' && hasTech(player, 'orcs_furnaces') ? 1 : 0) +
-          (imp === 'slag_pit' && hasTech(player, 'orcs_war_forges') ? 1 : 0) +
+          (imp === 'mine' && hasTech(player, 'dwarves_deep_vaults') ? 1 : 0) +
+          (imp === 'great_forge' && hasTech(player, 'dwarves_deep_vaults') ? 1 : 0) +
           (imp === 'sanctuary' && hasTech(player, 'elves_golden_sanctum') ? 1 : 0);
         const descParts: string[] = [];
         if (popGain > 0) descParts.push(`+${popGain} city growth`);

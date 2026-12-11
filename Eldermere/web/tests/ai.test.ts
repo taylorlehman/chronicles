@@ -75,17 +75,19 @@ describe('Rules-Based AI (src/ai)', () => {
       seed: 101,
     });
     const player = state.players[0];
-    // Give Humans Age I & Age II techs + gold so Age III skills are the next step
+    // Give Humans 8 Age I & Age II techs + gold so Age III skills are the next step
     player.techs.push(
-      'humans_foraging',
+      'humans_berries',
+      'humans_hunting',
       'humans_roads',
-      'humans_arms',
+      'humans_archers',
+      'humans_defenders',
       'humans_farming',
       'humans_bastion_walls',
       'humans_chivalry',
       'humans_siege',
     );
-    player.gold = 25;
+    player.gold = 30;
 
     const plan = planAITurn(state, player.id, 'hard', {
       config: { ...DIFFICULTY_CONFIGS.hard, techResearchChance: 1.0 },
@@ -93,10 +95,11 @@ describe('Rules-Based AI (src/ai)', () => {
     const researchedT3 = plan.some(
       (a) =>
         a.type === 'RESEARCH_TECH' &&
-        (a.techId === 'humans_sunmark_zenith' ||
-          a.techId === 'humans_civic_zenith' ||
+        (a.techId === 'humans_watchtower_power' ||
+          a.techId === 'humans_festivals' ||
           a.techId === 'humans_milling' ||
-          a.techId === 'humans_arsenal'),
+          a.techId === 'humans_sunmark_charge' ||
+          a.techId === 'humans_veteran_armory'),
     );
     expect(researchedT3).toBe(true);
   });

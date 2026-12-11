@@ -300,16 +300,20 @@ export function scoreTech(
     score += 12 + ctx.ownCities.length * 6 + ctx.enemyUnits.length * 3;
   } else if (techId === 'dwarves_great_forges') {
     score += ctx.ownCities.length * 6;
-  } else if (
-    techId === 'humans_granaries' ||
-    techId === 'humans_stewards_charter' ||
-    techId === 'orcs_tribute_pits' ||
-    techId === 'elves_starlight_wards' ||
-    techId === 'dwarves_hall_vaults'
-  ) {
+  } else if (techId === 'humans_stewards_charter') {
     score += ctx.ownCities.filter((c) => c.level >= 3).length * 7 + 8;
-  } else if (techId === 'orcs_war_forges' || techId === 'elves_silver_groves') {
+  } else if (techId === 'elves_silver_groves') {
     score += ctx.ownCities.length * 6 + 6;
+  } else if (
+    techId === 'humans_longbows' ||
+    techId === 'orcs_black_arrows' ||
+    techId === 'dwarves_bolt_smiths'
+  ) {
+    const archers = ctx.ownUnits.filter((u) => u.type === 'archer').length;
+    score += archers * 6 + 6;
+  } else if (techId === 'orcs_pack_tactics' || techId === 'dwarves_horned_charge') {
+    const riders = ctx.ownUnits.filter((u) => u.type === 'rider').length;
+    score += riders * 6 + 6;
   }
 
   // Prerequisite-climb value: once a healthy standing army exists, gently reward stepping stones
@@ -337,29 +341,20 @@ export function scoreTech(
 
   // Age III strategic bonuses
   if (tech.tier === 3) {
-    score += 20;
+    score += 18;
     if (techId === 'humans_milling') {
       score += ctx.ownCities.length * 6;
-    } else if (techId === 'humans_sunmark_zenith') {
+    } else if (techId === 'humans_sunmark_charge') {
       const cavCount = ctx.ownUnits.filter(
         (u) => u.type === 'rider' || u.type === 'rohirrim_knight',
       ).length;
       score += cavCount * 6 + 10;
-    } else if (techId === 'orcs_ashen_horde') {
-      score += ctx.ownUnits.length * 4 + 12;
-    } else if (
-      techId === 'elves_golden_sanctum' ||
-      techId === 'dwarves_heart_of_deep' ||
-      techId === 'orcs_furnaces'
-    ) {
+    } else if (techId === 'elves_golden_sanctum' || techId === 'dwarves_deep_vaults') {
       score += ctx.ownCities.length * 6;
     } else if (
-      techId === 'elves_starlight_zenith' ||
-      techId === 'dwarves_runic_phalanx' ||
-      techId === 'dwarves_arsenal' ||
-      techId === 'humans_arsenal' ||
-      techId === 'orcs_arsenal' ||
-      techId === 'elves_arsenal'
+      techId === 'elves_star_bows' ||
+      techId === 'elves_wind_riders' ||
+      techId === 'dwarves_runic_plate'
     ) {
       score += ctx.ownUnits.length * 4;
     } else if (tech.unlocksFestival || tech.unlocksVeteranPromotion) {
@@ -419,14 +414,8 @@ export function scoreTileAction(
     }
     if (
       (action.improvement === 'mine' || action.improvement === 'great_forge') &&
-      ctx.player.techs.includes('dwarves_heart_of_deep')
+      ctx.player.techs.includes('dwarves_deep_vaults')
     ) {
-      impGold += 1;
-    }
-    if (action.improvement === 'foundry' && ctx.player.techs.includes('orcs_furnaces')) {
-      impGold += 1;
-    }
-    if (action.improvement === 'slag_pit' && ctx.player.techs.includes('orcs_war_forges')) {
       impGold += 1;
     }
     if (action.improvement === 'sanctuary' && ctx.player.techs.includes('elves_golden_sanctum')) {

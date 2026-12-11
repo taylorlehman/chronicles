@@ -277,20 +277,22 @@ describe('AI tactics', () => {
       const state = createGame({ humanFaction: 'dwarves', difficulty: diff, mapSize: 16, maxTurns: 0, seed: 13 });
       state.turn = 24;
       const dw = state.players[0];
-      // Age III WITHOUT dwarves_runic_phalanx must NOT cast USE_SUPERPOWER
+      // Age III WITHOUT dwarves_fire_drake_power must NOT cast USE_SUPERPOWER
       dw.techs.push(
-        'dwarves_foraging',
+        'dwarves_berries',
+        'dwarves_ore_delving',
         'dwarves_quarry',
+        'dwarves_archers',
+        'dwarves_ram_riders',
         'dwarves_mining',
-        'dwarves_great_forges',
         'dwarves_ironbreakers',
       );
       dw.gold = 0; // prevent buying superpower tech during this turn check
       const lockedPlan = planAITurn(state, dw.id, diff);
       expect(lockedPlan.some((a) => a.type === 'USE_SUPERPOWER')).toBe(false);
 
-      // Once dwarves_runic_phalanx is owned -> AI casts USE_SUPERPOWER for 0★
-      dw.techs.push('dwarves_runic_phalanx');
+      // Once dwarves_fire_drake_power is owned -> AI casts USE_SUPERPOWER for 0★
+      dw.techs.push('dwarves_fire_drake_power');
       const plan = planAITurn(state, dw.id, diff);
       expect(plan.some((a) => a.type === 'USE_SUPERPOWER')).toBe(true);
     }

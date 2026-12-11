@@ -295,17 +295,21 @@ describe('Eldermere Do Next: EL-03, EL-13, EL-14', () => {
         expect(initialMesh.userData.cityArtTier).toBe(1);
         expect(initialMesh.getObjectByName(`city_card_pivot_${faction}_t1`)).toBeDefined();
 
-        // Humans, Orcs, and Elves research Foraging before harvesting tutorial berries/game
+        // All 4 factions unlock their standalone Age I harvest tech before harvesting tutorial resources
         let state = initState;
-        const foragingTechByFaction: Partial<Record<FactionId, 'humans_foraging' | 'orcs_foraging' | 'elves_foraging'>> = {
-          humans: 'humans_foraging',
-          orcs: 'orcs_foraging',
-          elves: 'elves_foraging',
+        const harvestTechByFaction: Record<
+          FactionId,
+          'humans_berries' | 'orcs_berries' | 'elves_berries' | 'dwarves_ore_delving'
+        > = {
+          humans: 'humans_berries',
+          orcs: 'orcs_berries',
+          elves: 'elves_berries',
+          dwarves: 'dwarves_ore_delving',
         };
-        const foragingTech = foragingTechByFaction[faction];
-        if (foragingTech) {
-          state = applyAction(state, { type: 'RESEARCH_TECH', techId: foragingTech }).state;
-        }
+        state = applyAction(state, {
+          type: 'RESEARCH_TECH',
+          techId: harvestTechByFaction[faction],
+        }).state;
         state = applyAction(state, { type: 'HARVEST_TILE', coord: scenario.resourceCoords[0] }).state;
         state = applyAction(state, { type: 'HARVEST_TILE', coord: scenario.resourceCoords[1] }).state;
 

@@ -128,9 +128,14 @@ export const HUMANS_TUTORIAL_STEP_ORDER: readonly TutorialStepId[] = [
   'end_turn',
 ];
 
-/** True for factions whose tutorial unlocks Foraging in Step 3 before harvesting berries/game in Step 4. */
+/** True for factions whose tutorial unlocks resource harvesting in Step 3 before harvesting in Step 4. */
 export function tutorialLearnsForagingFirst(faction?: FactionId): boolean {
-  return faction === 'humans' || faction === 'orcs' || faction === 'elves';
+  return (
+    faction === 'humans' ||
+    faction === 'orcs' ||
+    faction === 'elves' ||
+    faction === 'dwarves'
+  );
 }
 
 /** Returns the faction-specific 9-step tutorial progression order. */
@@ -559,11 +564,19 @@ export class TutorialController {
         return 'Splendidly struck! Tap the glowing <strong>Claim</strong> button below to raise your banner over your second city.';
       case 'codex': {
         const techName = this.context.targetTechName;
+        const resourceWord =
+          this.context.resourceThumbKey === 'ore'
+            ? 'ore veins'
+            : this.context.resourceThumbKey === 'mithril'
+              ? 'mithril veins'
+              : this.context.resourceThumbKey === 'game'
+                ? 'wild game'
+                : 'berries';
         if (tutorialLearnsForagingFirst(this.context.faction)) {
           if (techName) {
-            return `Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong> to harvest berries and advance toward Age II.`;
+            return `Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong> to harvest ${resourceWord} and advance toward Age II.`;
           }
-          return 'Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and learn <strong>Foraging</strong> to harvest berries and advance toward Age II.';
+          return `Knowledge unlocks resources and new Ages! Tap <strong>Codex</strong> below and learn a harvest skill to gather ${resourceWord} and advance toward Age II.`;
         }
         if (techName) {
           return `Knowledge unlocks new Ages! Tap <strong>Codex</strong> below and research <strong>“${esc(techName)}”</strong> to advance toward Age II.`;

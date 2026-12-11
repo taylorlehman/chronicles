@@ -101,19 +101,10 @@ function revealRadius(
   return revealed;
 }
 
-function getUnitVisionRadius(state: GameState, player: PlayerState, x: number, y: number): number {
+function getUnitVisionRadius(state: GameState, _player: PlayerState, x: number, y: number): number {
   const tile = getTile(state, x, y);
   if (!tile) return 1;
-  let radius = 1;
-  if (tile.terrain === 'mountain') {
-    radius = 2;
-  } else if (
-    hasTech(player, 'elves_siege') &&
-    (tile.terrain === 'forest' || tile.terrain === 'ancient_woods')
-  ) {
-    radius = 2;
-  }
-  return radius;
+  return tile.terrain === 'mountain' ? 2 : 1;
 }
 
 function assignCityBorders(state: GameState, city: City): void {
@@ -277,7 +268,7 @@ function applyOrcScorchedEarth(
       ) {
         t.improvement = null;
         razedCount += 1;
-        plunderGold += hasTech(orcPlayer, 'orcs_tribute_pits')
+        plunderGold += hasTech(orcPlayer, 'orcs_spoils_mastery')
           ? ORC_SCORCH_PLUNDER_PER_BUILDING + 1
           : ORC_SCORCH_PLUNDER_PER_BUILDING;
       }
@@ -722,8 +713,8 @@ function handleStartOfTurn(state: GameState, player: PlayerState, events: GameEv
     }
   }
 
-  // Elves Golden Sanctum (Age III): friendly units heal +2 HP/turn passively inside friendly borders
-  if (hasTech(player, 'elves_golden_sanctum')) {
+  // Elves Woodland Grace (Age III): friendly units heal +2 HP/turn passively inside friendly borders
+  if (hasTech(player, 'elves_wind_riders')) {
     for (const u of Object.values(state.units)) {
       if (u.ownerId !== player.id || u.hp >= u.maxHp || healedUnitIds.has(u.id)) continue;
       const t = getTile(state, u.x, u.y);
@@ -1500,52 +1491,28 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
             city.hasWalls = true;
           }
         }
-      } else if (action.techId === 'elves_siege') {
-        const newlyRevealed: Coord[] = [];
-        for (const u of Object.values(next.units)) {
-          if (u.ownerId !== activePlayer.id) continue;
-          const t = getTile(next, u.x, u.y);
-          if (t && (t.terrain === 'forest' || t.terrain === 'ancient_woods')) {
-            const vision = getUnitVisionRadius(next, activePlayer, u.x, u.y);
-            newlyRevealed.push(...revealRadius(next, activePlayer, u.x, u.y, vision));
-          }
-        }
-        if (newlyRevealed.length > 0) {
-          events.push({
-            type: 'TILES_REVEALED',
-            playerId: activePlayer.id,
-            coords: newlyRevealed,
-          });
-        }
-      } else if (action.techId === 'humans_sunmark_zenith') {
+      } else if (action.techId === 'humans_sunmark_charge') {
         for (const u of Object.values(next.units)) {
           if (u.ownerId === activePlayer.id && (u.type === 'rider' || u.type === 'rohirrim_knight')) {
             u.maxHp += 3;
             u.hp += 3;
           }
         }
-      } else if (action.techId === 'orcs_ashen_horde') {
+      } else if (action.techId === 'orcs_pack_tactics') {
         for (const u of Object.values(next.units)) {
-          if (u.ownerId === activePlayer.id && u.type === 'uruk_berserker') {
+          if (u.ownerId === activePlayer.id && u.type === 'rider') {
             u.maxHp += 3;
             u.hp += 3;
           }
         }
-      } else if (action.techId === 'elves_starlight_zenith') {
-        for (const u of Object.values(next.units)) {
-          if (u.ownerId === activePlayer.id && u.type === 'elven_sentinel') {
-            u.maxHp += 3;
-            u.hp += 3;
-          }
-        }
-      } else if (action.techId === 'dwarves_runic_phalanx') {
+      } else if (action.techId === 'dwarves_runic_plate') {
         for (const u of Object.values(next.units)) {
           if (u.ownerId === activePlayer.id && (u.type === 'ironbreaker' || u.type === 'defender')) {
-            u.maxHp += 4;
-            u.hp += 4;
+            u.maxHp += 3;
+            u.hp += 3;
           }
         }
-      } else if (action.techId === 'dwarves_arsenal') {
+      } else if (action.techId === 'dwarves_siege') {
         for (const u of Object.values(next.units)) {
           if (u.ownerId === activePlayer.id && u.type === 'catapult') {
             u.maxHp += 5;

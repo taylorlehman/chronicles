@@ -70,11 +70,11 @@ const FACTION_TUTORIAL_RESOURCES: Record<FactionId, [ResourceSpec, ResourceSpec]
   ],
   orcs: [
     { terrain: 'plains', resource: 'berries' },
-    { terrain: 'forest', resource: 'game' },
+    { terrain: 'plains', resource: 'berries' },
   ],
   elves: [
     { terrain: 'ancient_woods', resource: 'berries' },
-    { terrain: 'forest', resource: 'game' },
+    { terrain: 'forest', resource: 'berries' },
   ],
   dwarves: [
     { terrain: 'mountain', resource: 'ore' },

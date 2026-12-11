@@ -62,6 +62,14 @@ export type TechSlot = 'root' | 'a' | 'b' | 'capstone';
 export type TechTrack = 'civic' | 'warfare';
 export type TechTab = 'economy' | 'warfare';
 
+export type CodexBuildingId =
+  | 'granary'
+  | 'mines'
+  | 'barracks'
+  | 'archery'
+  | 'stables'
+  | 'grand_hall';
+
 export interface TechTreeGroup {
   tab: TechTab;
   treeIndex: 0 | 1;
@@ -73,69 +81,102 @@ export interface TechTreeGroup {
 export type TechVisualAsset =
   | { kind: 'sprite'; path: string }
   | { kind: 'city'; path: string }
+  | { kind: 'thumb3d'; iconKey: string }
   | { kind: 'icon'; iconName: string };
 
+export interface CodexBuildingDefinition {
+  id: CodexBuildingId;
+  name: string;
+  subtitle: string;
+  order: 0 | 1 | 2 | 3 | 4 | 5;
+  visualByFaction: Record<FactionId, TechVisualAsset>;
+}
+
 export type TechId =
-  // Humans (14: 8 Economy [2 parallel 4-node trees] + 6 Warfare [2 parallel 3-node trees])
-  | 'humans_foraging'
+  // Humans (20 single-benefit techs across 6 buildings)
+  | 'humans_berries'
+  | 'humans_hunting'
+  | 'humans_homesteads'
   | 'humans_farming'
-  | 'humans_granaries'
   | 'humans_milling'
+  | 'humans_ore_delving'
   | 'humans_roads'
+  | 'humans_climbing'
   | 'humans_bastion_walls'
-  | 'humans_stewards_charter'
-  | 'humans_civic_zenith'
+  | 'humans_defenders'
+  | 'humans_veteran_armory'
+  | 'humans_archers'
+  | 'humans_longbows'
   | 'humans_riding'
   | 'humans_chivalry'
-  | 'humans_sunmark_zenith'
-  | 'humans_arms'
+  | 'humans_sunmark_charge'
   | 'humans_siege'
-  | 'humans_arsenal'
-  // Orcs (14: 8 Economy + 6 Warfare)
-  | 'orcs_foraging'
-  | 'orcs_spoils_mastery'
-  | 'orcs_tribute_pits'
-  | 'orcs_civic_zenith'
+  | 'humans_stewards_charter'
+  | 'humans_festivals'
+  | 'humans_watchtower_power'
+  // Orcs (20 single-benefit techs across 6 buildings)
+  | 'orcs_berries'
+  | 'orcs_hunting'
+  | 'orcs_homesteads'
+  | 'orcs_logging'
+  | 'orcs_ore_delving'
   | 'orcs_ash_kilns'
+  | 'orcs_climbing'
   | 'orcs_dark_forges'
-  | 'orcs_war_forges'
-  | 'orcs_furnaces'
   | 'orcs_pillage'
+  | 'orcs_defenders'
   | 'orcs_uruk_breeding'
-  | 'orcs_ashen_horde'
+  | 'orcs_veteran_armory'
+  | 'orcs_archers'
+  | 'orcs_black_arrows'
   | 'orcs_wargs'
+  | 'orcs_pack_tactics'
   | 'orcs_siege'
-  | 'orcs_arsenal'
-  // Elves (14: 8 Economy + 6 Warfare)
-  | 'elves_foraging'
+  | 'orcs_spoils_mastery'
+  | 'orcs_war_feasts'
+  | 'orcs_volcano_power'
+  // Elves (20 single-benefit techs across 6 buildings)
+  | 'elves_berries'
+  | 'elves_hunting'
+  | 'elves_homesteads'
   | 'elves_sanctuaries'
-  | 'elves_silver_groves'
   | 'elves_golden_sanctum'
+  | 'elves_ore_delving'
   | 'elves_tree_singing'
-  | 'elves_elven_lore'
-  | 'elves_starlight_wards'
-  | 'elves_civic_zenith'
+  | 'elves_climbing'
+  | 'elves_defenders'
+  | 'elves_veteran_armory'
   | 'elves_starlight_lore'
   | 'elves_sentinel_order'
-  | 'elves_starlight_zenith'
-  | 'elves_wardens'
+  | 'elves_star_bows'
+  | 'elves_riders'
+  | 'elves_wind_riders'
   | 'elves_siege'
-  | 'elves_arsenal'
-  // Dwarves (14: 8 Economy + 6 Warfare)
-  | 'dwarves_foraging'
-  | 'dwarves_stone_walls'
-  | 'dwarves_hall_vaults'
-  | 'dwarves_civic_zenith'
+  | 'elves_elven_lore'
+  | 'elves_silver_groves'
+  | 'elves_festivals'
+  | 'elves_eclipse_power'
+  // Dwarves (20 single-benefit techs across 6 buildings)
+  | 'dwarves_berries'
+  | 'dwarves_hunting'
+  | 'dwarves_homesteads'
+  | 'dwarves_ore_delving'
   | 'dwarves_quarry'
   | 'dwarves_mining'
   | 'dwarves_great_forges'
-  | 'dwarves_heart_of_deep'
+  | 'dwarves_deep_vaults'
   | 'dwarves_shield_delving'
   | 'dwarves_ironbreakers'
-  | 'dwarves_runic_phalanx'
-  | 'dwarves_crossbows_rams'
+  | 'dwarves_runic_plate'
+  | 'dwarves_veteran_armory'
+  | 'dwarves_archers'
+  | 'dwarves_bolt_smiths'
+  | 'dwarves_ram_riders'
+  | 'dwarves_horned_charge'
+  | 'dwarves_stone_walls'
   | 'dwarves_siege'
-  | 'dwarves_arsenal';
+  | 'dwarves_feast_halls'
+  | 'dwarves_fire_drake_power';
 
 export type CityRewardChoice =
   | 'workshop'
@@ -311,22 +352,24 @@ export interface UnitDefinition {
 export interface TechDefinition {
   id: TechId;
   faction: FactionId;
+  /** Codex campus building that houses this single-benefit technology. */
+  buildingId: CodexBuildingId;
+  /** Display order inside its Codex building (0-based). */
+  buildingOrder: number;
   pillar: string;
   pillarIndex: 0 | 1 | 2 | 3;
   tier: 1 | 2 | 3;
   age: 1 | 2 | 3;
   slotIndex: 0 | 1 | 2 | 3;
   track: TechTrack;
-  /** Top-level Codex tab ('economy' | 'warfare'). */
+  /** Top-level Codex tab ('economy' | 'warfare') kept for backwards compatibility. */
   tab: TechTab;
-  /** Stable parallel tree identifier within the tab (e.g. 'growth', 'treasury', 'arms', 'siege'). */
+  /** Building identifier mirrored onto treeId for backwards compatibility. */
   treeId: string;
-  /** Plain-English parallel tree header shown above each column in the 2-Tab Codex. */
+  /** Building title mirrored onto treeLabel for backwards compatibility. */
   treeLabel: string;
-  /** Left (0) or right (1) parallel tree column inside its tab. */
   treeIndex: 0 | 1;
-  /** Vertical step index within its parallel tree (0..3 for Economy, 0..2 for Warfare). */
-  treeOrder: 0 | 1 | 2 | 3;
+  treeOrder: number;
   isFactionSignature: boolean;
   slot: TechSlot;
   prerequisites: TechId[];

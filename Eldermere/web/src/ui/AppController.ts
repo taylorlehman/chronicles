@@ -2052,14 +2052,15 @@ export class AppController {
     const human = getPlayer(this.state, this.humanPlayerId);
     if (!human) return null;
 
-    const foragingByFaction: Partial<Record<FactionId, TechId>> = {
-      humans: 'humans_foraging',
-      orcs: 'orcs_foraging',
-      elves: 'elves_foraging',
+    const harvestTechByFaction: Record<FactionId, TechId> = {
+      humans: 'humans_berries',
+      orcs: 'orcs_berries',
+      elves: 'elves_berries',
+      dwarves: 'dwarves_ore_delving',
     };
-    const foragingTech = foragingByFaction[human.faction];
-    if (foragingTech && canResearchTech(this.state, human.id, foragingTech)) {
-      return foragingTech;
+    const harvestTech = harvestTechByFaction[human.faction];
+    if (harvestTech && canResearchTech(this.state, human.id, harvestTech)) {
+      return harvestTech;
     }
     const factionTechs = getFactionTechs(human.faction);
     const target =
@@ -3365,7 +3366,7 @@ export class AppController {
     const baseDef = UNIT_DEFINITIONS[unit.type];
     const roadBonus = baseDef.movement > 0 && owner.faction === 'humans' && tile?.hasRoad ? 1 : 0;
     const rohirrimBonus =
-      owner.techs.includes('humans_sunmark_zenith') &&
+      owner.techs.includes('humans_sunmark_charge') &&
       (unit.type === 'rider' || unit.type === 'rohirrim_knight')
         ? 1
         : 0;

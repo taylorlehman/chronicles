@@ -157,11 +157,11 @@ describe('Campaign Persistence & Guided Tutorial', () => {
         ['humans_gathering', 'humans_citadel_masonry', 'orcs_foraging', 'unknown_tech', 'humans_gathering'],
         'humans',
       ),
-    ).toEqual(['humans_riding', 'humans_foraging', 'humans_bastion_walls']);
+    ).toEqual(['humans_riding', 'humans_berries', 'humans_bastion_walls']);
 
     expect(
-      normalizePlayerTechs(['dwarves_delving', 'dwarves_khazad_forges', 'dwarves_deep_vaults'], 'dwarves'),
-    ).toEqual(['dwarves_shield_delving', 'dwarves_great_forges', 'dwarves_hall_vaults']);
+      normalizePlayerTechs(['dwarves_delving', 'dwarves_khazad_forges', 'dwarves_heart_of_deep'], 'dwarves'),
+    ).toEqual(['dwarves_shield_delving', 'dwarves_great_forges', 'dwarves_deep_vaults']);
 
     const state = createGame({
       humanFaction: 'dwarves',
