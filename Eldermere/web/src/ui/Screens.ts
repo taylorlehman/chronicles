@@ -17,7 +17,6 @@ import {
   getClaimedAchievementCount,
   getUnclaimedAchievementIds,
   isValidAchievementId,
-  type AchievementCategory,
   type AchievementDefinition,
   type AchievementId,
   type AchievementProfileV1,
@@ -203,21 +202,11 @@ const ATLAS_MAP_SIZES: ReadonlyArray<{ size: MapSize; label: string; tag: string
   { size: 18, label: '18×18', tag: 'Grand' },
 ];
 
-type AchievementFilter = 'all' | AchievementCategory;
-
 const ACHIEVEMENT_TIER_LABEL: Record<AchievementTier, string> = {
   bronze: 'Bronze',
   silver: 'Silver',
   gold: 'Gold',
   mythic: 'Mythic',
-};
-
-const ACHIEVEMENT_CATEGORY_LABEL: Record<AchievementCategory, string> = {
-  campaign: 'Campaign & Crown',
-  realms: 'Realm Victories',
-  atlas: 'Atlas & Maps',
-  codex: 'Codex & Economy',
-  mastery: 'Realm Mastery',
 };
 
 const CLAIM_BURST_SPARKS: ReadonlyArray<{
@@ -464,201 +453,147 @@ function formatAchievementProgressLabel(
   return `${current} / ${target}`;
 }
 
-function renderAccomplishmentsModalInnerHtml(
+function renderAchievementCardHtml(
+  def: AchievementDefinition,
   profile: AchievementProfileV1,
-  activeCategory: AchievementFilter = 'all',
-  justClaimedId: AchievementId | null = null,
+  justClaimedId: AchievementId | null,
 ): string {
-  const totalCount = ACHIEVEMENT_DEFINITIONS.length;
-  const claimedCount = getClaimedAchievementCount(profile);
-  const unclaimedIds = getUnclaimedAchievementIds(profile);
-  const unclaimedCount = unclaimedIds.length;
-  const masteryPct = totalCount > 0 ? Math.round((claimedCount / totalCount) * 100) : 0;
+  const status = getAchievementStatus(profile, def.id);
+  const progress = getAchievementProgress(profile, def.id);
+  const isJustClaimed = justClaimedId === def.id && status === 'claimed';
+  const pct =
+    progress.target > 0
+      ? Math.max(0, Math.min(100, Math.round((progress.current / progress.target) * 100)))
+      : 0;
 
-  const claimedByTier: Record<AchievementTier, number> = {
-    bronze: 0,
-    silver: 0,
-    gold: 0,
-    mythic: 0,
-  };
-  const totalByTier: Record<AchievementTier, number> = {
-    bronze: 0,
-    silver: 0,
-    gold: 0,
-    mythic: 0,
-  };
-  const unclaimedByCategory = new Set<AchievementCategory>();
+  const statusPipIcon =
+    status === 'claimed'
+      ? LWA_SVG.check
+      : status === 'unclaimed'
+        ? LWA_SVG.star4
+        : LWA_SVG.lock;
 
-  for (const def of ACHIEVEMENT_DEFINITIONS) {
-    totalByTier[def.tier] += 1;
-    const status = getAchievementStatus(profile, def.id);
-    if (status === 'claimed') {
-      claimedByTier[def.tier] += 1;
-    } else if (status === 'unclaimed') {
-      unclaimedByCategory.add(def.category);
-    }
-  }
-
-  const filterPillsHtml = [
+  const checklistHtml = def.checklist
+    ? `
+      <div class="lwa-acc-checklist">
+        ${def.checklist.items
+          .map((item) => {
+            const done =
+              status !== 'locked' || Boolean(progress.completedKeys?.includes(item.id));
+            const pipStyle = item.color ? ` style="--pip-color:${item.color};"` : '';
+            return `
+              <span class="lwa-acc-check-pip${done ? ' is-done' : ''}"${pipStyle}>
+                <span class="lwa-acc-check-dot" aria-hidden="true"></span>
+                <span>${esc(item.label)}</span>
+              </span>
+            `;
+          })
+          .join('')}
+      </div>
     `
-      <button
-        type="button"
-        class="lwa-acc-filter-pill${activeCategory === 'all' ? ' is-active' : ''}"
-        data-acc-filter="all"
-        aria-pressed="${activeCategory === 'all'}"
-      >
-        <span>All (${totalCount})</span>
-        ${unclaimedCount > 0 ? '<span class="lwa-acc-filter-dot" aria-hidden="true"></span>' : ''}
-      </button>
-    `,
-    ...ACHIEVEMENT_CATEGORIES.map((cat) => {
-      const active = activeCategory === cat.id;
-      const hasDot = unclaimedByCategory.has(cat.id);
-      return `
+    : '';
+
+  const footerHtml =
+    status === 'unclaimed'
+      ? `
+        <span class="lwa-acc-unclaimed-hint">Earned · Ready to Claim</span>
         <button
           type="button"
-          class="lwa-acc-filter-pill${active ? ' is-active' : ''}"
-          data-acc-filter="${cat.id}"
-          aria-pressed="${active}"
+          class="lwa-acc-claim-btn"
+          data-action="claim-achievement"
+          data-claim-id="${def.id}"
+          aria-label="Claim ${esc(def.title)}"
         >
-          <span>${esc(cat.label)}</span>
-          ${hasDot ? '<span class="lwa-acc-filter-dot" aria-hidden="true"></span>' : ''}
+          ${LWA_SVG.star4}
+          <span>Claim</span>
         </button>
-      `;
-    }),
-  ].join('');
-
-  const visibleDefs = ACHIEVEMENT_DEFINITIONS.filter(
-    (def) => activeCategory === 'all' || def.category === activeCategory,
-  );
-
-  // Sort unclaimed to the top, then claimed, then locked (preserving canonical order within each group)
-  const statusRank: Record<'unclaimed' | 'claimed' | 'locked', number> = {
-    unclaimed: 0,
-    claimed: 1,
-    locked: 2,
-  };
-  const sortedDefs = [...visibleDefs].sort((a, b) => {
-    const sa = statusRank[getAchievementStatus(profile, a.id)];
-    const sb = statusRank[getAchievementStatus(profile, b.id)];
-    return sa - sb;
-  });
-
-  const cardsHtml = sortedDefs
-    .map((def) => {
-      const status = getAchievementStatus(profile, def.id);
-      const progress = getAchievementProgress(profile, def.id);
-      const isJustClaimed = justClaimedId === def.id && status === 'claimed';
-      const pct =
-        progress.target > 0
-          ? Math.max(0, Math.min(100, Math.round((progress.current / progress.target) * 100)))
-          : 0;
-
-      const statusPipIcon =
-        status === 'claimed'
-          ? LWA_SVG.check
-          : status === 'unclaimed'
-            ? LWA_SVG.star4
-            : LWA_SVG.lock;
-
-      const checklistHtml = def.checklist
+      `
+      : status === 'claimed'
         ? `
-          <div class="lwa-acc-checklist">
-            ${def.checklist.items
-              .map((item) => {
-                const done =
-                  status !== 'locked' || Boolean(progress.completedKeys?.includes(item.id));
-                const pipStyle = item.color ? ` style="--pip-color:${item.color};"` : '';
-                return `
-                  <span class="lwa-acc-check-pip${done ? ' is-done' : ''}"${pipStyle}>
-                    <span class="lwa-acc-check-dot" aria-hidden="true"></span>
-                    <span>${esc(item.label)}</span>
-                  </span>
-                `;
-              })
-              .join('')}
-          </div>
+          <span class="lwa-acc-claimed-stamp">
+            ${LWA_SVG.check}
+            <span>Claimed</span>
+          </span>
         `
-        : '';
-
-      const footerHtml =
-        status === 'unclaimed'
-          ? `
-            <span class="lwa-acc-unclaimed-hint">Earned · Ready to Claim</span>
-            <button
-              type="button"
-              class="lwa-acc-claim-btn"
-              data-action="claim-achievement"
-              data-claim-id="${def.id}"
-              aria-label="Claim ${esc(def.title)}"
-            >
-              ${LWA_SVG.star4}
-              <span>Claim</span>
-            </button>
-          `
-          : status === 'claimed'
-            ? `
-              <span class="lwa-acc-claimed-stamp">
-                ${LWA_SVG.check}
-                <span>Claimed</span>
-              </span>
-            `
-            : `
-              <div class="lwa-acc-bar tabular-nums">
-                <div class="lwa-acc-bar-track">
-                  <div class="lwa-acc-bar-fill" style="width:${pct}%"></div>
-                </div>
-                <span>${esc(formatAchievementProgressLabel(def, progress.current, progress.target))}</span>
-              </div>
-            `;
-
-      return `
-        <article
-          class="lwa-acc-card is-${status}${isJustClaimed ? ' is-claiming' : ''}"
-          data-acc-card="${def.id}"
-          data-acc-status="${status}"
-          data-tier="${def.tier}"
-        >
-          ${isJustClaimed ? '<span class="lwa-acc-card-sheen" aria-hidden="true"></span>' : ''}
-          <div class="lwa-acc-medallion" data-tier="${def.tier}">
-            <img
-              class="lwa-acc-icon"
-              src="${publicAssetUrl(def.iconPath)}"
-              alt="${esc(def.title)}"
-              loading="lazy"
-              draggable="false"
-            />
-            <span class="lwa-acc-stone-veil" aria-hidden="true"></span>
-            <span class="lwa-acc-status-pip is-${status}" aria-hidden="true">
-              ${statusPipIcon}
-            </span>
-            ${isJustClaimed ? renderClaimBurstHtml() : ''}
-          </div>
-          <div class="lwa-acc-meta">
-            <div class="lwa-acc-row">
-              <span class="lwa-acc-cat">${esc(ACHIEVEMENT_CATEGORY_LABEL[def.category])}</span>
-              <span class="lwa-acc-tier" data-tier="${def.tier}">${esc(ACHIEVEMENT_TIER_LABEL[def.tier])}</span>
+        : `
+          <div class="lwa-acc-bar tabular-nums">
+            <div class="lwa-acc-bar-track">
+              <div class="lwa-acc-bar-fill" style="width:${pct}%"></div>
             </div>
-            <strong class="lwa-acc-name">${esc(def.title)}</strong>
-            <p class="lwa-acc-desc">${esc(def.description)}</p>
-            ${checklistHtml}
-            <div class="lwa-acc-foot">${footerHtml}</div>
+            <span>${esc(formatAchievementProgressLabel(def, progress.current, progress.target))}</span>
           </div>
-        </article>
-      `;
-    })
-    .join('');
+        `;
 
-  const tierTalliesHtml = (['bronze', 'silver', 'gold', 'mythic'] as const)
-    .map(
-      (tier) => `
-        <span class="lwa-acc-tier-tally tabular-nums">
-          <span class="lwa-acc-tier-dot" data-tier="${tier}" aria-hidden="true"></span>
-          <span>${ACHIEVEMENT_TIER_LABEL[tier]} ${claimedByTier[tier]}/${totalByTier[tier]}</span>
+  return `
+    <article
+      class="lwa-acc-card is-${status}${isJustClaimed ? ' is-claiming' : ''}"
+      data-acc-card="${def.id}"
+      data-acc-status="${status}"
+      data-tier="${def.tier}"
+    >
+      ${isJustClaimed ? '<span class="lwa-acc-card-sheen" aria-hidden="true"></span>' : ''}
+      <div class="lwa-acc-medallion" data-tier="${def.tier}">
+        <img
+          class="lwa-acc-icon"
+          src="${publicAssetUrl(def.iconPath)}"
+          alt="${esc(def.title)}"
+          loading="lazy"
+          draggable="false"
+        />
+        <span class="lwa-acc-stone-veil" aria-hidden="true"></span>
+        <span class="lwa-acc-status-pip is-${status}" aria-hidden="true">
+          ${statusPipIcon}
         </span>
-      `,
-    )
-    .join('');
+        ${isJustClaimed ? renderClaimBurstHtml() : ''}
+      </div>
+      <div class="lwa-acc-meta">
+        <div class="lwa-acc-row">
+          <strong class="lwa-acc-name">${esc(def.title)}</strong>
+          <span class="lwa-acc-tier" data-tier="${def.tier}">${esc(ACHIEVEMENT_TIER_LABEL[def.tier])}</span>
+        </div>
+        <p class="lwa-acc-desc">${esc(def.description)}</p>
+        ${checklistHtml}
+        <div class="lwa-acc-foot">${footerHtml}</div>
+      </div>
+    </article>
+  `;
+}
+
+function renderAccomplishmentsModalInnerHtml(
+  profile: AchievementProfileV1,
+  justClaimedId: AchievementId | null = null,
+): string {
+  const sectionsHtml = ACHIEVEMENT_CATEGORIES.map((cat) => {
+    const defs = ACHIEVEMENT_DEFINITIONS.filter((def) => def.category === cat.id);
+    let claimedInCat = 0;
+    let unclaimedInCat = 0;
+    for (const def of defs) {
+      const status = getAchievementStatus(profile, def.id);
+      if (status === 'claimed') claimedInCat += 1;
+      else if (status === 'unclaimed') unclaimedInCat += 1;
+    }
+
+    const cardsHtml = defs
+      .map((def) => renderAchievementCardHtml(def, profile, justClaimedId))
+      .join('');
+
+    return `
+      <section class="lwa-acc-section" data-acc-section="${cat.id}">
+        <header class="lwa-acc-section-head">
+          <h4 class="lwa-acc-section-title">${esc(cat.label)}</h4>
+          <div class="lwa-acc-section-meta tabular-nums">
+            ${
+              unclaimedInCat > 0
+                ? `<span class="lwa-acc-section-ready">+${unclaimedInCat}</span>`
+                : ''
+            }
+            <span class="lwa-acc-section-count">${claimedInCat} / ${defs.length}</span>
+          </div>
+        </header>
+        <div class="lwa-acc-section-list">${cardsHtml}</div>
+      </section>
+    `;
+  }).join('');
 
   return `
     <div class="lwa-modal-panel" data-accomplishments-panel="true">
@@ -678,32 +613,7 @@ function renderAccomplishmentsModalInnerHtml(
         </button>
       </div>
       <div class="lwa-modal-body" data-accomplishments-body="true">
-        <div class="lwa-acc-banner">
-          <div class="lwa-acc-banner-top">
-            <div>
-              <strong>Chronicle Mastery · ${masteryPct}% Complete</strong>
-              <p>Earn gilded medallions across all four realms, five maps, and Age III wonders.</p>
-            </div>
-            <div class="lwa-acc-banner-pills tabular-nums">
-              ${
-                unclaimedCount > 0
-                  ? `<span class="lwa-acc-ready-pip" data-unclaimed-pill="true">${unclaimedCount} Ready to Claim</span>`
-                  : ''
-              }
-              <span class="lwa-acc-count-pip" data-claimed-pill="true">${claimedCount} / ${totalCount} Claimed</span>
-            </div>
-          </div>
-          <div class="lwa-acc-mastery-row">
-            <div class="lwa-acc-mastery-bar" role="progressbar" aria-valuenow="${claimedCount}" aria-valuemin="0" aria-valuemax="${totalCount}">
-              <div class="lwa-acc-mastery-fill" style="width:${masteryPct}%"></div>
-            </div>
-          </div>
-          <div class="lwa-acc-tier-tallies">${tierTalliesHtml}</div>
-        </div>
-        <div class="lwa-acc-filters" role="tablist" aria-label="Accomplishment Categories">
-          ${filterPillsHtml}
-        </div>
-        <div class="lwa-acc-grid">${cardsHtml}</div>
+        <div class="lwa-acc-list">${sectionsHtml}</div>
       </div>
     </div>
   `;
@@ -825,7 +735,6 @@ export class TitleScreen {
   private mapType: MapType = 'random';
   private savedCampaign: SavedCampaignSummary | null = null;
   private accomplishmentsOpen = false;
-  private accCategory: AchievementFilter = 'all';
   private lastClaimedId: AchievementId | null = null;
   private claimAnimTimer: ReturnType<typeof setTimeout> | null = null;
   private mapPickerOpen = false;
@@ -1444,7 +1353,7 @@ export class TitleScreen {
         aria-modal="true"
         aria-label="Star-Crown Accomplishments"
       >
-        ${renderAccomplishmentsModalInnerHtml(loadAchievementProfile(), this.accCategory, this.lastClaimedId)}
+        ${renderAccomplishmentsModalInnerHtml(loadAchievementProfile(), this.lastClaimedId)}
       </div>
     `;
 
@@ -1602,7 +1511,6 @@ export class TitleScreen {
     const profile = profileOverride ?? loadAchievementProfile();
     modalEl.innerHTML = renderAccomplishmentsModalInnerHtml(
       profile,
-      this.accCategory,
       this.lastClaimedId,
     );
     const nextBody = modalEl.querySelector<HTMLElement>('[data-accomplishments-body]');
@@ -1621,20 +1529,6 @@ export class TitleScreen {
       ?.addEventListener('click', () => {
         this.closeAccomplishments(true);
       });
-
-    modalEl.querySelectorAll<HTMLButtonElement>('[data-acc-filter]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const filter = btn.dataset.accFilter as AchievementFilter | undefined;
-        if (!filter || filter === this.accCategory) return;
-        this.accCategory = filter;
-        this.lastClaimedId = null;
-        this.renderAccomplishmentsModal();
-        triggerAndroidHaptic('tap');
-        if (!audioManager.isMuted()) {
-          audioManager.playSfx((ctx) => playUiTap(ctx));
-        }
-      });
-    });
 
     modalEl
       .querySelectorAll<HTMLButtonElement>('[data-action="claim-achievement"]')

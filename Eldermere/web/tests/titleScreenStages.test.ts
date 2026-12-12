@@ -668,32 +668,36 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     expect(trophyBadge.classList.contains('is-unclaimed')).toBe(true);
     expect(trophyBadge.textContent).toBe('+2');
 
-    // Open Accomplishments Chronicle Hall -> unclaimed cards float to top with Claim buttons
+    // Open Accomplishments Chronicle Hall -> single categorized list with no top summary banner or filter tabs
     trophyBtn.dispatch('click');
     expect(titleScreen.isAccomplishmentsOpen()).toBe(true);
     const accModal = root.querySelector('[data-accomplishments-modal]')!;
-    expect(accModal.innerHTML).toContain('2 Ready to Claim');
-    expect(accModal.innerHTML).toContain('0 / 28 Claimed');
+    expect(accModal.innerHTML).not.toContain('lwa-acc-banner');
+    expect(accModal.innerHTML).not.toContain('lwa-acc-filters');
+    expect(accModal.innerHTML).toContain('lwa-acc-list');
     expect(accModal.innerHTML).toContain('0% / 100%');
     expect(accModal.innerHTML).not.toContain('0% / 1%');
     expect(accModal.innerHTML).toContain('assets/achievements/first_crown.webp');
-    const firstCardIdx = accModal.innerHTML.indexOf('data-acc-card="first_crown"');
-    const lockedCardIdx = accModal.innerHTML.indexOf('data-acc-card="ruins_seeker"');
-    expect(firstCardIdx).toBeGreaterThan(-1);
-    expect(firstCardIdx).toBeLessThan(lockedCardIdx);
 
-    // Category filter pill narrows visible cards cleanly
-    accModal.querySelector('[data-acc-filter="realms"]')!.dispatch('click');
-    expect(accModal.innerHTML).toContain('data-acc-card="win_humans"');
-    expect(accModal.innerHTML).not.toContain('data-acc-card="first_crown"');
-    accModal.querySelector('[data-acc-filter="all"]')!.dispatch('click');
-    expect(accModal.innerHTML).toContain('data-acc-card="first_crown"');
+    // Exact 5 category headers from the Achievements proposal appear in order
+    const expectedHeaders = [
+      'Campaign &amp; Crown',
+      'Realm Victories',
+      'Cartographer of the Atlas',
+      'Codex, Economy &amp; Wonders',
+      'Tactics &amp; Realm Mastery',
+    ];
+    let prevHeaderIdx = -1;
+    for (const header of expectedHeaders) {
+      const idx = accModal.innerHTML.indexOf(header);
+      expect(idx).toBeGreaterThan(prevHeaderIdx);
+      prevHeaderIdx = idx;
+    }
 
-    // Claiming first_crown persists claimedAt, triggers burst celebration markup, updates header & trophy badge
+    // Claiming first_crown persists claimedAt, triggers burst celebration markup, updates section count & trophy badge
     accModal.querySelector('[data-claim-id="first_crown"]')!.dispatch('click');
     expect(loadAchievementProfile().unlocked.first_crown?.claimedAt).not.toBeNull();
-    expect(accModal.innerHTML).toContain('1 Ready to Claim');
-    expect(accModal.innerHTML).toContain('1 / 28 Claimed');
+    expect(accModal.innerHTML).toContain('1 / 5');
     expect(accModal.innerHTML).toContain('lwa-acc-burst-layer');
     expect(accModal.innerHTML).toContain('lwa-acc-card-sheen');
     expect(trophyBadge.textContent).toBe('+1');
@@ -701,6 +705,7 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     // Claiming second achievement transitions trophy badge to steady-state 2/28 rim counter
     accModal.querySelector('[data-claim-id="hard_sovereign"]')!.dispatch('click');
     expect(loadAchievementProfile().unlocked.hard_sovereign?.claimedAt).not.toBeNull();
+    expect(accModal.innerHTML).toContain('2 / 5');
     expect(trophyBtn.classList.contains('has-unclaimed')).toBe(false);
     expect(trophyRing.classList.contains('hidden')).toBe(true);
     expect(trophyBadge.classList.contains('is-count')).toBe(true);

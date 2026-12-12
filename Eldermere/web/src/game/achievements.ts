@@ -171,9 +171,9 @@ export interface EvaluateAchievementsResult {
 export const ACHIEVEMENT_CATEGORIES: readonly AchievementCategoryDefinition[] = [
   { id: 'campaign', label: 'Campaign & Crown' },
   { id: 'realms', label: 'Realm Victories' },
-  { id: 'atlas', label: 'Atlas & Maps' },
-  { id: 'codex', label: 'Codex & Economy' },
-  { id: 'mastery', label: 'Realm Mastery' },
+  { id: 'atlas', label: 'Cartographer of the Atlas' },
+  { id: 'codex', label: 'Codex, Economy & Wonders' },
+  { id: 'mastery', label: 'Tactics & Realm Mastery' },
 ] as const;
 
 const FACTION_CHECKLIST_ITEMS: readonly AchievementChecklistItem[] = [
