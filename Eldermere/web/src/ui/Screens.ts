@@ -10,7 +10,6 @@ import {
 } from '../audio';
 import {
   ACHIEVEMENT_BY_ID,
-  ACHIEVEMENT_CATEGORIES,
   ACHIEVEMENT_DEFINITIONS,
   getAchievementProgress,
   getAchievementStatus,
@@ -200,6 +199,13 @@ const ATLAS_FACTION_META: Record<FactionId, AtlasFactionMeta> = {
 const ATLAS_MAP_SIZES: ReadonlyArray<{ size: MapSize; label: string; tag: string }> = [
   { size: 16, label: '16×16', tag: 'Standard' },
   { size: 18, label: '18×18', tag: 'Grand' },
+];
+
+const ACHIEVEMENT_TIER_ORDER: readonly AchievementTier[] = [
+  'bronze',
+  'silver',
+  'gold',
+  'mythic',
 ];
 
 const ACHIEVEMENT_TIER_LABEL: Record<AchievementTier, string> = {
@@ -547,10 +553,7 @@ function renderAchievementCardHtml(
         ${isJustClaimed ? renderClaimBurstHtml() : ''}
       </div>
       <div class="lwa-acc-meta">
-        <div class="lwa-acc-row">
-          <strong class="lwa-acc-name">${esc(def.title)}</strong>
-          <span class="lwa-acc-tier" data-tier="${def.tier}">${esc(ACHIEVEMENT_TIER_LABEL[def.tier])}</span>
-        </div>
+        <strong class="lwa-acc-name">${esc(def.title)}</strong>
         <p class="lwa-acc-desc">${esc(def.description)}</p>
         ${checklistHtml}
         <div class="lwa-acc-foot">${footerHtml}</div>
@@ -563,14 +566,14 @@ function renderAccomplishmentsModalInnerHtml(
   profile: AchievementProfileV1,
   justClaimedId: AchievementId | null = null,
 ): string {
-  const sectionsHtml = ACHIEVEMENT_CATEGORIES.map((cat) => {
-    const defs = ACHIEVEMENT_DEFINITIONS.filter((def) => def.category === cat.id);
-    let claimedInCat = 0;
-    let unclaimedInCat = 0;
+  const sectionsHtml = ACHIEVEMENT_TIER_ORDER.map((tier) => {
+    const defs = ACHIEVEMENT_DEFINITIONS.filter((def) => def.tier === tier);
+    let claimedInTier = 0;
+    let unclaimedInTier = 0;
     for (const def of defs) {
       const status = getAchievementStatus(profile, def.id);
-      if (status === 'claimed') claimedInCat += 1;
-      else if (status === 'unclaimed') unclaimedInCat += 1;
+      if (status === 'claimed') claimedInTier += 1;
+      else if (status === 'unclaimed') unclaimedInTier += 1;
     }
 
     const cardsHtml = defs
@@ -578,16 +581,16 @@ function renderAccomplishmentsModalInnerHtml(
       .join('');
 
     return `
-      <section class="lwa-acc-section" data-acc-section="${cat.id}">
-        <header class="lwa-acc-section-head">
-          <h4 class="lwa-acc-section-title">${esc(cat.label)}</h4>
+      <section class="lwa-acc-section" data-acc-section="${tier}" data-tier="${tier}">
+        <header class="lwa-acc-section-head" data-tier="${tier}">
+          <h4 class="lwa-acc-section-title" data-tier="${tier}">${esc(ACHIEVEMENT_TIER_LABEL[tier])}</h4>
           <div class="lwa-acc-section-meta tabular-nums">
             ${
-              unclaimedInCat > 0
-                ? `<span class="lwa-acc-section-ready">+${unclaimedInCat}</span>`
+              unclaimedInTier > 0
+                ? `<span class="lwa-acc-section-ready">+${unclaimedInTier}</span>`
                 : ''
             }
-            <span class="lwa-acc-section-count">${claimedInCat} / ${defs.length}</span>
+            <span class="lwa-acc-section-count">${claimedInTier} / ${defs.length}</span>
           </div>
         </header>
         <div class="lwa-acc-section-list">${cardsHtml}</div>
@@ -598,8 +601,8 @@ function renderAccomplishmentsModalInnerHtml(
   return `
     <div class="lwa-modal-panel" data-accomplishments-panel="true">
       <div class="lwa-modal-head">
-        <div>
-          <span class="lwa-modal-eyebrow">${LWA_SVG.trophy} Star-Crown Chronicle Hall</span>
+        <div class="lwa-modal-title-row">
+          <span class="lwa-modal-title-icon" aria-hidden="true">${LWA_SVG.trophy}</span>
           <h3 class="lwa-modal-title">Accomplishments</h3>
         </div>
         <button

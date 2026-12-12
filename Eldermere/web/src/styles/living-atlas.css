@@ -1807,24 +1807,27 @@
   flex-shrink: 0;
 }
 
-.lwa-modal-eyebrow {
+.lwa-modal-title-row {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #f5c23b;
+  gap: 10px;
 }
 
-.lwa-modal-eyebrow svg {
-  width: 15px;
-  height: 15px;
+.lwa-modal-title-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #f5c23b;
+  flex-shrink: 0;
+}
+
+.lwa-modal-title-icon svg {
+  width: 22px;
+  height: 22px;
 }
 
 .lwa-modal-title {
-  margin: 2px 0 0;
+  margin: 0;
   font-size: 21px;
   font-weight: 900;
   line-height: 1.1;
@@ -1885,13 +1888,45 @@
   border-bottom: 1.5px solid #2e4168;
 }
 
+.lwa-acc-section-head[data-tier='bronze'] {
+  border-bottom-color: #8c552b;
+}
+
+.lwa-acc-section-head[data-tier='silver'] {
+  border-bottom-color: #6b7d98;
+}
+
+.lwa-acc-section-head[data-tier='gold'] {
+  border-bottom-color: #a67c22;
+}
+
+.lwa-acc-section-head[data-tier='mythic'] {
+  border-bottom-color: #8459ba;
+}
+
 .lwa-acc-section-title {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 900;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #fce36d;
+}
+
+.lwa-acc-section-title[data-tier='bronze'] {
+  color: #f0ae73;
+}
+
+.lwa-acc-section-title[data-tier='silver'] {
+  color: #e2ecf9;
+}
+
+.lwa-acc-section-title[data-tier='gold'] {
+  color: #fce36d;
+}
+
+.lwa-acc-section-title[data-tier='mythic'] {
+  color: #e6c2ff;
 }
 
 .lwa-acc-section-meta {
@@ -1917,7 +1952,7 @@
 .lwa-acc-section-count {
   font-size: 11px;
   font-weight: 800;
-  color: #9bb0d4;
+  color: #b4c2dc;
 }
 
 .lwa-acc-section-list {
@@ -1938,23 +1973,81 @@
   transition: transform 0.16s var(--lwa-ease-snappy);
 }
 
-.lwa-acc-card.is-locked {
-  background: #121c31;
-  border-color: #253454;
+/* Tier-colored card surfaces (Bronze / Silver / Gold / Mythic) */
+.lwa-acc-card[data-tier='bronze'] {
+  background: linear-gradient(180deg, #52321e 0%, #382012 100%);
+  border-color: #9e6132;
 }
 
-.lwa-acc-card.is-unclaimed {
-  background: linear-gradient(180deg, #24365e 0%, #172440 100%);
-  border: 2px solid #f5c23b;
+.lwa-acc-card[data-tier='bronze'].is-claimed {
+  background: linear-gradient(180deg, #744526 0%, #4f2d16 100%);
+  border-color: #e69d5c;
+  box-shadow: inset 0 2px 0 rgba(255, 224, 186, 0.24);
+}
+
+.lwa-acc-card[data-tier='bronze'].is-unclaimed {
+  background: linear-gradient(180deg, #844e2b 0%, #583219 100%);
+  border: 2px solid #f7c36a;
   box-shadow:
-    inset 0 2px 0 rgba(255, 240, 153, 0.24),
-    0 3px 0 #7a5212;
+    inset 0 2px 0 rgba(255, 232, 188, 0.3),
+    0 3px 0 #5c3111;
 }
 
-.lwa-acc-card.is-claimed {
-  background: linear-gradient(180deg, #1c2c4e 0%, #131f38 100%);
-  border: 1.5px solid #b5892a;
-  box-shadow: inset 0 2px 0 rgba(255, 240, 153, 0.14);
+.lwa-acc-card[data-tier='silver'] {
+  background: linear-gradient(180deg, #3b495e 0%, #273242 100%);
+  border-color: #7488a3;
+}
+
+.lwa-acc-card[data-tier='silver'].is-claimed {
+  background: linear-gradient(180deg, #536580 0%, #37455c 100%);
+  border-color: #d2dff2;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28);
+}
+
+.lwa-acc-card[data-tier='silver'].is-unclaimed {
+  background: linear-gradient(180deg, #5e7290 0%, #3f4f69 100%);
+  border: 2px solid #fce36d;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.34),
+    0 3px 0 #3a4a63;
+}
+
+.lwa-acc-card[data-tier='gold'] {
+  background: linear-gradient(180deg, #594315 0%, #3d2c0c 100%);
+  border-color: #ad8224;
+}
+
+.lwa-acc-card[data-tier='gold'].is-claimed {
+  background: linear-gradient(180deg, #7f5f1a 0%, #573f0e 100%);
+  border-color: #fce36d;
+  box-shadow: inset 0 2px 0 rgba(255, 245, 186, 0.32);
+}
+
+.lwa-acc-card[data-tier='gold'].is-unclaimed {
+  background: linear-gradient(180deg, #916d1e 0%, #634810 100%);
+  border: 2px solid #fff099;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 248, 200, 0.38),
+    0 3px 0 #6b4908;
+}
+
+.lwa-acc-card[data-tier='mythic'] {
+  background: linear-gradient(180deg, #412761 0%, #2a1842 100%);
+  border-color: #885cbd;
+}
+
+.lwa-acc-card[data-tier='mythic'].is-claimed {
+  background: linear-gradient(180deg, #5d3788 0%, #3d215e 100%);
+  border-color: #e6c2ff;
+  box-shadow: inset 0 2px 0 rgba(247, 232, 255, 0.28);
+}
+
+.lwa-acc-card[data-tier='mythic'].is-unclaimed {
+  background: linear-gradient(180deg, #6b3f9c 0%, #46266b 100%);
+  border: 2px solid #fff3a1;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 246, 200, 0.35),
+    0 3px 0 #4a2470;
 }
 
 .lwa-acc-card.is-claiming {
@@ -2160,69 +2253,26 @@ html.android-webview .lwa-acc-card.is-locked .lwa-acc-stone-veil {
   flex: 1;
 }
 
-.lwa-acc-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.lwa-acc-tier {
-  font-size: 9px;
-  font-weight: 900;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: #233357;
-  color: #dce6f8;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  flex-shrink: 0;
-}
-
-.lwa-acc-tier[data-tier='bronze'] {
-  background: #3d2718;
-  color: #f5ba82;
-  border: 1px solid #8c5223;
-}
-
-.lwa-acc-tier[data-tier='silver'] {
-  background: #25334d;
-  color: #e2ecfc;
-  border: 1px solid #6b7f9e;
-}
-
-.lwa-acc-tier[data-tier='gold'] {
-  background: #3d2f0e;
-  color: #fce36d;
-  border: 1px solid #b8841a;
-}
-
-.lwa-acc-tier[data-tier='mythic'] {
-  background: linear-gradient(180deg, #5c3f0c 0%, #3a2607 100%);
-  color: #fff6b8;
-  border: 1px solid #fce36d;
-}
-
 .lwa-acc-name {
   font-size: 14.5px;
   font-weight: 900;
   line-height: 1.18;
-  color: #fff6dc;
+  color: #fff8e6;
 }
 
 .lwa-acc-card.is-locked .lwa-acc-name {
-  color: #d6e0f3;
+  color: rgba(255, 250, 238, 0.92);
 }
 
 .lwa-acc-desc {
   margin: 0;
   font-size: 12px;
   line-height: 1.35;
-  color: #b8c6e0;
+  color: rgba(255, 248, 235, 0.88);
 }
 
 .lwa-acc-card.is-locked .lwa-acc-desc {
-  color: #8ea1c4;
+  color: rgba(255, 248, 235, 0.76);
 }
 
 .lwa-acc-checklist {
@@ -2240,22 +2290,22 @@ html.android-webview .lwa-acc-card.is-locked .lwa-acc-stone-veil {
   border-radius: 999px;
   font-size: 10px;
   font-weight: 800;
-  background: #0d1527;
-  border: 1px solid #2a3b60;
-  color: #8296ba;
+  background: rgba(10, 14, 24, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 248, 235, 0.72);
 }
 
 .lwa-acc-check-pip.is-done {
-  background: #1b2d4f;
+  background: rgba(10, 14, 24, 0.56);
   border-color: var(--pip-color, #f5c23b);
-  color: #fff4d1;
+  color: #fff6dc;
 }
 
 .lwa-acc-check-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #3b4b6b;
+  background: rgba(255, 255, 255, 0.28);
   flex-shrink: 0;
 }
 
@@ -2279,15 +2329,15 @@ html.android-webview .lwa-acc-card.is-locked .lwa-acc-stone-veil {
   flex: 1;
   font-size: 11px;
   font-weight: 800;
-  color: #93a7cc;
+  color: rgba(255, 248, 235, 0.84);
 }
 
 .lwa-acc-bar-track {
   flex: 1;
   height: 8px;
   border-radius: 999px;
-  background: #0e1629;
-  border: 1px solid #2c3e66;
+  background: rgba(10, 14, 24, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   overflow: hidden;
 }
 
