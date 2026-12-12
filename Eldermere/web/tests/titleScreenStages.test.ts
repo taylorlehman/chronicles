@@ -745,7 +745,7 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     titleScreen.destroy();
   });
 
-  it('renders Alderwick Accomplishment Nudge banner on GameOverOverlay (Victory & Defeat) and ResignationOverlay', () => {
+  it('keeps end-of-match overlays (Victory, Resignation, Defeat) free of Alderwick accomplishment nudges', () => {
     installMockDom();
     const container = new MockElement();
     const gameOver = new GameOverOverlay(container as unknown as HTMLElement, {
@@ -766,24 +766,17 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
     gameOver.show({
       state,
       humanPlayerId: 'p0',
-      newlyUnlockedAchievements: ['first_crown', 'win_humans'],
-      unclaimedAchievementsCount: 2,
     });
 
     const overRoot = container.children[0];
     const celebrationHost = overRoot.querySelector('[data-alderwick-host]')!;
-    expect(celebrationHost.innerHTML).toContain('data-achievement-nudge="true"');
-    expect(celebrationHost.innerHTML).toContain('alderwick-magic.webp');
-    expect(celebrationHost.innerHTML).toContain('First Crown Reforged');
-    expect(celebrationHost.innerHTML).toContain('Champion of Valoria');
-    expect(celebrationHost.innerHTML).toContain('assets/achievements/first_crown.webp');
+    expect(celebrationHost.innerHTML).not.toContain('data-achievement-nudge');
+    expect(celebrationHost.innerHTML).not.toContain('alderwick-acc-nudge');
 
-    // Advance to Chronicle Summary scores stage -> full Alderwick Nudge Banner still visible
     celebrationHost.querySelector('[data-alderwick-advance]')!.dispatch('click');
-    expect(overRoot.innerHTML).toContain('data-achievement-nudge="true"');
-    expect(overRoot.innerHTML).toContain('Trophy Hall');
+    expect(overRoot.innerHTML).not.toContain('data-achievement-nudge');
+    expect(overRoot.innerHTML).not.toContain('alderwick-acc-nudge');
 
-    // ResignationOverlay also shows Alderwick Nudge Banner when achievements were earned before resigning
     const resign = new ResignationOverlay(container as unknown as HTMLElement, {
       onReturnToTitle: vi.fn(),
     });
@@ -791,33 +784,16 @@ describe('Living World Atlas v2 — 3-Stage TitleScreen (menu -> civ-picker -> m
       faction: 'elves',
       turn: 7,
       citiesCount: 2,
-      newlyUnlockedAchievements: ['ruins_seeker'],
-      unclaimedAchievementsCount: 1,
     });
     const resignRoot = container.children[1];
-    expect(resignRoot.innerHTML).toContain('data-achievement-nudge="true"');
-    expect(resignRoot.innerHTML).toContain('Seeker of Forgotten Lore');
-    expect(resignRoot.innerHTML).toContain('Trophy Hall');
+    expect(resignRoot.innerHTML).not.toContain('data-achievement-nudge');
+    expect(resignRoot.innerHTML).not.toContain('alderwick-acc-nudge');
 
-    // DefeatNoticeModal renders Alderwick Nudge Banner on human defeat (standard maxTurns:0 elimination path)
     const defeatNotice = new DefeatNoticeModal(container as unknown as HTMLElement);
-    void defeatNotice.show('humans', 'orcs', true, false, undefined, {
-      newlyUnlockedAchievements: ['veteran_forged'],
-      unclaimedAchievementsCount: 1,
-    });
+    void defeatNotice.show('humans', 'orcs', true, false);
     const defeatRoot = container.children[2];
-    expect(defeatRoot.innerHTML).toContain('data-achievement-nudge="true"');
-    expect(defeatRoot.innerHTML).toContain('alderwick-magic.webp');
-    expect(defeatRoot.innerHTML).toContain('Forged in Battle');
-    expect(defeatRoot.innerHTML).toContain('assets/achievements/veteran_forged.webp');
-    expect(defeatRoot.innerHTML).toContain('Trophy Hall');
-
-    // Non-human AI elimination notice does NOT show the player's achievement nudge
-    void defeatNotice.show('dwarves', 'orcs', false, false, undefined, {
-      newlyUnlockedAchievements: ['veteran_forged'],
-      unclaimedAchievementsCount: 1,
-    });
-    expect(defeatRoot.innerHTML).not.toContain('data-achievement-nudge="true"');
+    expect(defeatRoot.innerHTML).not.toContain('data-achievement-nudge');
+    expect(defeatRoot.innerHTML).not.toContain('alderwick-acc-nudge');
 
     defeatNotice.destroy();
     resign.destroy();

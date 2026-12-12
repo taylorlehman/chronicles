@@ -285,7 +285,13 @@ export function scoreTech(
     score += 18 + (ctx.totalThreat > 0 ? 8 : 0);
   }
 
-  if (tech.unlocksMountainPass) score += 8;
+  if (tech.unlocksMountainPass) {
+    const mountainCount = state.tiles.reduce(
+      (acc, t) => acc + (t.terrain === 'mountain' ? 1 : 0),
+      0,
+    );
+    score += mountainCount >= 18 || state.config.mapType === 'iron_spine' ? 14 : 8;
+  }
   if (tech.unlocksChopForest && ctx.player.gold < 6) score += 12;
   if (tech.unlocksPlantWoods) score += 14;
   if (techId === 'elves_elven_lore') {

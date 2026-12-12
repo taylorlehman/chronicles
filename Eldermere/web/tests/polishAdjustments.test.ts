@@ -380,27 +380,60 @@ describe('Polish Adjustments — Tutorial Rings, Owning-City Pulse & Alderwick R
       },
     );
 
-    it('preserves standard compact notice for AI-vs-AI eliminations and human defeat', async () => {
-      installMockWindowAndDocument();
+    it('announces NPC-vs-NPC realm defeats via Alderwick quote bubble while preserving human defeat notice', async () => {
+      const { mockWindow } = installMockWindowAndDocument();
       const container = new MockElement();
       const onClose = vi.fn();
       const modal = new DefeatNoticeModal(container as unknown as HTMLElement, { onClose });
       const root = container.children[0];
 
-      // AI-vs-AI elimination
+      // 1. NPC-vs-NPC elimination -> Alderwick full-body quote bubble naming both realms
       const aiPromise = modal.show('orcs', 'dwarves', false, false);
+      expect(modal.isOpen()).toBe(true);
       expect(modal.isHumanVictor()).toBe(false);
+      expect(modal.isHumanDefeated()).toBe(false);
+      expect(root.classList.contains('alderwick-stage-backdrop')).toBe(true);
+      expect(root.classList.contains('is-npc-defeat')).toBe(true);
       expect(root.classList.contains('is-human-victory')).toBe(false);
+      expect(root.attributes.get('data-npc-defeat')).toBe('true');
+      expect(root.innerHTML).toContain(ALDERWICK_POSES.point);
       expect(root.innerHTML).not.toContain(ALDERWICK_POSES.cheer);
+      expect(root.innerHTML).toContain('alderwick-bubble');
+      expect(root.innerHTML).toContain('Orcs Fell to Dwarves');
+      expect(root.innerHTML).toContain('Ashfell &amp; Ironspire');
+      expect(root.innerHTML).toContain('Deepforge &amp; Stonehelm');
+      expect(root.innerHTML).toContain('Star-Crown');
       expect(root.innerHTML).toContain('Continue');
-      modal.close();
+      expect(root.innerHTML).not.toContain('data-achievement-nudge="true"');
+
+      // Dismiss via Escape key
+      const preventDefault = vi.fn();
+      mockWindow.dispatch('keydown', { key: 'Escape', preventDefault });
       await aiPromise;
+      expect(preventDefault).toHaveBeenCalledTimes(1);
+      expect(modal.isOpen()).toBe(false);
+      expect(root.attributes.has('data-npc-defeat')).toBe(false);
       expect(onClose).toHaveBeenLastCalledWith(false);
 
-      // Human defeated
+      // Dismiss via backdrop click
+      const aiBackdropPromise = modal.show('elves', 'humans', false, false);
+      expect(root.innerHTML).toContain('Elves Fell to Humans');
+      expect(root.innerHTML).toContain('Sylvanvale &amp; Starhaven');
+      expect(root.innerHTML).toContain('Valoria &amp; Sunmark');
+      root.dispatch('click', { target: root });
+      await aiBackdropPromise;
+      expect(modal.isOpen()).toBe(false);
+      expect(onClose).toHaveBeenLastCalledWith(false);
+
+      // 2. Human defeated -> preserves standard notice + Next Chronicle CTA (no achievement nudge)
       const humanDefeatPromise = modal.show('humans', 'orcs', true, false);
       expect(modal.isHumanDefeated()).toBe(true);
       expect(modal.isHumanVictor()).toBe(false);
+      expect(root.classList.contains('is-npc-defeat')).toBe(false);
+      expect(root.attributes.get('data-human-defeated')).toBe('true');
+      expect(root.attributes.get('data-npc-defeat')).toBe('false');
+      expect(root.innerHTML).toContain('defeat-notice-panel');
+      expect(root.innerHTML).not.toContain('data-achievement-nudge');
       expect(root.innerHTML).toContain('Next Chronicle');
       expect(root.innerHTML).not.toContain('Return to Main Menu');
       modal.close();

@@ -6,7 +6,6 @@ export { MUSIC_TRACK_PATHS, getFactionMusicTrack } from './musicTracks';
 export type { AchievementAudioTier } from './sfxSynth';
 export {
   playAchievementClaim,
-  playAchievementNudgeChime,
   playAgeUp,
   playBuildImprovement,
   playBuildRoad,

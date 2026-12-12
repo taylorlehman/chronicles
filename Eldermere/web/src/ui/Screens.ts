@@ -1,7 +1,6 @@
 import {
   audioManager,
   playAchievementClaim,
-  playAchievementNudgeChime,
   playDefeatChord,
   playFactionPreview,
   playUiTap,
@@ -42,13 +41,10 @@ import { mountAlderwickDialogue } from './AlderwickSpeech';
 import { FactionDossierModal } from './FactionDossierModal';
 import { renderStarCrownVictory } from './StarCrown';
 import {
-  ALDERWICK_ASSETS,
   ALDERWICK_FULL_TITLE,
   RESIGN_CHRONICLE,
   VICTORY_CHRONICLE,
-  getAchievementNudgeCopy,
   getDefeatChronicle,
-  type AchievementNudgeOutcome,
 } from './alderwick';
 import {
   isNativeApp,
@@ -101,8 +97,6 @@ export interface GameOverData {
   humanPlayerId: PlayerId;
   scoreBreakdowns?: Record<PlayerId, ScoreBreakdown>;
   victoryCrown?: VictoryCrownData;
-  newlyUnlockedAchievements?: readonly AchievementId[];
-  unclaimedAchievementsCount?: number;
 }
 
 export interface GameOverCallbacks {
@@ -116,8 +110,6 @@ export interface ResignationData {
   citiesCount: number;
   crownShardsCount?: number;
   score?: number;
-  newlyUnlockedAchievements?: readonly AchievementId[];
-  unclaimedAchievementsCount?: number;
 }
 
 export interface ResignationCallbacks {
@@ -617,66 +609,6 @@ function renderAccomplishmentsModalInnerHtml(
       </div>
       <div class="lwa-modal-body" data-accomplishments-body="true">
         <div class="lwa-acc-list">${sectionsHtml}</div>
-      </div>
-    </div>
-  `;
-}
-
-export function renderAlderwickAchievementNudgeHtml(
-  newlyUnlockedIds: readonly AchievementId[] | undefined,
-  unclaimedAchievementsCount: number | undefined,
-  outcome: AchievementNudgeOutcome,
-  compact = false,
-): string {
-  const validNew: AchievementId[] = [];
-  if (Array.isArray(newlyUnlockedIds)) {
-    for (const id of newlyUnlockedIds) {
-      if (isValidAchievementId(id) && !validNew.includes(id)) {
-        validNew.push(id);
-      }
-    }
-  }
-  const totalUnclaimed = Math.max(validNew.length, unclaimedAchievementsCount ?? 0);
-  if (validNew.length === 0 && totalUnclaimed <= 0) {
-    return '';
-  }
-
-  const copy = getAchievementNudgeCopy(validNew.length, totalUnclaimed, outcome);
-  const previewIds = validNew.slice(0, 3);
-  const extraCount = Math.max(0, validNew.length - previewIds.length);
-  const medallionsHtml =
-    previewIds.length > 0
-      ? `
-        <div class="alderwick-acc-nudge-medallions">
-          ${previewIds
-            .map((id) => {
-              const def = ACHIEVEMENT_BY_ID[id];
-              return `
-                <span class="alderwick-acc-nudge-chip">
-                  <img src="${publicAssetUrl(def.iconPath)}" alt="${esc(def.title)}" draggable="false" />
-                  <span>${esc(def.title)}</span>
-                </span>
-              `;
-            })
-            .join('')}
-          ${extraCount > 0 ? `<span class="alderwick-acc-nudge-more">+${extraCount} more</span>` : ''}
-        </div>
-      `
-      : '';
-
-  return `
-    <div class="alderwick-acc-nudge${compact ? ' is-compact' : ''}" data-achievement-nudge="true">
-      <div class="alderwick-acc-nudge-portrait" aria-hidden="true">
-        <img src="${ALDERWICK_ASSETS.magic}" alt="" draggable="false" />
-      </div>
-      <div class="alderwick-acc-nudge-copy">
-        <span class="alderwick-acc-nudge-eyebrow">
-          ${LWA_SVG.trophy}
-          <span>${esc(copy.eyebrow)}</span>
-        </span>
-        <p class="alderwick-acc-nudge-quote">${esc(copy.quote)}</p>
-        ${medallionsHtml}
-        <p class="alderwick-acc-nudge-hint">${esc(copy.ctaHint)}</p>
       </div>
     </div>
   `;
@@ -1930,12 +1862,6 @@ export class GameOverOverlay {
       const voiceId = (
         isVictory ? `victory_${winnerFactionId}` : `defeat_${humanFactionId}`
       ) as AlderwickVoiceId;
-      const celebrationNudgeHtml = renderAlderwickAchievementNudgeHtml(
-        data.newlyUnlockedAchievements,
-        data.unclaimedAchievementsCount,
-        isVictory ? 'victory' : 'defeat',
-        true,
-      );
       mountAlderwickDialogue(
         host,
         [
@@ -1943,14 +1869,10 @@ export class GameOverOverlay {
             pose: isVictory ? 'cheer' : 'console',
             voiceId,
             bodyHtml: isVictory
-              ? `
-                <p class="alderwick-bubble-lead">${esc(chronicle.alderwickQuote)}</p>
-                ${celebrationNudgeHtml}
-              `
+              ? `<p class="alderwick-bubble-lead">${esc(chronicle.alderwickQuote)}</p>`
               : `
                 <p class="alderwick-bubble-lead">${esc(chronicle.alderwickQuote)}</p>
                 <p class="alderwick-bubble-narration">${esc(chronicle.epilogue)}</p>
-                ${celebrationNudgeHtml}
               `,
             actionLabel: 'View Chronicle Summary',
           },
@@ -2015,13 +1937,6 @@ export class GameOverOverlay {
       })
       .join('');
 
-    const scoresNudgeHtml = renderAlderwickAchievementNudgeHtml(
-      data.newlyUnlockedAchievements,
-      data.unclaimedAchievementsCount,
-      isVictory ? 'victory' : 'defeat',
-      false,
-    );
-
     this.root.innerHTML = `
       <div class="gameover-panel gameover-scores-panel">
         <div class="gameover-badge ${isVictory ? 'victory' : 'defeat'}">
@@ -2059,8 +1974,6 @@ export class GameOverOverlay {
           </table>
         </div>
 
-        ${scoresNudgeHtml}
-
         <p class="gameover-chronicle-footnote">
           ${renderIcon('star', 'icon icon-xs icon-star')}
           <span>${esc(formatDifficultyLabel(state.config.difficulty))} · Recorded in the Great Ledger by ${ALDERWICK_FULL_TITLE}</span>
@@ -2072,10 +1985,6 @@ export class GameOverOverlay {
         </button>
       </div>
     `;
-
-    if (scoresNudgeHtml && !audioManager.isMuted()) {
-      audioManager.playSfx((ctx) => playAchievementNudgeChime(ctx));
-    }
 
     const playAgainBtn = this.root.querySelector<HTMLButtonElement>('[data-action="play-again"]');
     playAgainBtn?.addEventListener('click', () => {
@@ -2107,12 +2016,7 @@ export class ResignationOverlay {
     this.openState = true;
     this.render(data);
     this.root.classList.remove('hidden');
-    const hasNudge =
-      (data.newlyUnlockedAchievements?.length ?? 0) > 0 ||
-      (data.unclaimedAchievementsCount ?? 0) > 0;
-    audioManager.playSfx((ctx) =>
-      hasNudge ? playAchievementNudgeChime(ctx) : playDefeatChord(ctx),
-    );
+    audioManager.playSfx((ctx) => playDefeatChord(ctx));
   }
 
   public hide(): void {
@@ -2135,18 +2039,12 @@ export class ResignationOverlay {
   private render(data: ResignationData): void {
     const heraldry = FACTION_HERALDRY[data.faction];
     const resignChronicle = RESIGN_CHRONICLE[data.faction];
-    const resignNudgeHtml = renderAlderwickAchievementNudgeHtml(
-      data.newlyUnlockedAchievements,
-      data.unclaimedAchievementsCount,
-      'resign',
-      true,
-    );
 
     mountAlderwickDialogue(
       this.root,
       [
         {
-          pose: resignNudgeHtml ? 'idea' : 'console',
+          pose: 'console',
           voiceId: `resign_${data.faction}` as AlderwickVoiceId,
           headerHtml: `
             <span class="resignation-bubble-crest" style="background: ${heraldry};" aria-hidden="true">
@@ -2154,10 +2052,7 @@ export class ResignationOverlay {
             </span>
             <strong class="resignation-bubble-title">A Chapter Set Aside</strong>
           `,
-          bodyHtml: `
-            <p class="alderwick-bubble-lead">${esc(resignChronicle.alderwickQuote)}</p>
-            ${resignNudgeHtml}
-          `,
+          bodyHtml: `<p class="alderwick-bubble-lead">${esc(resignChronicle.alderwickQuote)}</p>`,
           actionLabel: 'Next Chronicle',
         },
       ],

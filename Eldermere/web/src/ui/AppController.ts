@@ -30,6 +30,7 @@ import {
   TECH_DEFINITIONS,
   UNIT_DEFINITIONS,
   applyAction,
+  canPassMountains,
   canResearchTech,
   canUnitCapture,
   canUnitExploreRuins,
@@ -59,7 +60,6 @@ import {
   getTechCost,
   getTile,
   getTileActionOptions,
-  getUnclaimedAchievementIds,
   getUnitActionOptions,
   getValidAttackTargets,
   getValidMoves,
@@ -67,7 +67,6 @@ import {
   hasUnitRemainingActions,
   predictCombat,
   tileIndex,
-  type AchievementId,
   type City,
   type CityRewardChoice,
   type Coord,
@@ -1081,11 +1080,6 @@ export class AppController {
 
     // Persist any achievements earned during this match even when resigning
     this.evaluateMatchAchievements(this.state, this.state, []);
-    const newlyUnlockedAchievements: AchievementId[] =
-      this.matchAchievementStats?.newlyUnlockedIds.slice() ?? [];
-    const unclaimedAchievementsCount = getUnclaimedAchievementIds(
-      loadAchievementProfile(),
-    ).length;
 
     clearSavedCampaign();
     this.cancelSuperpowerTargeting();
@@ -1113,8 +1107,6 @@ export class AppController {
       citiesCount,
       crownShardsCount,
       score,
-      newlyUnlockedAchievements,
-      unclaimedAchievementsCount,
     });
   }
 
@@ -1266,11 +1258,6 @@ export class AppController {
     if (this.state) {
       this.evaluateMatchAchievements(this.state, this.state, []);
     }
-    const newlyUnlockedAchievements: AchievementId[] =
-      this.matchAchievementStats?.newlyUnlockedIds.slice() ?? [];
-    const unclaimedAchievementsCount = getUnclaimedAchievementIds(
-      loadAchievementProfile(),
-    ).length;
 
     // Invalidate any in-flight AI loop / animation promises immediately
     this.sessionToken += 1;
@@ -1295,14 +1282,7 @@ export class AppController {
     this.input?.setInputLocked(true);
 
     this.pauseSceneBehindOpaqueSheet();
-    void this.defeatNoticeModal.show(
-      humanFaction,
-      victorFaction,
-      true,
-      false,
-      undefined,
-      { newlyUnlockedAchievements, unclaimedAchievementsCount },
-    );
+    void this.defeatNoticeModal.show(humanFaction, victorFaction, true);
   }
 
   /**
@@ -2932,11 +2912,6 @@ export class AppController {
     }
     if (this.state.phase === 'game_over') {
       this.evaluateMatchAchievements(this.state, this.state, []);
-      const newlyUnlockedAchievements: AchievementId[] =
-        this.matchAchievementStats?.newlyUnlockedIds.slice() ?? [];
-      const unclaimedAchievementsCount = getUnclaimedAchievementIds(
-        loadAchievementProfile(),
-      ).length;
       clearSavedCampaign();
       this.cancelSuperpowerTargeting();
       this.tutorial.hide();
@@ -2958,8 +2933,6 @@ export class AppController {
         state: this.state,
         humanPlayerId: this.humanPlayerId,
         victoryCrown,
-        newlyUnlockedAchievements,
-        unclaimedAchievementsCount,
       });
       return;
     }
@@ -3572,10 +3545,13 @@ export class AppController {
         )
       : rawActions;
 
+    const impassable = tile.terrain === 'mountain' && !canPassMountains(human);
+
     return {
       tile,
       terrainName: TERRAIN_NAMES[tile.terrain],
       defenseBonus,
+      impassable,
       isRevealed,
       actions,
     };

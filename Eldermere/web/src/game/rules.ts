@@ -1409,6 +1409,23 @@ export function getTileActionOptions(
     });
   }
 
+  // 6. Mountain Climbing Codex deep-link (shown when player cannot climb mountains yet)
+  if (tile.terrain === 'mountain' && !canPassMountains(player)) {
+    const mountainTech = factionTechs.find((t) => t.unlocksMountainPass === true);
+    if (mountainTech) {
+      options.push({
+        id: 'climb_mountain',
+        label: 'Climb Mountains',
+        description: 'Cross peaks (1.5× DEF, radius-2 sight)',
+        cost: 0,
+        icon: '⛰️',
+        enabled: false,
+        disabledReason: `Learn ${mountainTech.name} first`,
+        requiredTechId: mountainTech.id,
+      });
+    }
+  }
+
   return options;
 }
 

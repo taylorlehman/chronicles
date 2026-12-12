@@ -92,6 +92,12 @@ function resolveAssetUrl(relativePath: string): string {
   return `${normalizedBase}${cleanRel}`;
 }
 
+const FULLBLEED_CODEX_PATHS: ReadonlySet<string> = new Set([
+  'assets/codex/humans_highland_tracking.webp',
+  'assets/codex/orcs_crag_stalking.webp',
+  'assets/codex/elves_ridgeway_lore.webp',
+]);
+
 function renderVisualAsset(
   va: TechVisualAsset | undefined,
   fallbackIconKey: string | undefined,
@@ -103,7 +109,8 @@ function renderVisualAsset(
   if (va && (va.kind === 'sprite' || va.kind === 'city') && va.path) {
     const url = resolveAssetUrl(va.path);
     const kindCls = va.path.startsWith('assets/codex/') ? 'is-codex-mini' : `is-${va.kind}`;
-    return `<img class="${cls} ${kindCls}" data-art-kind="3d-webp" src="${esc(url)}" alt="${esc(alt)}" draggable="false" />`;
+    const fillCls = FULLBLEED_CODEX_PATHS.has(va.path) ? ' is-medallion-fill' : '';
+    return `<img class="${cls} ${kindCls}${fillCls}" data-art-kind="3d-webp" src="${esc(url)}" alt="${esc(alt)}" draggable="false" />`;
   }
 
   if (va && va.kind === 'thumb3d' && va.iconKey) {
@@ -739,6 +746,17 @@ export class TechModal {
       `
       : '';
 
+    const mountainCalloutHtml = tech.unlocksMountainPass
+      ? `
+        <div class="codex-preview-sp-pill" data-mountain-callout="true">
+          <span class="codex-preview-sp-icon" aria-hidden="true">
+            ${renderIcon('compass', 'icon icon-xs')}
+          </span>
+          <span>Mountain Climbing &middot; ${vm.player.faction === 'dwarves' ? '1.75×' : '1.5×'} DEF &amp; Radius-2 Sight</span>
+        </div>
+      `
+      : '';
+
     let actionHtml = '';
     if (isOwned) {
       actionHtml = `
@@ -778,6 +796,7 @@ export class TechModal {
           <h3 class="codex-preview-title">${esc(tech.name)}</h3>
           <p class="codex-preview-desc">${formatStars(tech.summary)}</p>
           ${superpowerCalloutHtml}
+          ${mountainCalloutHtml}
           ${actionHtml}
         </div>
       </div>

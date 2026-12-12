@@ -11,6 +11,7 @@ import {
   VICTORY_CHRONICLE,
   getDefeatChronicle,
   getEliminationWhisper,
+  getNpcRivalDefeatAnnouncement,
   getRivalDefeatCongrats,
 } from '../src/ui/alderwick';
 
@@ -114,5 +115,34 @@ describe('Alderwick the Star-Keeper — Assets, Tutorial & Endgame Chronicles', 
       expect(copy.signoff.length).toBeGreaterThan(10);
     }
     expect(HUMAN_RIVAL_DEFEAT_CONGRATS.elves.body).toMatch(/Keepers of the Starlight/);
+  });
+
+  it('provides lore-grounded Alderwick announcements when one NPC realm defeats another', () => {
+    const expectedRealms: Record<string, RegExp> = {
+      humans: /Valoria & Sunmark/,
+      orcs: /Ashfell & Ironspire/,
+      elves: /Sylvanvale & Starhaven/,
+      dwarves: /Deepforge & Stonehelm/,
+    };
+    const expectedNames: Record<string, string> = {
+      humans: 'Humans',
+      orcs: 'Orcs',
+      elves: 'Elves',
+      dwarves: 'Dwarves',
+    };
+
+    for (const defeated of ALL_FACTIONS) {
+      for (const victor of ALL_FACTIONS) {
+        if (defeated === victor) continue;
+        const copy = getNpcRivalDefeatAnnouncement(defeated, victor);
+        expect(copy.kicker).toBe(`${expectedNames[defeated]} Fell to ${expectedNames[victor]}`);
+        expect(copy.lead).toContain(expectedNames[defeated]);
+        expect(copy.lead).toContain(expectedNames[victor]);
+        expect(copy.body).toMatch(expectedRealms[defeated]);
+        expect(copy.body).toMatch(expectedRealms[victor]);
+        expect(copy.body).toMatch(/Star-Crown/);
+        expect(copy.signoff).toContain(expectedNames[victor]);
+      }
+    }
   });
 });

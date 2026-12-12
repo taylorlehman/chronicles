@@ -1,14 +1,12 @@
 import {
   audioManager,
-  playAchievementNudgeChime,
   playStarCrownShard,
   type AlderwickVoiceId,
 } from '../audio';
-import type { AchievementId } from '../game';
 import { FACTION_DEFINITIONS } from '../game/data';
 import type { FactionId } from '../game/types';
 import { renderAlderwickScene } from './AlderwickSpeech';
-import { FACTION_HERALDRY, renderAlderwickAchievementNudgeHtml } from './Screens';
+import { FACTION_HERALDRY } from './Screens';
 import {
   STAR_CROWN_TOTAL_SHARDS,
   getShardPalette,
@@ -24,6 +22,7 @@ import {
   ALDERWICK_ASSETS,
   ALDERWICK_FULL_TITLE,
   getEliminationWhisper,
+  getNpcRivalDefeatAnnouncement,
   getRivalDefeatCongrats,
 } from './alderwick';
 import { triggerAndroidHaptic } from './androidBridge';
@@ -56,11 +55,6 @@ export interface RivalDefeatCrownForge {
   onAfterScrimSettled?: () => void;
   onBeforeReturnToHud?: () => void;
   onLandedInHud?: () => void;
-}
-
-export interface DefeatAchievementNudge {
-  newlyUnlockedAchievements?: readonly AchievementId[];
-  unclaimedAchievementsCount?: number;
 }
 
 export interface DefeatNoticeCallbacks {
@@ -175,13 +169,13 @@ export class DefeatNoticeModal {
     isHumanDefeated = false,
     isHumanVictor = false,
     crownForge?: RivalDefeatCrownForge,
-    achievementNudge?: DefeatAchievementNudge,
   ): Promise<void> {
     if (this.pendingResolve || this.openState) {
       this.close(true);
     }
 
     const humanCongrats = isHumanVictor && !isHumanDefeated;
+    const npcDefeat = !isHumanDefeated && !humanCongrats;
     this.openState = true;
     this.humanDefeatedMode = isHumanDefeated;
     this.humanVictorMode = humanCongrats;
@@ -191,6 +185,7 @@ export class DefeatNoticeModal {
     this.activeCrownForge = crownForge;
     this.root.setAttribute('data-human-defeated', String(isHumanDefeated));
     this.root.setAttribute('data-human-victor', String(humanCongrats));
+    this.root.setAttribute('data-npc-defeat', String(npcDefeat));
 
     if (humanCongrats) {
       const canFlip = this.canRunLiveFlip(crownForge);
@@ -209,24 +204,26 @@ export class DefeatNoticeModal {
         audioManager.playSfx((ctx) => playStarCrownShard(ctx));
       }
       audioManager.playAlderwickVoice(`rival_defeat_${defeatedFaction}` as AlderwickVoiceId);
-    } else {
+    } else if (npcDefeat) {
       this.ceremonyActive = false;
-      const hasNudge = this.renderStandardNotice(
-        defeatedFaction,
-        victorFaction,
-        isHumanDefeated,
-        isHumanDefeated ? achievementNudge : undefined,
-      );
+      this.renderNpcRivalDefeat(defeatedFaction, victorFaction);
       this.root.classList.remove('hidden');
 
       const continueBtn = this.root.querySelector<HTMLButtonElement>('[data-action="continue"]');
       window.requestAnimationFrame(() => {
         continueBtn?.focus();
       });
-      if (hasNudge && !audioManager.isMuted()) {
-        audioManager.playSfx((ctx) => playAchievementNudgeChime(ctx));
-      }
-      audioManager.playAlderwickVoice(isHumanDefeated ? 'elim_human_fallen' : 'elim_ai_fallen');
+      audioManager.playAlderwickVoice('elim_ai_fallen');
+    } else {
+      this.ceremonyActive = false;
+      this.renderStandardNotice(defeatedFaction, victorFaction, true);
+      this.root.classList.remove('hidden');
+
+      const continueBtn = this.root.querySelector<HTMLButtonElement>('[data-action="continue"]');
+      window.requestAnimationFrame(() => {
+        continueBtn?.focus();
+      });
+      audioManager.playAlderwickVoice('elim_human_fallen');
     }
 
     return new Promise<void>((resolve) => {
@@ -270,6 +267,7 @@ export class DefeatNoticeModal {
     this.root.classList.add('hidden');
     this.root.removeAttribute('data-human-defeated');
     this.root.removeAttribute('data-human-victor');
+    this.root.removeAttribute('data-npc-defeat');
 
     const resolve = this.pendingResolve;
     this.pendingResolve = null;
@@ -804,26 +802,68 @@ export class DefeatNoticeModal {
     this.finalizeClose(false);
   }
 
+  private renderNpcRivalDefeat(defeatedFaction: FactionId, victorFaction: FactionId): void {
+    const defeatedDef = FACTION_DEFINITIONS[defeatedFaction];
+    const victorDef = FACTION_DEFINITIONS[victorFaction];
+    const defeatedColor = FACTION_HERALDRY[defeatedFaction];
+    const victorColor = FACTION_HERALDRY[victorFaction];
+    const announcement = getNpcRivalDefeatAnnouncement(defeatedFaction, victorFaction);
+
+    this.root.className = 'alderwick-stage-backdrop defeat-notice-modal is-npc-defeat';
+    this.root.setAttribute(
+      'aria-label',
+      `${defeatedDef.name} Fell to ${victorDef.name} — ${ALDERWICK_FULL_TITLE} announces`,
+    );
+    this.root.innerHTML = renderAlderwickScene({
+      pose: 'point',
+      variant: 'stage',
+      extraClass: 'is-npc-defeat-notice',
+      headerHtml: `
+        <span class="npc-defeat-crest-pair" aria-hidden="true">
+          <span class="npc-defeat-crest is-fallen" style="background: ${defeatedColor};">
+            ${renderFactionCrest(defeatedFaction, 'icon')}
+          </span>
+          <span class="npc-defeat-vs">${renderIcon('swords', 'icon icon-xs')}</span>
+          <span class="npc-defeat-crest is-victor" style="background: ${victorColor};">
+            ${renderFactionCrest(victorFaction, 'icon')}
+          </span>
+        </span>
+        <strong class="npc-defeat-title">${esc(announcement.kicker)}</strong>
+        <span class="npc-defeat-badge">
+          ${renderIcon('skull', 'icon icon-xs')}
+          <span>Realm Fallen</span>
+        </span>
+      `,
+      bodyHtml: `
+        <p class="alderwick-bubble-lead">${esc(announcement.lead)}</p>
+        <p>${esc(announcement.body)}</p>
+        <p class="alderwick-bubble-signoff">${esc(announcement.signoff)}</p>
+      `,
+      actionsHtml: `
+        <button type="button" class="btn btn-cta alderwick-bubble-cta" data-action="continue">
+          <span>Continue</span>
+          ${renderIcon('chevronRight', 'icon icon-sm')}
+        </button>
+      `,
+    });
+
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="continue"]')
+      ?.addEventListener('click', () => {
+        this.close();
+      });
+  }
+
   private renderStandardNotice(
     defeatedFaction: FactionId,
     victorFaction: FactionId,
     isHumanDefeated: boolean,
-    achievementNudge?: DefeatAchievementNudge,
-  ): boolean {
+  ): void {
     const defeatedDef = FACTION_DEFINITIONS[defeatedFaction];
     const victorDef = FACTION_DEFINITIONS[victorFaction];
     const defeatedColor = FACTION_HERALDRY[defeatedFaction];
     const victorColor = FACTION_HERALDRY[victorFaction];
     const alderwickWhisper = getEliminationWhisper(defeatedFaction, victorFaction, isHumanDefeated);
-    const nudgeHtml =
-      isHumanDefeated && achievementNudge
-        ? renderAlderwickAchievementNudgeHtml(
-            achievementNudge.newlyUnlockedAchievements,
-            achievementNudge.unclaimedAchievementsCount,
-            'defeat',
-            true,
-          )
-        : '';
 
     this.root.className = 'modal-backdrop defeat-notice-modal';
     this.root.setAttribute('aria-label', 'Faction Defeated');
@@ -886,8 +926,6 @@ export class DefeatNoticeModal {
           </div>
         </div>
 
-        ${nudgeHtml}
-
         <button type="button" class="btn btn-cta defeat-notice-btn" data-action="continue">
           <span>${isHumanDefeated ? 'Next Chronicle' : 'Continue'}</span>
           ${renderIcon('chevronRight', 'icon icon-sm')}
@@ -900,7 +938,5 @@ export class DefeatNoticeModal {
       ?.addEventListener('click', () => {
         this.close();
       });
-
-    return Boolean(nudgeHtml);
   }
 }

@@ -56,6 +56,7 @@ export interface SelectedTileInfo {
   tile: Tile;
   terrainName: string;
   defenseBonus: number;
+  impassable?: boolean;
   isRevealed: boolean;
   actions: ActionOption[];
 }
@@ -140,6 +141,7 @@ const ACTION_3D_THUMB_KEYS: Record<string, string> = {
   build_great_forge: 'great_forge',
   build_road: 'road',
   plant_ancient_woods: 'ancient_woods',
+  climb_mountain: 'mountain',
 };
 
 function shortSuperpowerLabel(faction: FactionId, name?: string): string {
@@ -232,6 +234,7 @@ function shortActionLabel(opt: ActionOption): string {
   if (opt.id === 'build_road') return 'Road';
   if (opt.id === 'chop_forest') return 'Chop';
   if (opt.id === 'plant_ancient_woods') return 'Woods';
+  if (opt.id === 'climb_mountain') return 'Climb';
   if (opt.id.startsWith('harvest_')) {
     return opt.label.replace(/^Harvest\s+/i, '');
   }
@@ -668,9 +671,11 @@ export class ActionBar {
         `;
       }
     } else if (showTile && vm.selectedTile) {
-      const { tile, terrainName, defenseBonus } = vm.selectedTile;
+      const { tile, terrainName, defenseBonus, impassable } = vm.selectedTile;
       const statParts: string[] = [];
-      if (defenseBonus > 1) {
+      if (impassable) {
+        statParts.push('Impassable');
+      } else if (defenseBonus > 1) {
         const defLabel = `${defenseBonus.toFixed(2).replace(/\.00$/, '.0').replace(/\.50$/, '.5')}x`;
         statParts.push(`DEF ${defLabel}`);
       }

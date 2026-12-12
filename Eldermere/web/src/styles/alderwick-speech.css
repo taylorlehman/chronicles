@@ -44,7 +44,8 @@
 }
 
 .alderwick-stage-backdrop.resignation-screen,
-.alderwick-stage-backdrop.defeat-notice-modal.is-human-victory {
+.alderwick-stage-backdrop.defeat-notice-modal.is-human-victory,
+.alderwick-stage-backdrop.defeat-notice-modal.is-npc-defeat {
   z-index: 85;
   background: linear-gradient(
     180deg,
@@ -56,11 +57,13 @@
   -webkit-backdrop-filter: none;
 }
 
-.alderwick-stage-backdrop.is-human-victory .alderwick-scene {
+.alderwick-stage-backdrop.is-human-victory .alderwick-scene,
+.alderwick-stage-backdrop.is-npc-defeat .alderwick-scene {
   pointer-events: none;
 }
 
-.alderwick-stage-backdrop.is-human-victory .alderwick-bubble {
+.alderwick-stage-backdrop.is-human-victory .alderwick-bubble,
+.alderwick-stage-backdrop.is-npc-defeat .alderwick-bubble {
   pointer-events: auto;
 }
 
@@ -595,6 +598,79 @@
   margin: 2px auto 10px;
 }
 
+/* Mid-game NPC-vs-NPC realm defeat header inside Alderwick speech bubble */
+.is-npc-defeat-notice .alderwick-bubble-header {
+  flex-wrap: wrap;
+  gap: 6px 9px;
+}
+
+.npc-defeat-crest-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+
+.npc-defeat-crest {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  border: 2px solid var(--bubble-line);
+  color: #ffffff;
+}
+
+.npc-defeat-crest .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.npc-defeat-crest.is-fallen {
+  opacity: 0.62;
+  border-color: #991b1b;
+}
+
+.npc-defeat-crest.is-victor {
+  border-color: #b45309;
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.65);
+}
+
+.npc-defeat-vs {
+  display: inline-flex;
+  align-items: center;
+  color: #7c5c1e;
+}
+
+.npc-defeat-title {
+  font-size: var(--alderwick-title-size);
+  font-weight: 900;
+  color: #1d2b4a;
+  line-height: 1.15;
+}
+
+.npc-defeat-badge {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fee2e2 0%, #fecaca 100%);
+  border: 1.5px solid #991b1b;
+  color: #7f1d1d;
+  font-size: var(--alderwick-pill-size);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.npc-defeat-badge .icon {
+  color: #991b1b;
+}
+
 /* --------------------------------------------------------------------------
    Motion
    -------------------------------------------------------------------------- */
@@ -717,15 +793,18 @@
     max-height: calc(100dvh - var(--safe-top) - var(--bottom-hud-height, 104px) - 240px);
   }
 
-  .is-stage.is-rival-congrats {
+  .is-stage.is-rival-congrats,
+  .is-stage.is-npc-defeat-notice {
     row-gap: 12px;
   }
 
-  .is-stage.is-rival-congrats .alderwick-figure {
+  .is-stage.is-rival-congrats .alderwick-figure,
+  .is-stage.is-npc-defeat-notice .alderwick-figure {
     height: clamp(134px, 21vh, 184px);
   }
 
-  .is-stage.is-rival-congrats .alderwick-bubble {
+  .is-stage.is-rival-congrats .alderwick-bubble,
+  .is-stage.is-npc-defeat-notice .alderwick-bubble {
     max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - clamp(134px, 21vh, 184px) - 44px);
   }
 
@@ -851,6 +930,10 @@ html.android-webview .alderwick-figure {
 
 html.android-webview .alderwick-bubble {
   box-shadow: 0 5px 0 rgba(28, 36, 52, 0.92);
+}
+
+html.android-webview .npc-defeat-crest.is-victor {
+  box-shadow: none;
 }
 
 /* --------------------------------------------------------------------------

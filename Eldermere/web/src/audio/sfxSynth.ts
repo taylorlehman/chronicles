@@ -1193,29 +1193,3 @@ export function playAchievementClaim(
     });
   });
 }
-
-/**
- * Warm golden twinkle chime when Alderwick nudges the player about newly earned
- * or unclaimed accomplishments on Victory, Defeat, or Resignation screens.
- */
-export function playAchievementNudgeChime(ctx: AudioContext | null): void {
-  if (!isPlayableContext(ctx)) return;
-  const chain = getMasterChain(ctx);
-
-  const notes: Array<[number, number, number]> = [
-    [659.25, 0.0, 0.24],
-    [830.61, 0.075, 0.26],
-    [987.77, 0.15, 0.32],
-    [1318.51, 0.23, 0.52],
-  ];
-  notes.forEach(([freq, offset, dur], idx) => {
-    playTone(ctx, chain, {
-      type: idx === notes.length - 1 ? 'triangle' : 'sine',
-      freqStart: freq,
-      startOffset: offset,
-      duration: dur,
-      gainPeak: idx === notes.length - 1 ? 0.14 : 0.11,
-      attack: 0.008,
-    });
-  });
-}

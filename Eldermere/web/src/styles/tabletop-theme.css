@@ -4706,6 +4706,14 @@ html.android-webview .tt-stage-back-btn {
   object-fit: contain;
 }
 
+.codex-medallion-art .codex-art-img.is-medallion-fill,
+.codex-preview-medallion .codex-art-img.is-medallion-fill {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
 .codex-preview-eyebrow {
   font-size: 11px;
   font-weight: 900;

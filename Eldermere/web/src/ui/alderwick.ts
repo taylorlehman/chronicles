@@ -236,68 +236,30 @@ export function getEliminationWhisper(
   return `${defeatedDef.name}’s echo of the Star-Crown now passes to ${victorDef.name}. One fewer banner on the tabletop—stay sharp, Commander!`;
 }
 
-export type AchievementNudgeOutcome = 'victory' | 'defeat' | 'resign';
-
-export interface AchievementNudgeCopy {
-  eyebrow: string;
-  headline: string;
-  quote: string;
-  ctaHint: string;
+export interface NpcRivalDefeatAnnouncementCopy {
+  kicker: string;
+  lead: string;
+  body: string;
+  signoff: string;
 }
 
-export const ACHIEVEMENT_NUDGE_CHRONICLE = {
-  victorySingle:
-    'By my star-hat, Commander! You forged a brand-new Accomplishment in that glorious triumph—stop by the Trophy Hall on the Title Screen to claim your gilded medallion!',
-  victoryMulti: (count: number) =>
-    `Huzzah, Commander! That splendid victory unlocked ${count} brand-new Accomplishments—visit the Trophy Hall on the Title Screen to claim every gilded medallion!`,
-  hardFoughtSingle:
-    'Wait before you fold the map, Commander! Even in a hard-fought Chronicle, you earned a brand-new Accomplishment—it’s yours to keep! Visit the Trophy Hall on the Title Screen to claim it!',
-  hardFoughtMulti: (count: number) =>
-    `Hold fast, Commander—your deeds still shine in the Great Ledger! You earned ${count} brand-new Accomplishments in that match, and they’re yours to keep in the Trophy Hall!`,
-  waitingSingle:
-    'Psst, Commander—1 unclaimed gilded medallion is still gleaming for you in the Trophy Hall on the Title Screen!',
-  waitingMulti: (count: number) =>
-    `Psst, Commander—${count} unclaimed gilded medallions are gleaming for you in the Trophy Hall on the Title Screen!`,
-} as const;
+const NPC_DEFEATED_REALM_FALL_LINES: Record<FactionId, string> = {
+  humans: 'The sunlit roads and watch-beacons of Valoria & Sunmark have gone dark',
+  orcs: 'The roaring war-forges of Ashfell & Ironspire have fallen silent',
+  elves: 'The Starlight lanterns of Sylvanvale & Starhaven have dimmed beneath the boughs',
+  dwarves: 'The Starsteel halls of Deepforge & Stonehelm have yielded at last',
+};
 
-export function getAchievementNudgeCopy(
-  newlyUnlockedCount: number,
-  totalUnclaimedCount: number,
-  outcome: AchievementNudgeOutcome,
-): AchievementNudgeCopy {
-  const safeNew = Math.max(0, newlyUnlockedCount);
-  const safeUnclaimed = Math.max(safeNew, totalUnclaimedCount);
-
-  if (safeNew > 0) {
-    const noun = safeNew === 1 ? 'Accomplishment' : 'Accomplishments';
-    const quote =
-      outcome === 'victory'
-        ? safeNew === 1
-          ? ACHIEVEMENT_NUDGE_CHRONICLE.victorySingle
-          : ACHIEVEMENT_NUDGE_CHRONICLE.victoryMulti(safeNew)
-        : safeNew === 1
-          ? ACHIEVEMENT_NUDGE_CHRONICLE.hardFoughtSingle
-          : ACHIEVEMENT_NUDGE_CHRONICLE.hardFoughtMulti(safeNew);
-
-    return {
-      eyebrow: safeNew === 1 ? 'New Accomplishment Earned!' : `${safeNew} New Accomplishments Earned!`,
-      headline: `Claim Your ${noun} in the Trophy Hall`,
-      quote,
-      ctaHint:
-        safeUnclaimed > safeNew
-          ? `${safeUnclaimed} unclaimed medallions waiting on the Title Screen`
-          : 'Tap the glowing Trophy icon on the Title Screen to claim',
-    };
-  }
-
+export function getNpcRivalDefeatAnnouncement(
+  defeatedFaction: FactionId,
+  victorFaction: FactionId,
+): NpcRivalDefeatAnnouncementCopy {
+  const defeatedDef = FACTION_DEFINITIONS[defeatedFaction];
+  const victorDef = FACTION_DEFINITIONS[victorFaction];
   return {
-    eyebrow:
-      safeUnclaimed === 1 ? '1 Unclaimed Medallion Waiting' : `${safeUnclaimed} Unclaimed Medallions Waiting`,
-    headline: 'Rewards Ready in the Trophy Hall',
-    quote:
-      safeUnclaimed === 1
-        ? ACHIEVEMENT_NUDGE_CHRONICLE.waitingSingle
-        : ACHIEVEMENT_NUDGE_CHRONICLE.waitingMulti(safeUnclaimed),
-    ctaHint: 'Tap the glowing Trophy icon on the Title Screen to claim',
+    kicker: `${defeatedDef.name} Fell to ${victorDef.name}`,
+    lead: `Grave tidings, Commander—the ${victorDef.name} have vanquished the ${defeatedDef.name}!`,
+    body: `${NPC_DEFEATED_REALM_FALL_LINES[defeatedFaction]} as ${victorDef.name} of ${victorDef.realm} claim ${defeatedDef.name}’s piece of the Star-Crown.`,
+    signoff: `One fewer banner stands on the tabletop, and ${victorDef.name} grow bolder—stay sharp, Commander!`,
   };
 }

@@ -1,5 +1,5 @@
 import { UNIT_DEFINITIONS } from './data';
-import { chebyshevDist, getPlayer, getUnitRange, hasTech, unitHasTrait } from './rules';
+import { canPassMountains, chebyshevDist, getPlayer, getUnitRange, hasTech, unitHasTrait } from './rules';
 import { getTile, type CombatPreview, type GameState, type Unit } from './types';
 
 export function getEffectiveAttack(state: GameState, attacker: Unit): number {
@@ -178,7 +178,14 @@ export function predictCombat(
   }
 
   const attackerKilled = !defenderKilled && attacker.hp - retaliationDamage <= 0;
-  const willAdvance = defenderKilled && !isRanged;
+  const attackerOwner = getPlayer(state, attacker.ownerId);
+  const defTile = getTile(state, defender.x, defender.y);
+  const canAdvanceOntoDefTile =
+    !defTile ||
+    defTile.terrain !== 'mountain' ||
+    (attackerOwner !== undefined && canPassMountains(attackerOwner)) ||
+    unitHasTrait(state, attacker, 'flying');
+  const willAdvance = defenderKilled && !isRanged && canAdvanceOntoDefTile;
 
   return {
     attackerId,

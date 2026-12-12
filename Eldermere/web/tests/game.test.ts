@@ -2142,3 +2142,62 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
     expect(fired.state.units[tower.id].actedThisTurn).toBe(true);
   });
 });
+
+describe('Mountain Climbing Across All Four Realms (Option 1)', () => {
+  it('gives Humans, Orcs, and Elves Age II Granary climbing while keeping Dwarves Turn-1 climbing', () => {
+    expect(TECH_DEFINITIONS.humans_hunting.unlocksMountainPass).toBe(true);
+    expect(TECH_DEFINITIONS.humans_hunting.unlocksResources).toContain('game');
+    expect(TECH_DEFINITIONS.orcs_hunting.unlocksMountainPass).toBe(true);
+    expect(TECH_DEFINITIONS.orcs_hunting.unlocksResources).toContain('game');
+    expect(TECH_DEFINITIONS.elves_hunting.unlocksMountainPass).toBe(true);
+    expect(TECH_DEFINITIONS.elves_hunting.unlocksResources).toContain('game');
+    expect(TECH_DEFINITIONS.dwarves_shield_delving.unlocksMountainPass).toBe(true);
+  });
+
+  it('blocks mountain traversal & melee advance until climbing is learned, shows Codex deep-link on tap, and enables 1.5x DEF climbing once unlocked', () => {
+    const state = createGame(makeConfig({ humanFaction: 'humans' }));
+    clearBoardUnits(state);
+
+    const human = getPlayer(state, 'player_humans')!;
+    const dwarves = getPlayer(state, 'player_dwarves')!;
+    const plains = getTile(state, 5, 5)!;
+    const peak = getTile(state, 6, 5)!;
+    plains.terrain = 'plains';
+    peak.terrain = 'mountain';
+    peak.resource = null;
+    peak.improvement = null;
+    human.revealedTiles[tileIndex(5, 5, state.mapSize)] = true;
+    human.revealedTiles[tileIndex(6, 5, state.mapSize)] = true;
+
+    const knight = placeTestUnit(state, human.id, 'rohirrim_knight', 5, 5);
+    expect(getValidMoves(state, knight.id)).not.toContainEqual({ x: 6, y: 5 });
+
+    // Tapping an impassable Mountain tile provides a locked Codex deep-link to humans_hunting
+    const lockedOpts = getTileActionOptions(state, human.id, 6, 5);
+    const climbOpt = lockedOpts.find((o) => o.id === 'climb_mountain');
+    expect(climbOpt).toBeDefined();
+    expect(climbOpt?.enabled).toBe(false);
+    expect(climbOpt?.requiredTechId).toBe('humans_hunting');
+
+    // Combat advance bug fix: killing a 1-HP Dwarf on a mountain does NOT advance onto the peak without climbing
+    const dwarfWarrior = placeTestUnit(state, dwarves.id, 'warrior', 6, 5);
+    dwarfWarrior.hp = 1;
+    const previewLocked = predictCombat(state, knight.id, dwarfWarrior.id);
+    expect(previewLocked.defenderKilled).toBe(true);
+    expect(previewLocked.willAdvance).toBe(false);
+
+    // Once Highland Tracking (humans_hunting) is learned: can move onto peak, melee advance works, and locked prompt disappears
+    human.techs.push('humans_hunting');
+    expect(getTileActionOptions(state, human.id, 6, 5).find((o) => o.id === 'climb_mountain')).toBeUndefined();
+    const previewUnlocked = predictCombat(state, knight.id, dwarfWarrior.id);
+    expect(previewUnlocked.defenderKilled).toBe(true);
+    expect(previewUnlocked.willAdvance).toBe(true);
+
+    delete state.units[dwarfWarrior.id];
+    peak.unitId = null;
+    expect(getValidMoves(state, knight.id)).toContainEqual({ x: 6, y: 5 });
+    const moved = applyAction(state, { type: 'MOVE_UNIT', unitId: knight.id, to: { x: 6, y: 5 } });
+    expect(moved.state.units[knight.id].x).toBe(6);
+    expect(moved.state.units[knight.id].y).toBe(5);
+  });
+});
