@@ -89,7 +89,8 @@
 .lwa-root[data-faction='humans'],
 .lwa-pin[data-faction='humans'],
 .lwa-charter[data-faction='humans'],
-.lwa-config-plaque[data-faction='humans'] {
+.lwa-config-plaque[data-faction='humans'],
+.lwa-launch-curtain[data-faction='humans'] {
   --lwa-surface-grad: linear-gradient(180deg, #faf6ec 0%, #ede6d6 100%);
   --lwa-surface-solid: #f4efe3;
   --lwa-surface-recessed: #e4dcc9;
@@ -110,7 +111,8 @@
 .lwa-root[data-faction='orcs'],
 .lwa-pin[data-faction='orcs'],
 .lwa-charter[data-faction='orcs'],
-.lwa-config-plaque[data-faction='orcs'] {
+.lwa-config-plaque[data-faction='orcs'],
+.lwa-launch-curtain[data-faction='orcs'] {
   --lwa-surface-grad: linear-gradient(180deg, #322b33 0%, #221d23 100%);
   --lwa-surface-solid: #282329;
   --lwa-surface-recessed: #1a161b;
@@ -131,7 +133,8 @@
 .lwa-root[data-faction='elves'],
 .lwa-pin[data-faction='elves'],
 .lwa-charter[data-faction='elves'],
-.lwa-config-plaque[data-faction='elves'] {
+.lwa-config-plaque[data-faction='elves'],
+.lwa-launch-curtain[data-faction='elves'] {
   --lwa-surface-grad: linear-gradient(180deg, #f5f9f2 0%, #e4eee0 100%);
   --lwa-surface-solid: #edf3ea;
   --lwa-surface-recessed: #d7e5d2;
@@ -152,7 +155,8 @@
 .lwa-root[data-faction='dwarves'],
 .lwa-pin[data-faction='dwarves'],
 .lwa-charter[data-faction='dwarves'],
-.lwa-config-plaque[data-faction='dwarves'] {
+.lwa-config-plaque[data-faction='dwarves'],
+.lwa-launch-curtain[data-faction='dwarves'] {
   --lwa-surface-grad: linear-gradient(180deg, #3b4656 0%, #2a323e 100%);
   --lwa-surface-solid: #313a47;
   --lwa-surface-recessed: #222933;
@@ -180,6 +184,53 @@
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
+}
+
+.lwa-backdrop-camera {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 50%;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.lwa-city-beacon {
+  position: absolute;
+  left: var(--lwa-focal-x, 50%);
+  top: var(--lwa-focal-y, 50%);
+  width: 140px;
+  height: 140px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 2;
+}
+
+.lwa-city-beacon-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 244, 184, 0.52) 0%,
+    rgba(252, 227, 109, 0.22) 38%,
+    rgba(252, 227, 109, 0) 72%
+  );
+  transform: scale(0.5);
+  opacity: 0;
+}
+
+.lwa-city-beacon-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 3px solid var(--lwa-jewel-hi, #fce36d);
+  transform: translate(-50%, -50%) scale(0.45);
+  opacity: 0;
 }
 
 .lwa-canvas-picture {
@@ -3032,6 +3083,282 @@ html.android-webview .lwa-acc-card.is-locked .lwa-acc-stone-veil {
 }
 
 /* ==========================================================================
+   New-Game Launch Transition: Atlas Dive -> Heraldic Threshold -> Tabletop Landing
+   Pure GPU transform + opacity ONLY (zero blur / zero backdrop-filter / zero shadow spreads)
+   ========================================================================== */
+
+.lwa-root.is-launching .lwa-stage {
+  pointer-events: none !important;
+}
+
+.lwa-root.is-launching:not(.is-launching-reduced) .lwa-backdrop-camera {
+  will-change: transform;
+  transform: translate3d(var(--lwa-zoom-tx, 0%), var(--lwa-zoom-ty, 0%), 0)
+    scale(var(--lwa-zoom-scale, 3.2));
+  transition: transform 820ms cubic-bezier(0.36, 0.04, 0.24, 1);
+}
+
+.lwa-root.is-launching:not(.is-launching-reduced) .lwa-stage-panel {
+  opacity: 0;
+  transform: translate3d(0, -10px, 0) scale(0.95);
+  transition:
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lwa-root.is-launching:not(.is-launching-reduced) .lwa-vignette {
+  opacity: 0.14;
+  transition: opacity 280ms ease-out;
+}
+
+.lwa-root.is-launching:not(.is-launching-reduced) .lwa-stars {
+  opacity: 0;
+  transition: opacity 260ms ease-out;
+}
+
+.lwa-root.is-launching:not(.is-launching-reduced) .lwa-city-beacon {
+  opacity: 1;
+}
+
+.lwa-root.is-launching:not(.is-launching-reduced) .lwa-city-beacon-halo {
+  animation: lwaCityBeaconHalo 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.lwa-root.is-launching:not(.is-launching-reduced) .lwa-city-beacon-ring {
+  animation: lwaCityBeaconRing 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.lwa-launch-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 96;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--font-ui);
+}
+
+.lwa-launch-curtain.hidden {
+  display: none !important;
+}
+
+.lwa-launch-curtain.is-revealing {
+  pointer-events: none;
+}
+
+.lwa-launch-curtain-veil {
+  position: absolute;
+  inset: 0;
+  background: #060912;
+  opacity: 0;
+  transition: opacity 420ms cubic-bezier(0.32, 0, 0.68, 1);
+}
+
+.lwa-launch-curtain.is-dark .lwa-launch-curtain-veil {
+  opacity: 1;
+}
+
+.lwa-launch-curtain.is-revealing .lwa-launch-curtain-veil {
+  transition: opacity 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lwa-launch-curtain.is-reduced .lwa-launch-curtain-veil {
+  transition: opacity 200ms ease;
+}
+
+.lwa-launch-curtain.is-reduced.is-revealing .lwa-launch-curtain-veil {
+  transition: opacity 220ms ease;
+}
+
+.lwa-launch-crest-wrap {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0 24px;
+  opacity: 0;
+  transform: translate3d(0, 8px, 0) scale(0.94);
+  transition:
+    opacity 200ms ease-out,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.lwa-launch-curtain.is-crest-visible .lwa-launch-crest-wrap {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.lwa-launch-curtain.is-revealing .lwa-launch-crest-wrap {
+  opacity: 0;
+  transform: translate3d(0, -4px, 0) scale(1.03);
+  transition:
+    opacity 180ms ease-out,
+    transform 220ms ease-out;
+}
+
+.lwa-launch-crest-medallion {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(
+    180deg,
+    var(--lwa-accent-bright, #3b72eb) 0%,
+    var(--lwa-accent, #2356c9) 100%
+  );
+  border: 3px solid #fce36d;
+  color: #ffffff;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.35),
+    0 5px 0 var(--lwa-accent-deep, #173a8d);
+}
+
+.lwa-launch-crest-svg {
+  width: 34px;
+  height: 34px;
+  stroke-width: 2.1;
+}
+
+.lwa-launch-crest-rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 196px;
+  margin: 14px 0 9px;
+}
+
+.lwa-launch-crest-line {
+  flex: 1;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, #f5c23b, transparent);
+}
+
+.lwa-launch-crest-diamond {
+  width: 6px;
+  height: 6px;
+  background: #fff099;
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+
+.lwa-launch-crest-realm {
+  font-family: var(--font-ui);
+  font-size: clamp(18px, 3.2vw, 24px);
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #fff6cf;
+  line-height: 1.1;
+}
+
+.lwa-launch-crest-sub {
+  margin-top: 5px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: #fce36d;
+  opacity: 0.88;
+}
+
+/* Crisp in-game HUD settle-in synchronized with curtain lift */
+#hud-root.hud-entering .top-bar {
+  animation: lwaHudTopIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#hud-root.hud-entering .bottom-hud-wrapper {
+  animation: lwaHudBottomIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lwaCityBeaconHalo {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  30% {
+    opacity: 0.95;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes lwaCityBeaconRing {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.45);
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.75);
+  }
+}
+
+@keyframes lwaHudTopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes lwaHudBottomIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lwa-root.is-launching .lwa-backdrop-camera,
+  .lwa-root.is-launching .lwa-stage-panel,
+  .lwa-root.is-launching .lwa-vignette,
+  .lwa-root.is-launching .lwa-stars {
+    transform: none !important;
+    transition: none !important;
+    will-change: auto !important;
+  }
+
+  .lwa-root.is-launching .lwa-city-beacon,
+  .lwa-root.is-launching .lwa-city-beacon-halo,
+  .lwa-root.is-launching .lwa-city-beacon-ring {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+
+  .lwa-launch-crest-wrap {
+    transform: none !important;
+    transition: opacity 160ms ease !important;
+  }
+
+  #hud-root.hud-entering .top-bar,
+  #hud-root.hud-entering .bottom-hud-wrapper {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
    Android WebView GPU / Tile-Atlas Compositor Safety Overrides
    (Zero backdrop-filter, zero blurred shadows over WebGL, full-bleed viewport)
    ========================================================================== */
@@ -3066,7 +3393,8 @@ html.android-webview .lwa-modal-panel,
 html.android-webview .lwa-map-modal-panel,
 html.android-webview .lwa-map-medallion-circle,
 html.android-webview .lwa-map-medallion-badge,
-html.android-webview .lwa-map-confirm-btn {
+html.android-webview .lwa-map-confirm-btn,
+html.android-webview .lwa-launch-crest-medallion {
   box-shadow: none !important;
 }
 

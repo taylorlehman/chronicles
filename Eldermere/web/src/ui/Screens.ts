@@ -39,6 +39,7 @@ import type {
 } from '../game/types';
 import { mountAlderwickDialogue } from './AlderwickSpeech';
 import { FactionDossierModal } from './FactionDossierModal';
+import { resolveFactionLaunchTransform } from './NewGameTransition';
 import { renderStarCrownVictory } from './StarCrown';
 import {
   ALDERWICK_FULL_TITLE,
@@ -676,6 +677,7 @@ export class TitleScreen {
   private dwarfResetTaps = 0;
   private lastDwarfTapMs = 0;
   private isResettingState = false;
+  private launching = false;
 
   constructor(container: HTMLElement, callbacks: TitleScreenCallbacks) {
     this.container = container;
@@ -693,10 +695,16 @@ export class TitleScreen {
     this.backdropEl.className = 'lwa-backdrop';
     this.backdropEl.setAttribute('aria-hidden', 'true');
     this.backdropEl.innerHTML = `
-      <picture class="lwa-canvas-picture">
-        <source media="(orientation: portrait)" srcset="${publicAssetUrl('assets/splash/hero_world_clean_9x16.jpg')}" />
-        <img class="lwa-canvas-img" src="${publicAssetUrl('assets/splash/hero_world_clean_16x9.jpg')}" alt="Eldermere Four-Island Living World" draggable="false" />
-      </picture>
+      <div class="lwa-backdrop-camera" data-backdrop-camera="true">
+        <picture class="lwa-canvas-picture">
+          <source media="(orientation: portrait)" srcset="${publicAssetUrl('assets/splash/hero_world_clean_9x16.jpg')}" />
+          <img class="lwa-canvas-img" src="${publicAssetUrl('assets/splash/hero_world_clean_16x9.jpg')}" alt="Eldermere Four-Island Living World" draggable="false" />
+        </picture>
+        <div class="lwa-city-beacon" data-city-beacon="true" aria-hidden="true">
+          <span class="lwa-city-beacon-halo"></span>
+          <span class="lwa-city-beacon-ring"></span>
+        </div>
+      </div>
       <div class="lwa-vignette"></div>
       <div class="lwa-stars">${starsHtml}</div>
     `;
@@ -714,6 +722,10 @@ export class TitleScreen {
     this.onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (!this.isVisible()) return;
+      if (this.launching) {
+        e.stopPropagation();
+        return;
+      }
       if (this.fallbackGuideModal?.isOpen() || this.callbacks.isOverlayOpen?.()) return;
       if (this.accomplishmentsOpen) {
         e.stopPropagation();
@@ -765,6 +777,82 @@ export class TitleScreen {
 
   public isMapPickerOpen(): boolean {
     return this.mapPickerOpen;
+  }
+
+  public isLaunching(): boolean {
+    return this.launching;
+  }
+
+  /**
+   * Triggers the Atlas Dive zoom into the chosen faction's background city while
+   * peeling away the Stage 3 UI and lifting the dark scrim.
+   */
+  public playLaunchDive(faction: FactionId, reducedMotion = false): void {
+    this.launching = true;
+    this.closeAccomplishments(false);
+    this.closeMapPicker(false);
+    this.fallbackGuideModal?.close();
+    this.root.setAttribute('data-faction', faction);
+
+    if (reducedMotion) {
+      this.root.classList.add('is-launching', 'is-launching-reduced');
+      return;
+    }
+
+    const rect =
+      typeof this.backdropEl.getBoundingClientRect === 'function'
+        ? this.backdropEl.getBoundingClientRect()
+        : null;
+    const viewportW =
+      rect && rect.width > 0
+        ? rect.width
+        : typeof window !== 'undefined' && window.innerWidth > 0
+          ? window.innerWidth
+          : 1280;
+    const viewportH =
+      rect && rect.height > 0
+        ? rect.height
+        : typeof window !== 'undefined' && window.innerHeight > 0
+          ? window.innerHeight
+          : 720;
+
+    const imgEl = this.backdropEl.querySelector<HTMLImageElement>('.lwa-canvas-img');
+    const naturalW =
+      imgEl && typeof imgEl.naturalWidth === 'number' && imgEl.naturalWidth > 0
+        ? imgEl.naturalWidth
+        : undefined;
+    const naturalH =
+      imgEl && typeof imgEl.naturalHeight === 'number' && imgEl.naturalHeight > 0
+        ? imgEl.naturalHeight
+        : undefined;
+
+    const zoom = resolveFactionLaunchTransform(
+      faction,
+      viewportW,
+      viewportH,
+      naturalW,
+      naturalH,
+    );
+
+    this.root.style?.setProperty?.('--lwa-zoom-tx', `${zoom.txPct.toFixed(3)}%`);
+    this.root.style?.setProperty?.('--lwa-zoom-ty', `${zoom.tyPct.toFixed(3)}%`);
+    this.root.style?.setProperty?.('--lwa-zoom-scale', `${zoom.scale.toFixed(3)}`);
+    this.root.style?.setProperty?.('--lwa-focal-x', `${zoom.focalXPct.toFixed(3)}%`);
+    this.root.style?.setProperty?.('--lwa-focal-y', `${zoom.focalYPct.toFixed(3)}%`);
+
+    this.root.classList.remove('is-launching-reduced');
+    void this.root.offsetWidth;
+    this.root.classList.add('is-launching');
+  }
+
+  public resetLaunchDive(): void {
+    this.launching = false;
+    this.root.classList.remove('is-launching', 'is-launching-reduced');
+    this.root.style?.removeProperty?.('--lwa-zoom-tx');
+    this.root.style?.removeProperty?.('--lwa-zoom-ty');
+    this.root.style?.removeProperty?.('--lwa-zoom-scale');
+    this.root.style?.removeProperty?.('--lwa-focal-x');
+    this.root.style?.removeProperty?.('--lwa-focal-y');
   }
 
   public openCivPicker(): void {
@@ -853,6 +941,7 @@ export class TitleScreen {
 
   public handleBack(): boolean {
     if (!this.isVisible()) return false;
+    if (this.launching) return true;
     if (this.fallbackGuideModal?.isOpen()) {
       this.fallbackGuideModal.close();
       return true;
@@ -882,6 +971,7 @@ export class TitleScreen {
   }
 
   public show(): void {
+    this.resetLaunchDive();
     this.dwarfResetTaps = 0;
     this.lastDwarfTapMs = 0;
     this.isResettingState = false;
@@ -898,6 +988,7 @@ export class TitleScreen {
   }
 
   public hide(): void {
+    this.resetLaunchDive();
     this.closeAccomplishments(false);
     this.closeMapPicker(false);
     this.fallbackGuideModal?.close();
@@ -905,6 +996,7 @@ export class TitleScreen {
   }
 
   public destroy(): void {
+    this.resetLaunchDive();
     if (this.claimAnimTimer !== null) {
       clearTimeout(this.claimAnimTimer);
       this.claimAnimTimer = null;
@@ -1423,6 +1515,7 @@ export class TitleScreen {
     this.root
       .querySelector<HTMLButtonElement>('[data-action="begin"]')
       ?.addEventListener('click', () => {
+        if (this.launching) return;
         this.callbacks.onStartGame({
           humanFaction: this.selectedFaction,
           difficulty: this.difficulty,

@@ -799,12 +799,7 @@ export class SceneManager {
     }
   }
 
-  /**
-   * Opening-turn framing: zoom in on the capital until the revealed starting patch (a 5×5
-   * square, drawn as an isometric diamond) fills most of the viewport, so the player sees
-   * their city and unit up close with as little Fog as possible.
-   */
-  public frameOpeningZoom(instant = true): void {
+  private computeOpeningZoom(): number {
     const width = Math.max(this.container.clientWidth, 1);
     const height = Math.max(this.container.clientHeight, 1);
     const aspect = width / height;
@@ -814,7 +809,16 @@ export class SceneManager {
     // A viewport (vw × vh) fits inside a diamond (W × H) when vw/W + vh/H <= 1.
     // With vw = 2·h·aspect/zoom and vh = 2·h/zoom, solve for zoom.
     const fullCoverZoom = 2 * BASE_FRUSTUM_HALF_HEIGHT * (aspect / diamondW + 1 / diamondH);
-    const zoom = THREE.MathUtils.clamp(fullCoverZoom * OPENING_FOG_COVER, 1.2, OPENING_MAX_ZOOM);
+    return THREE.MathUtils.clamp(fullCoverZoom * OPENING_FOG_COVER, 1.2, OPENING_MAX_ZOOM);
+  }
+
+  /**
+   * Opening-turn framing: zoom in on the capital until the revealed starting patch (a 5×5
+   * square, drawn as an isometric diamond) fills most of the viewport, so the player sees
+   * their city and unit up close with as little Fog as possible.
+   */
+  public frameOpeningZoom(instant = true): void {
+    const zoom = this.computeOpeningZoom();
     this.desiredZoom = zoom;
     if (instant) {
       this.currentZoom = zoom;
@@ -824,6 +828,24 @@ export class SceneManager {
     } else {
       this.notifyActivity();
     }
+  }
+
+  /**
+   * Starts the opening camera slightly pulled back (`startScale` of opening zoom, default 0.85x)
+   * and glides forward smoothly into the canonical opening framing via existing damped zoom.
+   * Immediately yields to any user pinch/pan input and settles cleanly to 0fps idle.
+   */
+  public prepareOpeningArrival(startScale = 0.85): void {
+    const targetZoom = this.computeOpeningZoom();
+    const safeScale = Number.isFinite(startScale) && startScale > 0 ? startScale : 0.85;
+    const initialZoom = THREE.MathUtils.clamp(targetZoom * safeScale, MIN_ZOOM, MAX_ZOOM);
+    this.currentZoom = initialZoom;
+    this.desiredZoom = targetZoom;
+    this.camera.zoom = initialZoom;
+    this.camera.updateProjectionMatrix();
+    this.cameraTransformDirty = true;
+    this.updateCameraTransform();
+    this.notifyActivity(700);
   }
 
   public focusOnWorld(pos: THREE.Vector3, instant = false): void {
