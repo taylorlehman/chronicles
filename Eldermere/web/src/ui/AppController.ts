@@ -115,6 +115,11 @@ import {
 } from './FactionDossierModal';
 import { LeaderboardModal, type LeaderboardModalViewModel } from './LeaderboardModal';
 import {
+  NewGameTransitionOverlay,
+  TRANSITION_TIMINGS,
+  prefersReducedMotion,
+} from './NewGameTransition';
+import {
   GameOverOverlay,
   ResignationOverlay,
   TitleScreen,
@@ -163,6 +168,10 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+function isValidFactionId(value: unknown): value is FactionId {
+  return value === 'humans' || value === 'orcs' || value === 'elves' || value === 'dwarves';
+}
+
 export class AppController {
   private readonly canvasContainer: HTMLElement;
   private readonly badgesContainer: HTMLElement;
@@ -181,9 +190,15 @@ export class AppController {
   private readonly factionDossierModal: FactionDossierModal;
   private readonly leaderboardModal: LeaderboardModal;
   private readonly tutorial: TutorialController;
+  private readonly launchTransition: NewGameTransitionOverlay;
   private readonly rewardToastEl: HTMLDivElement;
   private readonly superpowerBannerEl: HTMLDivElement;
   private rewardToastTimer: number | null = null;
+  private isLaunchingGame = false;
+  private launchToken = 0;
+  private launchTimers: Array<ReturnType<typeof setTimeout>> = [];
+  private launchRafIds: number[] = [];
+  private hudEnterTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly onPagePersistBound: () => void;
   private readonly onVisibilityPersistBound: () => void;
 
@@ -275,8 +290,12 @@ export class AppController {
     });
 
     this.titleScreen = new TitleScreen(this.hudRoot, {
-      onStartGame: (options) => this.startGame(options),
-      onResumeGame: () => this.resumeSavedCampaign(),
+      onStartGame: (options) => {
+        this.launchNewGameWithTransition(options);
+      },
+      onResumeGame: () => {
+        this.resumeGameWithTransition();
+      },
       onSelectFaction: (faction) => {
         triggerAndroidHaptic('tap');
         this.applyFactionTheme(faction);
@@ -485,6 +504,8 @@ export class AppController {
     this.superpowerBannerEl.setAttribute('aria-live', 'polite');
     this.hudRoot.appendChild(this.superpowerBannerEl);
 
+    this.launchTransition = new NewGameTransitionOverlay(this.hudRoot);
+
     const savedSummary = getSavedCampaignSummary();
     this.titleScreen.setSavedCampaign(savedSummary);
 
@@ -515,6 +536,9 @@ export class AppController {
   }
 
   private handleAndroidBack(): boolean {
+    if (this.isLaunchingGame) {
+      return true;
+    }
     if (this.resignationOverlay.isOpen()) {
       this.resignationOverlay.hide();
       this.returnToTitle();
@@ -812,8 +836,199 @@ export class AppController {
     }
   }
 
-  public startGame(options: StartGameOptions): void {
-    triggerAndroidHaptic('select');
+  private scheduleLaunchTimer(token: number, delayMs: number, fn: () => void): void {
+    const id = setTimeout(() => {
+      this.launchTimers = this.launchTimers.filter((t) => t !== id);
+      if (token !== this.launchToken) return;
+      fn();
+    }, delayMs);
+    this.launchTimers.push(id);
+  }
+
+  private scheduleLaunchRaf(token: number, fn: () => void): void {
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      fn();
+      return;
+    }
+    const id = window.requestAnimationFrame(() => {
+      this.launchRafIds = this.launchRafIds.filter((r) => r !== id);
+      if (token !== this.launchToken) return;
+      fn();
+    });
+    this.launchRafIds.push(id);
+  }
+
+  private cancelLaunchTransition(): void {
+    this.launchToken += 1;
+    this.isLaunchingGame = false;
+    for (const id of this.launchTimers) {
+      clearTimeout(id);
+    }
+    this.launchTimers = [];
+    if (typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      for (const id of this.launchRafIds) {
+        window.cancelAnimationFrame(id);
+      }
+    }
+    this.launchRafIds = [];
+    if (this.hudEnterTimer !== null) {
+      clearTimeout(this.hudEnterTimer);
+      this.hudEnterTimer = null;
+    }
+    this.hudRoot?.classList?.remove('hud-entering');
+    this.launchTransition?.reset();
+    this.titleScreen?.resetLaunchDive?.();
+  }
+
+  /**
+   * Orchestrates the "Atlas Dive -> Brief Twilight Curtain -> Tabletop Landing" transition
+   * when starting a new game from the TitleScreen. Keeps `startGame()` synchronous
+   * for direct callers & unit tests.
+   */
+  public launchNewGameWithTransition(options: StartGameOptions): void {
+    if (this.isLaunchingGame) return;
+
+    if (!this.titleScreen?.isVisible?.() || !this.launchTransition) {
+      this.startGame(options);
+      return;
+    }
+
+    this.runLaunchTransition(options.humanFaction, () => {
+      this.startGame(options, { skipHaptic: true });
+      return true;
+    });
+  }
+
+  /**
+   * Orchestrates the same "Atlas Dive -> Brief Twilight Curtain -> Tabletop Landing" transition
+   * when resuming a saved campaign from Stage 1 of the TitleScreen. Keeps `resumeSavedCampaign()`
+   * synchronous for direct callers & unit tests.
+   */
+  public resumeGameWithTransition(): void {
+    if (this.isLaunchingGame) return;
+
+    const saved = loadSavedCampaign();
+    if (!saved) {
+      this.resumeSavedCampaign();
+      return;
+    }
+
+    if (!this.titleScreen?.isVisible?.() || !this.launchTransition) {
+      this.resumeSavedCampaign();
+      return;
+    }
+
+    const human = getPlayer(saved.state, saved.humanPlayerId);
+    const rawFaction = human?.faction ?? saved.state.config?.humanFaction;
+    const faction: FactionId = isValidFactionId(rawFaction) ? rawFaction : 'humans';
+
+    this.runLaunchTransition(faction, () => this.resumeSavedCampaign({ skipHaptic: true }));
+  }
+
+  private runLaunchTransition(faction: FactionId, mountAction: () => boolean | void): void {
+    this.cancelLaunchTransition();
+    this.isLaunchingGame = true;
+    const token = this.launchToken;
+    const reduced = prefersReducedMotion();
+
+    triggerAndroidHaptic('capture');
+    void audioManager.preloadMusic(getFactionMusicTrack(faction));
+
+    this.titleScreen.playLaunchDive(faction, reduced);
+
+    const mountBehindCurtain = () => {
+      if (token !== this.launchToken || !this.isLaunchingGame) return;
+
+      const mountStartMs = Date.now();
+      const mounted = mountAction();
+      if (mounted === false) {
+        this.cancelLaunchTransition();
+        return;
+      }
+
+      const shouldAnimateCameraArrival =
+        !reduced && Boolean(this.sceneManager) && !this.shouldKeepSceneObscured();
+
+      const minHoldMs = reduced
+        ? TRANSITION_TIMINGS.reduced.minBlackHoldMs
+        : TRANSITION_TIMINGS.full.minBlackHoldMs;
+
+      // Commit 2 RAFs so the WebGL first 3D frame and projected WorldBadges are painted
+      // behind the opaque curtain before fading into gameplay.
+      this.scheduleLaunchRaf(token, () => {
+        this.scheduleLaunchRaf(token, () => {
+          const elapsed = Date.now() - mountStartMs;
+          const remainingHold = Math.max(0, minHoldMs - elapsed);
+          const beginReveal = () => {
+            if (token !== this.launchToken) return;
+            // Release launch lock immediately as curtain fades out (`pointer-events: none`)
+            this.isLaunchingGame = false;
+
+            if (!reduced && this.hudRoot?.classList) {
+              this.hudRoot.classList.remove('hud-entering');
+              void this.hudRoot.offsetWidth;
+              this.hudRoot.classList.add('hud-entering');
+              if (this.hudEnterTimer !== null) {
+                clearTimeout(this.hudEnterTimer);
+              }
+              this.hudEnterTimer = setTimeout(() => {
+                this.hudEnterTimer = null;
+                this.hudRoot?.classList?.remove('hud-entering');
+              }, TRANSITION_TIMINGS.full.hudEnterMs + 40);
+            }
+
+            // Start the 0.78x -> 1.0x forward descent glide on the exact frame the curtain lifts
+            // so the damped zoom spans the slower 720ms reveal smoothly rather than behind black.
+            if (shouldAnimateCameraArrival && this.sceneManager && !this.shouldKeepSceneObscured()) {
+              this.sceneManager.prepareOpeningArrival(0.78);
+              this.sceneManager.renderOnce();
+            }
+
+            this.launchTransition.revealWorld(reduced);
+          };
+
+          if (remainingHold > 0) {
+            this.scheduleLaunchTimer(token, remainingHold, beginReveal);
+          } else {
+            beginReveal();
+          }
+        });
+      });
+    };
+
+    if (reduced) {
+      this.launchTransition.beginFadeToBlack(true, () => {
+        if (token !== this.launchToken || !this.isLaunchingGame) return;
+        const mountDelayMs =
+          TRANSITION_TIMINGS.reduced.curtainFadeInMs +
+          TRANSITION_TIMINGS.reduced.mountAfterDarkMarginMs;
+        this.scheduleLaunchTimer(token, mountDelayMs, () => {
+          this.scheduleLaunchRaf(token, mountBehindCurtain);
+        });
+      });
+      return;
+    }
+
+    // Phase 2: Fade twilight curtain in while the city dive continues; anchor hidden world mount
+    // strictly to `onDarkApplied` so veilOpacity === 1 is guaranteed before hiding the title screen.
+    this.scheduleLaunchTimer(token, TRANSITION_TIMINGS.full.curtainFadeInDelayMs, () => {
+      this.launchTransition.beginFadeToBlack(false, () => {
+        if (token !== this.launchToken || !this.isLaunchingGame) return;
+
+        const mountDelayMs =
+          TRANSITION_TIMINGS.full.curtainFadeInMs +
+          TRANSITION_TIMINGS.full.mountAfterDarkMarginMs;
+        this.scheduleLaunchTimer(token, mountDelayMs, () => {
+          this.scheduleLaunchRaf(token, mountBehindCurtain);
+        });
+      });
+    });
+  }
+
+  public startGame(options: StartGameOptions, internal?: { skipHaptic?: boolean }): void {
+    if (!internal?.skipHaptic) {
+      triggerAndroidHaptic('select');
+    }
     void audioManager.preloadMusic(getFactionMusicTrack(options.humanFaction));
     if (!isTutorialCompleted()) {
       const { state, scenario } = createTutorialGame({
@@ -848,14 +1063,19 @@ export class AppController {
     this.mountActiveGame(state, humanPlayer.id, null, null, matchStats);
   }
 
-  public resumeSavedCampaign(): void {
+  public resumeSavedCampaign(internal?: { skipHaptic?: boolean }): boolean {
     const saved = loadSavedCampaign();
     if (!saved) {
       this.titleScreen.setSavedCampaign(null);
-      return;
+      return false;
     }
-    triggerAndroidHaptic('select');
-    void audioManager.preloadMusic(getFactionMusicTrack(saved.state.config.humanFaction));
+    if (!internal?.skipHaptic) {
+      triggerAndroidHaptic('select');
+    }
+    const human = getPlayer(saved.state, saved.humanPlayerId);
+    const rawFaction = human?.faction ?? saved.state.config?.humanFaction;
+    const savedFaction: FactionId = isValidFactionId(rawFaction) ? rawFaction : 'humans';
+    void audioManager.preloadMusic(getFactionMusicTrack(savedFaction));
     const tutorialStage: TutorialStage | null =
       !isTutorialCompleted() &&
       saved.tutorialStage !== null &&
@@ -876,6 +1096,7 @@ export class AppController {
       tutorialScenario,
       matchStats,
     );
+    return true;
   }
 
   private mountActiveGame(
@@ -1001,8 +1222,9 @@ export class AppController {
     board.syncState(state, this.humanPlayerId);
     badges.syncState(state, this.humanPlayerId, null);
 
-    // Focus camera on human player's capital
-    const capital = getPlayerCities(state, this.humanPlayerId).find((c) => c.isCapital);
+    // Focus camera on human player's capital (falling back to first remaining city if capital fell)
+    const humanCities = getPlayerCities(state, this.humanPlayerId);
+    const capital = humanCities.find((c) => c.isCapital) ?? humanCities[0];
     if (capital) {
       sceneManager.focusOnWorld(tileToWorld(capital.x, capital.y, state.mapSize, 0), true);
       sceneManager.frameOpeningZoom();
@@ -1111,6 +1333,7 @@ export class AppController {
   }
 
   public returnToTitle(): void {
+    this.cancelLaunchTransition();
     audioManager.stopAlderwickVoice();
     clearSavedCampaign();
     this.cancelSuperpowerTargeting();
@@ -1136,6 +1359,7 @@ export class AppController {
   }
 
   public destroy(): void {
+    this.cancelLaunchTransition();
     this.persistActiveCampaign();
     this.unsubscribeAppActive();
     window.removeEventListener('pagehide', this.onPagePersistBound);
@@ -1149,6 +1373,7 @@ export class AppController {
     this.disposeSession();
     audioManager.destroy();
     this.hideRewardToast();
+    this.launchTransition.destroy();
     this.rewardToastEl.remove();
     this.superpowerBannerEl.remove();
     this.tutorial.destroy();
