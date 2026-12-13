@@ -64,11 +64,40 @@ final class WebBridgeSupportTests: XCTestCase {
         let firstRunScript = EldermereBridgeScript.makeUserScriptSource(isFirstRun: true)
         XCTAssertTrue(firstRunScript.contains("classList.add('ios-webview')"))
         XCTAssertTrue(firstRunScript.contains("window.EldermereIOS"))
+        XCTAssertTrue(firstRunScript.contains("openExternalUrl"))
         XCTAssertTrue(firstRunScript.contains("return true;"))
 
         let repeatScript = EldermereBridgeScript.makeUserScriptSource(isFirstRun: false)
         XCTAssertTrue(repeatScript.contains("return false;"))
         XCTAssertFalse(repeatScript.contains("return true;"))
+    }
+
+    func testExternalURLPolicyValidatesSchemesAndProvidesMailtoFallback() {
+        let privacyURL = URL(string: "https://www.taylorlehman.com/chronicles/privacy/")!
+        let supportMailtoURL = URL(string: "mailto:taylor@tl-labs.com?subject=Chronicles%20of%20Eldermere%20Support")!
+
+        XCTAssertTrue(ExternalURLPolicy.isAllowedExternalURL(privacyURL))
+        XCTAssertTrue(ExternalURLPolicy.isAllowedExternalURL(supportMailtoURL))
+        XCTAssertEqual(ExternalURLPolicy.parseExternalURL(from: "  \(privacyURL.absoluteString)  "), privacyURL)
+        XCTAssertEqual(ExternalURLPolicy.parseExternalURL(from: supportMailtoURL.absoluteString), supportMailtoURL)
+
+        // Bundled app scheme and unsafe/malformed schemes are rejected
+        XCTAssertFalse(ExternalURLPolicy.isAllowedExternalURL(URL(string: "eldermere://app/index.html")))
+        XCTAssertFalse(ExternalURLPolicy.isAllowedExternalURL(URL(string: "http://www.taylorlehman.com/chronicles/privacy/")))
+        XCTAssertFalse(ExternalURLPolicy.isAllowedExternalURL(URL(string: "file:///index.html")))
+        XCTAssertFalse(ExternalURLPolicy.isAllowedExternalURL(URL(string: "javascript:alert(1)")))
+        XCTAssertFalse(ExternalURLPolicy.isAllowedExternalURL(URL(string: "mailto:")))
+        XCTAssertFalse(ExternalURLPolicy.isAllowedExternalURL(URL(string: "mailto:invalid")))
+        XCTAssertNil(ExternalURLPolicy.parseExternalURL(from: nil))
+        XCTAssertNil(ExternalURLPolicy.parseExternalURL(from: "   "))
+        XCTAssertNil(ExternalURLPolicy.parseExternalURL(from: "eldermere://app/index.html"))
+
+        // Mailto fallback resolves to web support URL; https has no fallback
+        XCTAssertEqual(
+            ExternalURLPolicy.fallbackURL(for: supportMailtoURL)?.absoluteString,
+            "https://www.taylorlehman.com/chronicles/support/"
+        )
+        XCTAssertNil(ExternalURLPolicy.fallbackURL(for: privacyURL))
     }
 
     func testAppActiveScriptPrefersSetAppActiveWithLegacyPausedFallback() {

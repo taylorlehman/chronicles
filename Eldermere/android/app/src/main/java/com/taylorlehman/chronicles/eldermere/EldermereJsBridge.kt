@@ -11,6 +11,7 @@ class EldermereJsBridge(
     private val onHapticCallback: (HapticStyle) -> Unit,
     private val onResetAppStateAndExitCallback: () -> Unit = {},
     private val shouldAutoStartTutorialProvider: () -> Boolean = { false },
+    private val onOpenExternalUrlCallback: (String) -> Unit = {},
 ) {
     @JavascriptInterface
     fun onGameReady() {
@@ -29,4 +30,10 @@ class EldermereJsBridge(
 
     @JavascriptInterface
     fun shouldAutoStartTutorial(): Boolean = shouldAutoStartTutorialProvider()
+
+    @JavascriptInterface
+    fun openExternalUrl(url: String?) {
+        val validated = ExternalUrlPolicy.parseExternalUrl(url) ?: return
+        onOpenExternalUrlCallback(validated)
+    }
 }

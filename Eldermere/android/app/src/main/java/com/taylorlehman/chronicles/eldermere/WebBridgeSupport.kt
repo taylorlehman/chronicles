@@ -1,5 +1,7 @@
 package com.taylorlehman.chronicles.eldermere
 
+import java.net.URI
+import java.net.URISyntaxException
 import java.util.Locale
 import kotlin.math.max
 
@@ -85,6 +87,54 @@ object WebOriginPolicy {
         if (!scheme.equals("https", ignoreCase = true)) return false
         val normalizedHost = host?.lowercase(Locale.US) ?: return false
         return normalizedHost == APP_HOST || normalizedHost in FONT_HOSTS
+    }
+}
+
+object ExternalUrlPolicy {
+    const val SUPPORT_FALLBACK_URL = "https://www.taylorlehman.com/chronicles/support/"
+
+    fun isAllowedExternalUriParts(
+        scheme: String?,
+        host: String?,
+        schemeSpecificPart: String?,
+    ): Boolean {
+        if (WebOriginPolicy.isAppAssetUrl(scheme, host)) {
+            return false
+        }
+        return when (scheme?.lowercase(Locale.US)) {
+            "https" -> !host.isNullOrBlank()
+            "mailto" -> {
+                val recipient = schemeSpecificPart
+                    ?.substringBefore('?')
+                    ?.trim()
+                    .orEmpty()
+                recipient.length > 2 && recipient.contains('@')
+            }
+            else -> false
+        }
+    }
+
+    fun parseExternalUrl(rawUrl: String?): String? {
+        val trimmed = rawUrl?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val uri = try {
+            URI(trimmed)
+        } catch (_: URISyntaxException) {
+            return null
+        }
+        return if (isAllowedExternalUriParts(uri.scheme, uri.host, uri.schemeSpecificPart)) {
+            trimmed
+        } else {
+            null
+        }
+    }
+
+    fun fallbackUrlFor(failedUrl: String): String? {
+        return if (failedUrl.trim().startsWith("mailto:", ignoreCase = true)) {
+            SUPPORT_FALLBACK_URL
+        } else {
+            null
+        }
     }
 }
 

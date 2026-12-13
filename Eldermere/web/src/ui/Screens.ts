@@ -48,7 +48,10 @@ import {
   getDefeatChronicle,
 } from './alderwick';
 import {
+  PRIVACY_POLICY_URL,
+  SUPPORT_MAILTO_URL,
   isNativeApp,
+  openExternalUrl,
   requestAndroidStateResetAndExit,
   triggerAndroidHaptic,
 } from './androidBridge';
@@ -253,6 +256,8 @@ const LWA_SVG = {
   helm: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a8 8 0 0 0-8 8v5l4 4h8l4-4v-5a8 8 0 0 0-8-8Z"/><path d="M12 3v12"/><path d="M6 12h12"/></svg>`,
   volumeOn: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9.5 9.5 0 0 1 0 14"/></svg>`,
   volumeOff: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`,
+  privacy: `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8L4.8 5.6v5.4c0 4.6 3.1 8.4 7.2 9.8 4.1-1.4 7.2-5.2 7.2-9.8V5.6L12 2.8z"/><path d="M9.2 12l2 2 3.8-4"/></svg>`,
+  mail: `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="5.5" width="17.6" height="13" rx="2"/><path d="M3.8 6.8L12 12.8l8.2-6"/></svg>`,
 };
 
 function renderAtlasCrownHtml(stage: TitleScreenStage): string {
@@ -1209,6 +1214,28 @@ export class TitleScreen {
 
           <div class="lwa-resume-slot hidden" data-resume-slot="true"></div>
         </div>
+
+        <nav class="lwa-stage1-legal" aria-label="Support and Legal">
+          <a
+            class="lwa-legal-link"
+            href="${PRIVACY_POLICY_URL}"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-external-link="privacy"
+          >
+            ${LWA_SVG.privacy}
+            <span>Privacy Policy</span>
+          </a>
+          <span class="lwa-legal-sep" aria-hidden="true">·</span>
+          <a
+            class="lwa-legal-link"
+            href="${SUPPORT_MAILTO_URL}"
+            data-external-link="support"
+          >
+            ${LWA_SVG.mail}
+            <span>Support</span>
+          </a>
+        </nav>
       </div>
 
       <!-- STAGE 2: CIV SELECTION (Choose Your Realm) -->
@@ -1388,6 +1415,28 @@ export class TitleScreen {
     this.root.querySelectorAll<HTMLButtonElement>('[data-action="mute"]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.handleToggleMute();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLAnchorElement>('[data-external-link]').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        if (typeof e.preventDefault === 'function') {
+          e.preventDefault();
+        }
+        if (this.launching) return;
+        const kind = link.dataset.externalLink;
+        const url =
+          kind === 'privacy'
+            ? PRIVACY_POLICY_URL
+            : kind === 'support'
+              ? SUPPORT_MAILTO_URL
+              : link.getAttribute('href') ?? '';
+        if (!url) return;
+        triggerAndroidHaptic('tap');
+        if (!audioManager.isMuted()) {
+          audioManager.playSfx((ctx) => playUiTap(ctx));
+        }
+        openExternalUrl(url);
       });
     });
 

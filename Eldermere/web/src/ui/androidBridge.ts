@@ -1,3 +1,8 @@
+export const PRIVACY_POLICY_URL = 'https://www.taylorlehman.com/chronicles/privacy/';
+export const SUPPORT_MAILTO_URL =
+  'mailto:taylor@tl-labs.com?subject=Chronicles%20of%20Eldermere%20Support';
+export const SUPPORT_WEB_URL = 'https://www.taylorlehman.com/chronicles/support/';
+
 export type AndroidHapticStyle = 'tap' | 'select' | 'combat' | 'capture' | 'victory';
 
 export interface EldermereAndroidBridge {
@@ -5,6 +10,7 @@ export interface EldermereAndroidBridge {
   haptic?: (style: AndroidHapticStyle) => void;
   resetAppStateAndExit?: () => void;
   shouldAutoStartTutorial?: () => boolean;
+  openExternalUrl?: (url: string) => void;
   playMusic?: (track: string, loop?: boolean) => void;
   stopMusic?: () => void;
   playVoice?: (lineId: string) => void;
@@ -168,6 +174,69 @@ export function requestAndroidStateResetAndExit(): boolean {
     }
   } catch {
     // Ignore bridge failures when running outside native WebView
+  }
+  return false;
+}
+
+export function isAllowedExternalUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('https://')) {
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'https:' && parsed.hostname.length > 0;
+    } catch {
+      return false;
+    }
+  }
+  if (lower.startsWith('mailto:')) {
+    const afterScheme = trimmed.slice('mailto:'.length);
+    const recipient = afterScheme.split('?')[0]?.trim() ?? '';
+    return recipient.length > 2 && recipient.includes('@');
+  }
+  return false;
+}
+
+/**
+ * Opens an external `https://` or `mailto:` URL via the native iOS/Android bridge when
+ * running inside the mobile app WebView, or via standard browser navigation on Web.
+ */
+export function openExternalUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!isAllowedExternalUrl(trimmed)) return false;
+  if (typeof window === 'undefined') return false;
+
+  try {
+    const bridge = getNativeBridge();
+    if (typeof bridge?.openExternalUrl === 'function') {
+      bridge.openExternalUrl(trimmed);
+      return true;
+    }
+  } catch {
+    // Fall through to standard web handling if bridge call throws
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('mailto:')) {
+    try {
+      if (window.location) {
+        window.location.href = trimmed;
+        return true;
+      }
+    } catch {
+      // Ignore location assignment errors in restricted environments
+    }
+    return false;
+  }
+
+  try {
+    if (typeof window.open === 'function') {
+      window.open(trimmed, '_blank', 'noopener,noreferrer');
+      return true;
+    }
+  } catch {
+    // Ignore popup errors
   }
   return false;
 }

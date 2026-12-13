@@ -66,3 +66,10 @@ export {
   renderUnitThumbOrIcon,
 } from './thumbs';
 export { AppController } from './AppController';
+export {
+  PRIVACY_POLICY_URL,
+  SUPPORT_MAILTO_URL,
+  SUPPORT_WEB_URL,
+  isAllowedExternalUrl,
+  openExternalUrl,
+} from './androidBridge';

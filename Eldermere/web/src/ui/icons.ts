@@ -38,6 +38,8 @@ export type IconName =
   | 'helm'
   | 'mapGrid'
   | 'playSword'
+  | 'privacy'
+  | 'mail'
   | 'crestHumans'
   | 'crestOrcs'
   | 'crestElves'
@@ -166,6 +168,12 @@ const ICON_PATHS: Record<IconName, string> = {
 
   // Play Button: Diagonal Broadsword
   playSword: `<path d="M19.5 4.5l-1.2 4.5-7.8 7.8-3.3-3.3 7.8-7.8 4.5-1.2z" fill="currentColor" fill-opacity="0.28" stroke-linejoin="round"/><path d="M6.2 12.2l5.6 5.6M4.5 19.5l3.3-3.3" stroke-linecap="round" stroke-linejoin="round"/>`,
+
+  // Privacy Policy Shield
+  privacy: `<path d="M12 2.8L4.8 5.6v5.4c0 4.6 3.1 8.4 7.2 9.8 4.1-1.4 7.2-5.2 7.2-9.8V5.6L12 2.8z" stroke-linejoin="round"/><path d="M9.2 12l2 2 3.8-4" stroke-linecap="round" stroke-linejoin="round"/>`,
+
+  // Support Envelope
+  mail: `<rect x="3.2" y="5.5" width="17.6" height="13" rx="2" stroke-linejoin="round"/><path d="M3.8 6.8L12 12.8l8.2-6" stroke-linecap="round" stroke-linejoin="round"/>`,
 
   // Faction Crest: Humans — Sunlit Citadel Rook Tower
   crestHumans: `<path d="M6 20h12v-2.2l-1.2-1V10l1.2-1V5h-2.8v2h-2V5h-2.4v2h-2V5H6v4l1.2 1v6.8l-1.2 1V20z" fill="currentColor" fill-opacity="0.28" stroke-linejoin="round"/><path d="M10.2 20v-4.2a1.8 1.8 0 013.6 0V20" stroke-linecap="round"/>`,

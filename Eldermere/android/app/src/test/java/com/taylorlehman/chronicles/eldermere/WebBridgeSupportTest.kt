@@ -2,6 +2,7 @@ package com.taylorlehman.chronicles.eldermere
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -212,6 +213,70 @@ class WebBridgeSupportTest {
                 shouldPrepareSizzle = true,
                 isSizzleOverlayActive = false,
             ),
+        )
+    }
+
+    @Test
+    fun externalUrlPolicy_allowsHttpsAndMailtoOutsideAppOriginAndFallsBackForMailto() {
+        val privacyUrl = "https://www.taylorlehman.com/chronicles/privacy/"
+        val supportMailto = "mailto:taylor@tl-labs.com?subject=Chronicles%20of%20Eldermere%20Support"
+
+        assertEquals(privacyUrl, ExternalUrlPolicy.parseExternalUrl("  $privacyUrl  "))
+        assertEquals(supportMailto, ExternalUrlPolicy.parseExternalUrl(supportMailto))
+
+        assertTrue(
+            ExternalUrlPolicy.isAllowedExternalUriParts(
+                scheme = "https",
+                host = "www.taylorlehman.com",
+                schemeSpecificPart = "//www.taylorlehman.com/chronicles/privacy/",
+            ),
+        )
+        assertTrue(
+            ExternalUrlPolicy.isAllowedExternalUriParts(
+                scheme = "mailto",
+                host = null,
+                schemeSpecificPart = "taylor@tl-labs.com?subject=Chronicles%20of%20Eldermere%20Support",
+            ),
+        )
+
+        // Internal app host and disallowed/malformed schemes must be rejected
+        assertNull(ExternalUrlPolicy.parseExternalUrl("https://appassets.androidplatform.net/assets/www/index.html"))
+        assertNull(ExternalUrlPolicy.parseExternalUrl("http://www.taylorlehman.com/chronicles/privacy/"))
+        assertNull(ExternalUrlPolicy.parseExternalUrl("file:///android_asset/www/index.html"))
+        assertNull(ExternalUrlPolicy.parseExternalUrl("javascript:alert(1)"))
+        assertNull(ExternalUrlPolicy.parseExternalUrl("mailto:"))
+        assertNull(ExternalUrlPolicy.parseExternalUrl("mailto:not-an-email"))
+        assertNull(ExternalUrlPolicy.parseExternalUrl(null))
+        assertNull(ExternalUrlPolicy.parseExternalUrl("   "))
+
+        assertEquals(
+            "https://www.taylorlehman.com/chronicles/support/",
+            ExternalUrlPolicy.fallbackUrlFor(supportMailto),
+        )
+        assertNull(ExternalUrlPolicy.fallbackUrlFor(privacyUrl))
+    }
+
+    @Test
+    fun jsBridge_openExternalUrlForwardsOnlyValidatedUrls() {
+        val opened = mutableListOf<String>()
+        val bridge = EldermereJsBridge(
+            onGameReadyCallback = {},
+            onHapticCallback = {},
+            onOpenExternalUrlCallback = { opened.add(it) },
+        )
+
+        bridge.openExternalUrl("https://www.taylorlehman.com/chronicles/privacy/")
+        bridge.openExternalUrl("mailto:taylor@tl-labs.com?subject=Chronicles%20of%20Eldermere%20Support")
+        bridge.openExternalUrl("javascript:alert(1)")
+        bridge.openExternalUrl("https://appassets.androidplatform.net/assets/www/index.html")
+        bridge.openExternalUrl(null)
+
+        assertEquals(
+            listOf(
+                "https://www.taylorlehman.com/chronicles/privacy/",
+                "mailto:taylor@tl-labs.com?subject=Chronicles%20of%20Eldermere%20Support",
+            ),
+            opened,
         )
     }
 }

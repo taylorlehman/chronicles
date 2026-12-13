@@ -2,12 +2,15 @@ package com.taylorlehman.chronicles.eldermere
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.SurfaceTexture
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -616,6 +619,9 @@ class MainActivity : AppCompatActivity() {
             shouldAutoStartTutorialProvider = {
                 sizzleStateMachine.isFirstRunSession
             },
+            onOpenExternalUrlCallback = { url ->
+                mainHandler.post { openExternalUrl(url) }
+            },
         )
         webView.addJavascriptInterface(jsBridge, JS_BRIDGE_NAME)
 
@@ -660,7 +666,13 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest,
             ): Boolean {
                 val uri = request.url
-                return !WebOriginPolicy.isAppAssetUrl(uri.scheme, uri.host)
+                if (WebOriginPolicy.isAppAssetUrl(uri.scheme, uri.host)) {
+                    return false
+                }
+                if (ExternalUrlPolicy.isAllowedExternalUriParts(uri.scheme, uri.host, uri.schemeSpecificPart)) {
+                    openExternalUrl(uri.toString())
+                }
+                return true
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -717,6 +729,31 @@ class MainActivity : AppCompatActivity() {
     private fun injectSafeAreaInsets(insets: SafeAreaInsets) {
         if (isDestroyed) return
         webView.evaluateJavascript(insets.toCssInjectionScript(), null)
+    }
+
+    private fun openExternalUrl(rawUrl: String) {
+        if (isFinishing || isDestroyed) return
+        val safeUrl = ExternalUrlPolicy.parseExternalUrl(rawUrl) ?: return
+        if (!launchExternalIntent(safeUrl)) {
+            val fallback = ExternalUrlPolicy.fallbackUrlFor(safeUrl)
+            if (fallback != null) {
+                launchExternalIntent(fallback)
+            }
+        }
+    }
+
+    private fun launchExternalIntent(url: String): Boolean {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        return try {
+            startActivity(intent)
+            true
+        } catch (e: ActivityNotFoundException) {
+            Log.w(LOG_TAG, "No activity available to open external URL: $url", e)
+            false
+        } catch (e: SecurityException) {
+            Log.w(LOG_TAG, "Security error opening external URL: $url", e)
+            false
+        }
     }
 
     private fun handleGameReady() {

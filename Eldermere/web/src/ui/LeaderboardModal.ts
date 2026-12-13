@@ -1,3 +1,4 @@
+import { audioManager, playUiTap } from '../audio';
 import { FACTION_DEFINITIONS } from '../game/data';
 import { AGE_ROMAN } from '../game/rules';
 import type { FactionId, LeaderboardEntry, PlayerAge, PlayerId } from '../game/types';
@@ -10,6 +11,12 @@ import {
   renderStarCrownStandaloneSvg,
   type CrownShardSlot,
 } from './StarCrown';
+import {
+  PRIVACY_POLICY_URL,
+  SUPPORT_MAILTO_URL,
+  openExternalUrl,
+  triggerAndroidHaptic,
+} from './androidBridge';
 import { renderFactionCrest, renderIcon } from './icons';
 
 export interface LeaderboardModalViewModel {
@@ -281,6 +288,27 @@ export class LeaderboardModal {
                   : ''
             }
           </div>
+          <nav class="lb-footer-legal" aria-label="Support and Legal">
+            <a
+              class="lb-legal-link"
+              href="${PRIVACY_POLICY_URL}"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-external-link="privacy"
+            >
+              ${renderIcon('privacy', 'icon icon-xs')}
+              <span>Privacy Policy</span>
+            </a>
+            <span class="lb-legal-sep" aria-hidden="true">·</span>
+            <a
+              class="lb-legal-link"
+              href="${SUPPORT_MAILTO_URL}"
+              data-external-link="support"
+            >
+              ${renderIcon('mail', 'icon icon-xs')}
+              <span>Support</span>
+            </a>
+          </nav>
         </div>
       </div>
     `;
@@ -324,6 +352,27 @@ export class LeaderboardModal {
         if (faction) {
           this.callbacks.onSelectFaction?.(faction);
         }
+      });
+    });
+
+    this.root.querySelectorAll<HTMLAnchorElement>('[data-external-link]').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        if (typeof e.preventDefault === 'function') {
+          e.preventDefault();
+        }
+        const kind = link.dataset.externalLink;
+        const url =
+          kind === 'privacy'
+            ? PRIVACY_POLICY_URL
+            : kind === 'support'
+              ? SUPPORT_MAILTO_URL
+              : link.getAttribute('href') ?? '';
+        if (!url) return;
+        triggerAndroidHaptic('tap');
+        if (!audioManager.isMuted()) {
+          audioManager.playSfx((ctx) => playUiTap(ctx));
+        }
+        openExternalUrl(url);
       });
     });
   }
