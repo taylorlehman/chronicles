@@ -785,7 +785,7 @@ export class TitleScreen {
 
   /**
    * Triggers the Atlas Dive zoom into the chosen faction's background city while
-   * peeling away the Stage 3 UI and lifting the dark scrim.
+   * peeling away the active TitleScreen UI (Stage 1 or Stage 3) and lifting the dark scrim.
    */
   public playLaunchDive(faction: FactionId, reducedMotion = false): void {
     this.launching = true;
@@ -848,6 +848,7 @@ export class TitleScreen {
   public resetLaunchDive(): void {
     this.launching = false;
     this.root.classList.remove('is-launching', 'is-launching-reduced');
+    this.root.setAttribute('data-faction', this.selectedFaction);
     this.root.style?.removeProperty?.('--lwa-zoom-tx');
     this.root.style?.removeProperty?.('--lwa-zoom-ty');
     this.root.style?.removeProperty?.('--lwa-zoom-scale');
@@ -1394,6 +1395,7 @@ export class TitleScreen {
       .querySelectorAll<HTMLButtonElement>('[data-action="open-accomplishments"]')
       .forEach((btn) => {
         btn.addEventListener('click', () => {
+          if (this.launching) return;
           this.openAccomplishments(true);
         });
       });
@@ -1408,6 +1410,7 @@ export class TitleScreen {
     this.root
       .querySelector<HTMLButtonElement>('[data-action="new-game"]')
       ?.addEventListener('click', () => {
+        if (this.launching) return;
         this.openCivPicker();
       });
 
@@ -1780,6 +1783,7 @@ export class TitleScreen {
     const resumeBtn = slot.querySelector<HTMLButtonElement>('[data-action="resume"]');
     resumeBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (this.launching) return;
       this.callbacks.onResumeGame?.();
     });
     newGameBtn?.classList.add('is-secondary');

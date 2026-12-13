@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { audioManager } from '../src/audio';
+import { createGame } from '../src/game';
 import { ALL_FACTIONS } from '../src/game/data';
 import type { FactionId } from '../src/game/types';
 import { SceneManager } from '../src/render/SceneManager';
@@ -17,6 +18,7 @@ import {
   resolveFactionLaunchTransform,
 } from '../src/ui/NewGameTransition';
 import { TitleScreen } from '../src/ui/Screens';
+import { saveCampaign } from '../src/ui/persistence';
 
 class MockElement {
   public className = '';
@@ -195,6 +197,26 @@ class MockElement {
 const origDocument = (globalThis as { document?: unknown }).document;
 const origWindow = (globalThis as { window?: unknown }).window;
 
+function createMockStorage() {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k: string) => (map.has(k) ? map.get(k)! : null),
+    setItem: (k: string, v: string) => {
+      map.set(k, String(v));
+    },
+    removeItem: (k: string) => {
+      map.delete(k);
+    },
+    clear: () => {
+      map.clear();
+    },
+    get length() {
+      return map.size;
+    },
+    key: (i: number) => Array.from(map.keys())[i] ?? null,
+  };
+}
+
 function installMockDom(opts?: {
   reducedMotion?: boolean;
   innerWidth?: number;
@@ -203,6 +225,7 @@ function installMockDom(opts?: {
   const winListeners = new Map<string, Array<(e: unknown) => void>>();
   let nextRafId = 1;
   const rafQueue = new Map<number, () => void>();
+  const localStorage = createMockStorage();
 
   (globalThis as { document?: unknown }).document = {
     createElement: () => new MockElement(),
@@ -212,6 +235,7 @@ function installMockDom(opts?: {
   (globalThis as { window?: unknown }).window = {
     innerWidth: opts?.innerWidth ?? 1280,
     innerHeight: opts?.innerHeight ?? 720,
+    localStorage,
     matchMedia: (query: string) => ({
       matches: query.includes('prefers-reduced-motion') ? Boolean(opts?.reducedMotion) : false,
     }),
@@ -238,6 +262,7 @@ function installMockDom(opts?: {
   };
 
   return {
+    localStorage,
     flushRafs: () => {
       const entries = Array.from(rafQueue.entries());
       rafQueue.clear();
@@ -458,6 +483,68 @@ describe('New-Game Transition — Timings & Pure-Curtain Overlay', () => {
     titleScreen.destroy();
   });
 
+  it('TitleScreen playLaunchDive works on Stage 1 (menu) for saved civs and guards Stage 1 clicks, Escape, and Back', () => {
+    const { pressEscape } = installMockDom({ innerWidth: 1280, innerHeight: 720 });
+    const onStartGame = vi.fn();
+    const onResumeGame = vi.fn();
+    const container = new MockElement();
+    const titleScreen = new TitleScreen(container as unknown as HTMLElement, {
+      onStartGame,
+      onResumeGame,
+    });
+    const root = container.children[0];
+
+    titleScreen.setSavedCampaign({
+      faction: 'orcs',
+      turn: 7,
+      crownShardsCount: 2,
+      score: 940,
+      citiesCount: 3,
+      mapSize: 16,
+      difficulty: 'normal',
+      savedAt: Date.now(),
+    });
+    titleScreen.show();
+    expect(titleScreen.getStage()).toBe('menu');
+    expect(titleScreen.getSelectedFaction()).toBe('humans');
+
+    // Trigger dive for saved Orcs campaign from Stage 1
+    titleScreen.playLaunchDive('orcs', false);
+    expect(titleScreen.isLaunching()).toBe(true);
+    expect(root.classList.contains('is-launching')).toBe(true);
+    expect(root.classList.contains('is-launching-reduced')).toBe(false);
+    expect(root.getAttribute('data-faction')).toBe('orcs');
+    expect(root.style.getPropertyValue('--lwa-zoom-scale')).toBe('3.200');
+    expect(root.style.getPropertyValue('--lwa-zoom-tx')).toContain('%');
+    expect(root.style.getPropertyValue('--lwa-zoom-ty')).toContain('%');
+    expect(root.style.getPropertyValue('--lwa-focal-x')).toContain('%');
+    expect(root.style.getPropertyValue('--lwa-focal-y')).toContain('%');
+
+    // Rapid clicks on Resume, New Game, Accomplishments, Escape, and Back are swallowed while launching
+    const resumeSlot = root.querySelector('[data-resume-slot]')!;
+    resumeSlot.querySelector('[data-action="resume"]')!.dispatch('click');
+    expect(onResumeGame).not.toHaveBeenCalled();
+
+    root.querySelector('[data-action="new-game"]')!.dispatch('click');
+    expect(titleScreen.getStage()).toBe('menu');
+
+    root.querySelector('[data-action="open-accomplishments"]')!.dispatch('click');
+    expect(titleScreen.isAccomplishmentsOpen()).toBe(false);
+
+    pressEscape();
+    expect(titleScreen.getStage()).toBe('menu');
+    expect(titleScreen.handleBack()).toBe(true);
+
+    // Resetting restores Stage 1 faction theme & clears zoom custom properties
+    titleScreen.resetLaunchDive();
+    expect(titleScreen.isLaunching()).toBe(false);
+    expect(root.classList.contains('is-launching')).toBe(false);
+    expect(root.getAttribute('data-faction')).toBe('humans');
+    expect(root.style.getPropertyValue('--lwa-zoom-scale')).toBe('');
+
+    titleScreen.destroy();
+  });
+
   it('prefersReducedMotion reads window.matchMedia safely', () => {
     installMockDom({ reducedMotion: true });
     expect(prefersReducedMotion()).toBe(true);
@@ -470,6 +557,7 @@ describe('New-Game Transition — AppController Orchestration & Cancellation Saf
   function createLaunchHarness(opts?: {
     reducedMotion?: boolean;
     obscuredAfterMount?: boolean;
+    resumeReturnsFalse?: boolean;
   }) {
     const dom = installMockDom({ reducedMotion: opts?.reducedMotion });
     const hudRoot = new MockElement();
@@ -480,6 +568,7 @@ describe('New-Game Transition — AppController Orchestration & Cancellation Saf
     let titleVisible = true;
     const playLaunchDive = vi.fn();
     const resetLaunchDive = vi.fn();
+    const setSavedCampaign = vi.fn();
 
     const controller = Object.create(AppController.prototype) as Record<string, unknown> & {
       launchNewGameWithTransition: (o: {
@@ -487,7 +576,9 @@ describe('New-Game Transition — AppController Orchestration & Cancellation Saf
         difficulty: 'easy' | 'normal' | 'hard';
         mapSize: 16 | 18;
       }) => void;
+      resumeGameWithTransition: () => void;
       startGame: ReturnType<typeof vi.fn>;
+      resumeSavedCampaign: ReturnType<typeof vi.fn>;
       handleAndroidBack: () => boolean;
       cancelLaunchTransition: () => void;
     };
@@ -504,6 +595,7 @@ describe('New-Game Transition — AppController Orchestration & Cancellation Saf
       isVisible: () => titleVisible,
       playLaunchDive,
       resetLaunchDive,
+      setSavedCampaign,
       handleBack: vi.fn(() => false),
     };
     controller.resignationOverlay = { isOpen: () => false };
@@ -527,6 +619,19 @@ describe('New-Game Transition — AppController Orchestration & Cancellation Saf
       };
     });
 
+    controller.resumeSavedCampaign = vi.fn(() => {
+      if (opts?.resumeReturnsFalse) {
+        setSavedCampaign(null);
+        return false;
+      }
+      titleVisible = false;
+      controller.sceneManager = {
+        prepareOpeningArrival,
+        renderOnce,
+      };
+      return true;
+    });
+
     return {
       dom,
       controller,
@@ -534,9 +639,23 @@ describe('New-Game Transition — AppController Orchestration & Cancellation Saf
       launchTransition,
       playLaunchDive,
       resetLaunchDive,
+      setSavedCampaign,
       prepareOpeningArrival,
       renderOnce,
     };
+  }
+
+  function persistSavedCampaignForFaction(faction: FactionId) {
+    const state = createGame({
+      humanFaction: faction,
+      difficulty: 'normal',
+      mapSize: 16,
+      maxTurns: 0,
+      seed: 12345,
+    });
+    const human = state.players.find((p) => p.isHuman) ?? state.players[0];
+    saveCampaign(state, human.id);
+    return { state, human };
   }
 
   it('orchestrates silent dive -> pure black curtain -> hidden mount -> 3D arrival -> slow reveal and ignores rapid double-clicks', () => {
@@ -710,6 +829,175 @@ describe('New-Game Transition — AppController Orchestration & Cancellation Saf
     vi.advanceTimersByTime(3000);
     dom.flushRafs();
     expect(controller.startGame).not.toHaveBeenCalled();
+  });
+
+  it('resumeGameWithTransition dives into saved civ city (Orcs), mounts behind opaque curtain, glides 3D arrival, and ignores rapid double-clicks', () => {
+    vi.useFakeTimers();
+    const stopMusicSpy = vi.spyOn(audioManager, 'stopMusic').mockImplementation(() => {});
+    const preloadSpy = vi.spyOn(audioManager, 'preloadMusic').mockResolvedValue(undefined);
+    const playSfxSpy = vi.spyOn(audioManager, 'playSfx').mockImplementation(() => {});
+
+    const {
+      dom,
+      controller,
+      hudRoot,
+      launchTransition,
+      playLaunchDive,
+      prepareOpeningArrival,
+      renderOnce,
+    } = createLaunchHarness();
+
+    persistSavedCampaignForFaction('orcs');
+    const curtainRoot = launchTransition.getRootElement() as unknown as MockElement;
+
+    controller.resumeGameWithTransition();
+    // Rapid second call must be ignored
+    controller.resumeGameWithTransition();
+
+    expect(playLaunchDive).toHaveBeenCalledTimes(1);
+    expect(playLaunchDive).toHaveBeenCalledWith('orcs', false);
+    expect(preloadSpy).toHaveBeenCalledWith('ingame-orcs');
+    expect(playSfxSpy).not.toHaveBeenCalled();
+    expect(stopMusicSpy).not.toHaveBeenCalled();
+    expect(controller.handleAndroidBack()).toBe(true);
+    expect(controller.resumeSavedCampaign).not.toHaveBeenCalled();
+
+    // Twilight curtain begins after 520ms city dive
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.full.curtainFadeInDelayMs - 1);
+    expect(launchTransition.isActive()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(launchTransition.isActive()).toBe(true);
+    expect(curtainRoot.textContent.trim()).toBe('');
+
+    // Must not mount before `.is-dark` RAF commits
+    vi.advanceTimersByTime(1000);
+    expect(controller.resumeSavedCampaign).not.toHaveBeenCalled();
+
+    dom.flushRafs();
+    expect(curtainRoot.classList.contains('is-dark')).toBe(true);
+
+    // Must wait full curtainFadeInMs + mountAfterDarkMarginMs + 1 paint RAF
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.full.curtainFadeInMs);
+    expect(controller.resumeSavedCampaign).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.full.mountAfterDarkMarginMs);
+    expect(controller.resumeSavedCampaign).not.toHaveBeenCalled();
+
+    dom.flushRafs();
+    expect(controller.resumeSavedCampaign).toHaveBeenCalledTimes(1);
+    expect(controller.resumeSavedCampaign).toHaveBeenCalledWith({ skipHaptic: true });
+
+    // Commit 2 WebGL RAFs + brief minBlackHoldMs
+    dom.flushRafs();
+    dom.flushRafs();
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.full.minBlackHoldMs);
+
+    expect(prepareOpeningArrival).toHaveBeenCalledWith(0.78);
+    expect(renderOnce).toHaveBeenCalledTimes(1);
+    expect(hudRoot.classList.contains('hud-entering')).toBe(true);
+    expect(curtainRoot.classList.contains('is-revealing')).toBe(true);
+    expect(curtainRoot.textContent.trim()).toBe('');
+    expect(controller.isLaunchingGame).toBe(false);
+    expect(playSfxSpy).not.toHaveBeenCalled();
+    expect(stopMusicSpy).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.full.curtainFadeOutMs + 60);
+    expect(launchTransition.isActive()).toBe(false);
+    expect(hudRoot.classList.contains('hud-entering')).toBe(false);
+  });
+
+  it('resumeGameWithTransition uses fast reduced-motion crossfade for saved civ (Elves) and skips zoom/HUD motion', () => {
+    vi.useFakeTimers();
+    const preloadSpy = vi.spyOn(audioManager, 'preloadMusic').mockResolvedValue(undefined);
+    vi.spyOn(audioManager, 'playSfx').mockImplementation(() => {});
+
+    const { dom, controller, hudRoot, launchTransition, playLaunchDive, prepareOpeningArrival } =
+      createLaunchHarness({ reducedMotion: true });
+
+    persistSavedCampaignForFaction('elves');
+
+    controller.resumeGameWithTransition();
+    expect(playLaunchDive).toHaveBeenCalledWith('elves', true);
+    expect(preloadSpy).toHaveBeenCalledWith('ingame-elves');
+    expect(launchTransition.isActive()).toBe(true);
+
+    dom.flushRafs(); // apply .is-dark
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.reduced.curtainFadeInMs);
+    expect(controller.resumeSavedCampaign).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.reduced.mountAfterDarkMarginMs);
+    dom.flushRafs(); // mount behind opaque curtain
+    expect(controller.resumeSavedCampaign).toHaveBeenCalledTimes(1);
+    expect(controller.resumeSavedCampaign).toHaveBeenCalledWith({ skipHaptic: true });
+
+    dom.flushRafs();
+    dom.flushRafs();
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.reduced.minBlackHoldMs);
+
+    expect(prepareOpeningArrival).not.toHaveBeenCalled();
+    expect(hudRoot.classList.contains('hud-entering')).toBe(false);
+
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.reduced.curtainFadeOutMs + 40);
+    expect(launchTransition.isActive()).toBe(false);
+  });
+
+  it('resumeGameWithTransition skips dive and black curtain cleanly when no valid saved game exists', () => {
+    vi.useFakeTimers();
+    const { controller, launchTransition, playLaunchDive } = createLaunchHarness();
+
+    // No save in localStorage
+    controller.resumeGameWithTransition();
+
+    expect(playLaunchDive).not.toHaveBeenCalled();
+    expect(launchTransition.isActive()).toBe(false);
+    expect(controller.isLaunchingGame).toBe(false);
+    expect(controller.resumeSavedCampaign).toHaveBeenCalledTimes(1);
+    expect(controller.resumeSavedCampaign).toHaveBeenCalledWith();
+  });
+
+  it('resumeGameWithTransition recovers cleanly without sticking on black if save fails to load at mount time', () => {
+    vi.useFakeTimers();
+    vi.spyOn(audioManager, 'preloadMusic').mockResolvedValue(undefined);
+
+    const { dom, controller, launchTransition, resetLaunchDive, prepareOpeningArrival } =
+      createLaunchHarness({ resumeReturnsFalse: true });
+
+    persistSavedCampaignForFaction('elves');
+    controller.resumeGameWithTransition();
+
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.full.curtainFadeInDelayMs);
+    dom.flushRafs(); // apply .is-dark
+    vi.advanceTimersByTime(
+      TRANSITION_TIMINGS.full.curtainFadeInMs + TRANSITION_TIMINGS.full.mountAfterDarkMarginMs,
+    );
+    dom.flushRafs(); // mount returns false -> cancels transition cleanly
+
+    expect(controller.resumeSavedCampaign).toHaveBeenCalledTimes(1);
+    expect(controller.isLaunchingGame).toBe(false);
+    expect(launchTransition.isActive()).toBe(false);
+    expect(resetLaunchDive).toHaveBeenCalled();
+    expect(prepareOpeningArrival).not.toHaveBeenCalled();
+  });
+
+  it('resumeGameWithTransition cancels safely mid-dive without mounting a stale saved game', () => {
+    vi.useFakeTimers();
+    vi.spyOn(audioManager, 'preloadMusic').mockResolvedValue(undefined);
+
+    const { dom, controller, launchTransition, resetLaunchDive } = createLaunchHarness();
+    persistSavedCampaignForFaction('dwarves');
+
+    controller.resumeGameWithTransition();
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.full.curtainFadeInDelayMs + 100);
+    expect(launchTransition.isActive()).toBe(true);
+
+    controller.cancelLaunchTransition();
+    expect(controller.isLaunchingGame).toBe(false);
+    expect(launchTransition.isActive()).toBe(false);
+    expect(resetLaunchDive).toHaveBeenCalled();
+
+    vi.advanceTimersByTime(3000);
+    dom.flushRafs();
+    expect(controller.resumeSavedCampaign).not.toHaveBeenCalled();
   });
 });
 

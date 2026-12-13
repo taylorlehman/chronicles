@@ -168,6 +168,10 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+function isValidFactionId(value: unknown): value is FactionId {
+  return value === 'humans' || value === 'orcs' || value === 'elves' || value === 'dwarves';
+}
+
 export class AppController {
   private readonly canvasContainer: HTMLElement;
   private readonly badgesContainer: HTMLElement;
@@ -289,7 +293,9 @@ export class AppController {
       onStartGame: (options) => {
         this.launchNewGameWithTransition(options);
       },
-      onResumeGame: () => this.resumeSavedCampaign(),
+      onResumeGame: () => {
+        this.resumeGameWithTransition();
+      },
       onSelectFaction: (faction) => {
         triggerAndroidHaptic('tap');
         this.applyFactionTheme(faction);
@@ -887,21 +893,58 @@ export class AppController {
       return;
     }
 
+    this.runLaunchTransition(options.humanFaction, () => {
+      this.startGame(options, { skipHaptic: true });
+      return true;
+    });
+  }
+
+  /**
+   * Orchestrates the same "Atlas Dive -> Brief Twilight Curtain -> Tabletop Landing" transition
+   * when resuming a saved campaign from Stage 1 of the TitleScreen. Keeps `resumeSavedCampaign()`
+   * synchronous for direct callers & unit tests.
+   */
+  public resumeGameWithTransition(): void {
+    if (this.isLaunchingGame) return;
+
+    const saved = loadSavedCampaign();
+    if (!saved) {
+      this.resumeSavedCampaign();
+      return;
+    }
+
+    if (!this.titleScreen?.isVisible?.() || !this.launchTransition) {
+      this.resumeSavedCampaign();
+      return;
+    }
+
+    const human = getPlayer(saved.state, saved.humanPlayerId);
+    const rawFaction = human?.faction ?? saved.state.config?.humanFaction;
+    const faction: FactionId = isValidFactionId(rawFaction) ? rawFaction : 'humans';
+
+    this.runLaunchTransition(faction, () => this.resumeSavedCampaign({ skipHaptic: true }));
+  }
+
+  private runLaunchTransition(faction: FactionId, mountAction: () => boolean | void): void {
     this.cancelLaunchTransition();
     this.isLaunchingGame = true;
     const token = this.launchToken;
     const reduced = prefersReducedMotion();
 
     triggerAndroidHaptic('capture');
-    void audioManager.preloadMusic(getFactionMusicTrack(options.humanFaction));
+    void audioManager.preloadMusic(getFactionMusicTrack(faction));
 
-    this.titleScreen.playLaunchDive(options.humanFaction, reduced);
+    this.titleScreen.playLaunchDive(faction, reduced);
 
     const mountBehindCurtain = () => {
       if (token !== this.launchToken || !this.isLaunchingGame) return;
 
       const mountStartMs = Date.now();
-      this.startGame(options, { skipHaptic: true });
+      const mounted = mountAction();
+      if (mounted === false) {
+        this.cancelLaunchTransition();
+        return;
+      }
 
       const shouldAnimateCameraArrival =
         !reduced && Boolean(this.sceneManager) && !this.shouldKeepSceneObscured();
@@ -1020,14 +1063,19 @@ export class AppController {
     this.mountActiveGame(state, humanPlayer.id, null, null, matchStats);
   }
 
-  public resumeSavedCampaign(): void {
+  public resumeSavedCampaign(internal?: { skipHaptic?: boolean }): boolean {
     const saved = loadSavedCampaign();
     if (!saved) {
       this.titleScreen.setSavedCampaign(null);
-      return;
+      return false;
     }
-    triggerAndroidHaptic('select');
-    void audioManager.preloadMusic(getFactionMusicTrack(saved.state.config.humanFaction));
+    if (!internal?.skipHaptic) {
+      triggerAndroidHaptic('select');
+    }
+    const human = getPlayer(saved.state, saved.humanPlayerId);
+    const rawFaction = human?.faction ?? saved.state.config?.humanFaction;
+    const savedFaction: FactionId = isValidFactionId(rawFaction) ? rawFaction : 'humans';
+    void audioManager.preloadMusic(getFactionMusicTrack(savedFaction));
     const tutorialStage: TutorialStage | null =
       !isTutorialCompleted() &&
       saved.tutorialStage !== null &&
@@ -1048,6 +1096,7 @@ export class AppController {
       tutorialScenario,
       matchStats,
     );
+    return true;
   }
 
   private mountActiveGame(
@@ -1173,8 +1222,9 @@ export class AppController {
     board.syncState(state, this.humanPlayerId);
     badges.syncState(state, this.humanPlayerId, null);
 
-    // Focus camera on human player's capital
-    const capital = getPlayerCities(state, this.humanPlayerId).find((c) => c.isCapital);
+    // Focus camera on human player's capital (falling back to first remaining city if capital fell)
+    const humanCities = getPlayerCities(state, this.humanPlayerId);
+    const capital = humanCities.find((c) => c.isCapital) ?? humanCities[0];
     if (capital) {
       sceneManager.focusOnWorld(tileToWorld(capital.x, capital.y, state.mapSize, 0), true);
       sceneManager.frameOpeningZoom();

@@ -3102,6 +3102,14 @@ html.android-webview .lwa-acc-card.is-locked .lwa-acc-stone-veil {
     transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.lwa-root.is-launching:not(.is-launching-reduced) .lwa-crown-anchor {
+  opacity: 0;
+  transform: translate3d(-50%, calc(-50% - 14px), 0) scale(0.9);
+  transition:
+    opacity 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .lwa-root.is-launching:not(.is-launching-reduced) .lwa-vignette {
   opacity: 0.14;
   transition: opacity 340ms ease-out;
@@ -3233,6 +3241,12 @@ html.android-webview .lwa-acc-card.is-locked .lwa-acc-stone-veil {
     transform: none !important;
     transition: none !important;
     will-change: auto !important;
+  }
+
+  .lwa-root.is-launching .lwa-crown-anchor {
+    opacity: 1 !important;
+    transform: translate(-50%, -50%) !important;
+    transition: none !important;
   }
 
   .lwa-root.is-launching .lwa-city-beacon,
