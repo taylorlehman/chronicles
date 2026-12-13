@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { audioManager, playNewGameLaunch } from '../src/audio';
-import { captureSfxOps } from '../src/audio/sfxSynth';
+import { audioManager } from '../src/audio';
 import { ALL_FACTIONS } from '../src/game/data';
 import type { FactionId } from '../src/game/types';
 import { SceneManager } from '../src/render/SceneManager';
@@ -54,6 +53,7 @@ class MockElement {
 
   public set innerHTML(value: string) {
     this._innerHTML = value;
+    this.textContent = value.replace(/<[^>]*>/g, '');
     this.parsedBySelector.clear();
     this.parsedListBySelector.clear();
 
@@ -83,7 +83,6 @@ class MockElement {
       }
     };
 
-    registerTag(/<div\b[^>]*data-launch-crest="true"[^>]*>/g, () => '[data-launch-crest]');
     registerTag(/<div\b[^>]*data-backdrop-camera="true"[^>]*>/g, () => '[data-backdrop-camera]');
     registerTag(/<div\b[^>]*data-city-beacon="true"[^>]*>/g, () => '[data-city-beacon]');
     registerTag(/<img\b[^>]*class="[^"]*lwa-canvas-img[^"]*"[^>]*>/g, () => '.lwa-canvas-img', {
@@ -339,29 +338,29 @@ describe('New-Game Transition — Cover Projection & Zero-Edge-Gap Geometry', ()
   });
 });
 
-describe('New-Game Transition — Faction Embark SFX (captureSfxOps)', () => {
-  it('synthesizes distinct wind-dive + faction motif ops for every civ and no-ops safely on null', () => {
-    expect(() => playNewGameLaunch(null, 'humans')).not.toThrow();
+describe('New-Game Transition — Timings & Pure-Curtain Overlay', () => {
+  it('uses slowed dive & reveal timings while keeping the all-black hold brief', () => {
+    const { full, reduced } = TRANSITION_TIMINGS;
 
-    const signatures = new Set<string>();
-    for (const faction of ALL_FACTIONS) {
-      const ops = captureSfxOps((ctx) => playNewGameLaunch(ctx, faction));
-      const noises = ops.filter((op) => op.kind === 'noise');
-      const tones = ops.filter((op) => op.kind === 'tone');
+    expect(full.curtainFadeInDelayMs).toBe(520);
+    expect(full.curtainFadeInMs).toBe(760);
+    expect(full.mountAfterDarkMarginMs).toBe(30);
+    expect(full.minBlackHoldMs).toBe(75);
+    expect(full.curtainFadeOutMs).toBe(720);
+    expect(full.hudEnterMs).toBe(540);
 
-      expect(noises.length, `${faction} wind whoosh noise ops`).toBeGreaterThanOrEqual(2);
-      expect(tones.length, `${faction} motif tone ops`).toBeGreaterThanOrEqual(4);
+    // Slow, unhurried dive & reveal vs brief all-black breath
+    const briefBlackWindowMs = full.mountAfterDarkMarginMs + full.minBlackHoldMs;
+    expect(briefBlackWindowMs).toBeLessThanOrEqual(120);
+    expect(full.curtainFadeInMs).toBeGreaterThanOrEqual(briefBlackWindowMs * 6);
+    expect(full.curtainFadeOutMs).toBeGreaterThanOrEqual(briefBlackWindowMs * 6);
 
-      const sig = `${tones.length}:${tones.map((t) => (t.kind === 'tone' ? t.type : '')).join(',')}`;
-      signatures.add(sig);
-    }
-    // Each faction has its own distinct synthesis fingerprint
-    expect(signatures.size).toBe(4);
+    // Reduced-motion stays fast and clean
+    expect(reduced.curtainFadeInMs).toBeLessThan(full.curtainFadeInMs);
+    expect(reduced.curtainFadeOutMs).toBeLessThan(full.curtainFadeOutMs);
   });
-});
 
-describe('New-Game Transition — Overlay, TitleScreen Dive & Reduced Motion', () => {
-  it('NewGameTransitionOverlay fades to midnight-black with faction crest, releases input immediately on reveal, and cleans up on reset', () => {
+  it('NewGameTransitionOverlay is a pure text-free twilight curtain, anchors dark state via RAF, releases input on reveal, and cleans up on reset', () => {
     vi.useFakeTimers();
     const { flushRafs } = installMockDom();
     const host = new MockElement();
@@ -370,30 +369,27 @@ describe('New-Game Transition — Overlay, TitleScreen Dive & Reduced Motion', (
 
     expect(overlay.isActive()).toBe(false);
     expect(root.classList.contains('hidden')).toBe(true);
+    expect(root.textContent.trim()).toBe('');
 
     const onDarkApplied = vi.fn();
-    overlay.beginFadeToBlack('dwarves', false, onDarkApplied);
+    overlay.beginFadeToBlack(false, onDarkApplied);
     expect(overlay.isActive()).toBe(true);
-    expect(root.getAttribute('data-faction')).toBe('dwarves');
     expect(root.classList.contains('hidden')).toBe(false);
-    expect(root.querySelector('[data-launch-crest]')!.innerHTML).toContain(
-      'Deepforge &amp; Stonehelm',
-    );
+    expect(root.textContent.trim()).toBe('');
+    expect(root.innerHTML).not.toContain('lwa-launch-crest');
     expect(root.classList.contains('is-dark')).toBe(false);
     expect(onDarkApplied).not.toHaveBeenCalled();
 
     flushRafs();
     expect(root.classList.contains('is-dark')).toBe(true);
     expect(onDarkApplied).toHaveBeenCalledTimes(1);
-
-    overlay.showCrest();
-    expect(root.classList.contains('is-crest-visible')).toBe(true);
+    expect(root.textContent.trim()).toBe('');
 
     const onDone = vi.fn();
     overlay.revealWorld(false, onDone);
     expect(root.classList.contains('is-revealing')).toBe(true);
     expect(root.classList.contains('is-dark')).toBe(false);
-    expect(root.classList.contains('is-crest-visible')).toBe(false);
+    expect(root.textContent.trim()).toBe('');
 
     vi.advanceTimersByTime(TRANSITION_TIMINGS.full.curtainFadeOutMs + 30);
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -401,7 +397,7 @@ describe('New-Game Transition — Overlay, TitleScreen Dive & Reduced Motion', (
     expect(root.classList.contains('hidden')).toBe(true);
 
     // Mid-flight reset cancels any pending hide timer cleanly
-    overlay.beginFadeToBlack('orcs', true);
+    overlay.beginFadeToBlack(true);
     flushRafs();
     const cancelledDone = vi.fn();
     overlay.revealWorld(true, cancelledDone);
@@ -543,7 +539,7 @@ describe('New-Game Transition — AppController Orchestration & Cancellation Saf
     };
   }
 
-  it('orchestrates full dive -> black curtain -> crest -> hidden mount -> 3D arrival -> reveal and ignores rapid double-clicks', () => {
+  it('orchestrates silent dive -> pure black curtain -> hidden mount -> 3D arrival -> slow reveal and ignores rapid double-clicks', () => {
     vi.useFakeTimers();
     const stopMusicSpy = vi.spyOn(audioManager, 'stopMusic').mockImplementation(() => {});
     const preloadSpy = vi.spyOn(audioManager, 'preloadMusic').mockResolvedValue(undefined);
@@ -559,6 +555,7 @@ describe('New-Game Transition — AppController Orchestration & Cancellation Saf
       renderOnce,
     } = createLaunchHarness();
 
+    const curtainRoot = launchTransition.getRootElement() as unknown as MockElement;
     const opts = { humanFaction: 'humans' as const, difficulty: 'normal' as const, mapSize: 16 as const };
     controller.launchNewGameWithTransition(opts);
     // Rapid second call must be ignored
@@ -567,68 +564,55 @@ describe('New-Game Transition — AppController Orchestration & Cancellation Saf
     expect(playLaunchDive).toHaveBeenCalledTimes(1);
     expect(playLaunchDive).toHaveBeenCalledWith('humans', false);
     expect(preloadSpy).toHaveBeenCalledWith('ingame-humans');
-    expect(playSfxSpy).toHaveBeenCalledTimes(1);
+    // Zero launch SFX and no abrupt early stopMusic (startGame handles smooth 500ms crossfade)
+    expect(playSfxSpy).not.toHaveBeenCalled();
+    expect(stopMusicSpy).not.toHaveBeenCalled();
     expect(controller.handleAndroidBack()).toBe(true);
     expect(controller.startGame).not.toHaveBeenCalled();
 
-    // Music stops and twilight curtain begins at 300ms
-    vi.advanceTimersByTime(TRANSITION_TIMINGS.full.curtainFadeInDelayMs);
-    expect(stopMusicSpy).toHaveBeenCalledTimes(1);
+    // Twilight curtain begins after ~0.5s of bright city dive
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.full.curtainFadeInDelayMs - 1);
+    expect(launchTransition.isActive()).toBe(false);
+    vi.advanceTimersByTime(1);
     expect(launchTransition.isActive()).toBe(true);
-    expect(
-      (launchTransition.getRootElement() as unknown as MockElement).classList.contains('is-dark'),
-    ).toBe(false);
+    expect(curtainRoot.textContent.trim()).toBe('');
+    expect(curtainRoot.classList.contains('is-dark')).toBe(false);
 
     // Before the `.is-dark` RAF commits, timers anchored to onDarkApplied must NOT have started
-    vi.advanceTimersByTime(600);
+    vi.advanceTimersByTime(1000);
     expect(controller.startGame).not.toHaveBeenCalled();
-    expect(
-      (launchTransition.getRootElement() as unknown as MockElement).classList.contains(
-        'is-crest-visible',
-      ),
-    ).toBe(false);
 
-    // Commit the `.is-dark` RAF -> fires onDarkApplied, starting crest & opaque-mount timers
+    // Commit the `.is-dark` RAF -> fires onDarkApplied, anchoring opaque-curtain mount timer
     dom.flushRafs();
-    expect(
-      (launchTransition.getRootElement() as unknown as MockElement).classList.contains('is-dark'),
-    ).toBe(true);
+    expect(curtainRoot.classList.contains('is-dark')).toBe(true);
 
-    // Crest appears 300ms after `.is-dark` (when veil is already >= 0.80 opaque)
-    vi.advanceTimersByTime(TRANSITION_TIMINGS.full.crestRevealAfterDarkMs);
-    expect(
-      (launchTransition.getRootElement() as unknown as MockElement).classList.contains(
-        'is-crest-visible',
-      ),
-    ).toBe(true);
+    // Must not mount before full curtainFadeInMs + mountAfterDarkMarginMs
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.full.curtainFadeInMs);
     expect(controller.startGame).not.toHaveBeenCalled();
 
-    // World mounts strictly after curtainFadeInMs + mountAfterDarkMarginMs (+ 1 paint RAF)
-    const fullMountAfterDark =
-      TRANSITION_TIMINGS.full.curtainFadeInMs + TRANSITION_TIMINGS.full.mountAfterDarkMarginMs;
-    vi.advanceTimersByTime(fullMountAfterDark - TRANSITION_TIMINGS.full.crestRevealAfterDarkMs);
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.full.mountAfterDarkMarginMs);
     expect(controller.startGame).not.toHaveBeenCalled();
+    // 1 paint RAF guarantees veilOpacity === 1 is composited before hiding title screen
     dom.flushRafs();
     expect(controller.startGame).toHaveBeenCalledTimes(1);
     expect(controller.startGame).toHaveBeenCalledWith(opts, { skipHaptic: true });
 
-    // Commit 2 RAFs for WebGL first frame, then finish minBlackHoldMs
+    // Commit 2 RAFs for WebGL first frame, then finish brief minBlackHoldMs
     dom.flushRafs();
     dom.flushRafs();
     vi.advanceTimersByTime(TRANSITION_TIMINGS.full.minBlackHoldMs);
 
-    // Reveal fires: 3D opening arrival glides 0.82x -> 1.0x, HUD enters, curtain fades out
-    expect(prepareOpeningArrival).toHaveBeenCalledWith(0.82);
+    // Reveal fires: 3D opening arrival glides 0.78x -> 1.0x, HUD enters, curtain fades out slowly
+    expect(prepareOpeningArrival).toHaveBeenCalledWith(0.78);
     expect(renderOnce).toHaveBeenCalledTimes(1);
     expect(hudRoot.classList.contains('hud-entering')).toBe(true);
-    expect(
-      (launchTransition.getRootElement() as unknown as MockElement).classList.contains(
-        'is-revealing',
-      ),
-    ).toBe(true);
+    expect(curtainRoot.classList.contains('is-revealing')).toBe(true);
+    expect(curtainRoot.textContent.trim()).toBe('');
 
     // Launch lock released immediately as curtain fades out
     expect(controller.isLaunchingGame).toBe(false);
+    expect(playSfxSpy).not.toHaveBeenCalled();
+    expect(stopMusicSpy).not.toHaveBeenCalled();
 
     // After curtain fade-out & HUD enter complete, everything is cleaned up
     vi.advanceTimersByTime(TRANSITION_TIMINGS.full.curtainFadeOutMs + 60);
@@ -713,7 +697,7 @@ describe('New-Game Transition — AppController Orchestration & Cancellation Saf
       difficulty: 'normal',
       mapSize: 16,
     });
-    vi.advanceTimersByTime(500);
+    vi.advanceTimersByTime(TRANSITION_TIMINGS.full.curtainFadeInDelayMs + 100);
     expect(launchTransition.isActive()).toBe(true);
 
     // Cancel mid-flight (e.g. returnToTitle / destroy)
@@ -786,15 +770,15 @@ describe('New-Game Transition — SceneManager.prepareOpeningArrival', () => {
     const canonicalOpeningZoom = sm.camera.zoom;
     expect(canonicalOpeningZoom).toBeGreaterThanOrEqual(1.2);
 
-    sm.prepareOpeningArrival(0.82);
-    expect(sm.camera.zoom).toBeCloseTo(canonicalOpeningZoom * 0.82, 4);
+    sm.prepareOpeningArrival(0.78);
+    expect(sm.camera.zoom).toBeCloseTo(canonicalOpeningZoom * 0.78, 4);
     expect(sm.camera.zoom).toBeLessThan(canonicalOpeningZoom);
 
     // Step camera via private stepCamera to verify smooth convergence toward canonical zoom
     const stepper = sm as unknown as { stepCamera: (dt: number) => void };
     stepper.stepCamera(0.032);
     const midZoom = sm.camera.zoom;
-    expect(midZoom).toBeGreaterThan(canonicalOpeningZoom * 0.82);
+    expect(midZoom).toBeGreaterThan(canonicalOpeningZoom * 0.78);
     expect(midZoom).toBeLessThan(canonicalOpeningZoom);
 
     for (let i = 0; i < 40; i++) {

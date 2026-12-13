@@ -1,6 +1,4 @@
-import { FACTION_DEFINITIONS } from '../game/data';
 import type { FactionId } from '../game/types';
-import { renderFactionCrest } from './icons';
 
 export interface AtlasFocalPoint {
   /** Normalized horizontal coordinate [0..1] in source image space. */
@@ -59,18 +57,16 @@ export const CIV_CITY_FOCALS: Record<FactionId, CivCityFocalSpec> = {
 
 export const TRANSITION_TIMINGS = {
   full: {
-    musicStopDelayMs: 300,
-    curtainFadeInDelayMs: 300,
-    curtainFadeInMs: 420,
-    crestRevealAfterDarkMs: 300,
-    mountAfterDarkMarginMs: 60,
-    minBlackHoldMs: 160,
-    curtainFadeOutMs: 440,
-    hudEnterMs: 360,
+    curtainFadeInDelayMs: 520,
+    curtainFadeInMs: 760,
+    mountAfterDarkMarginMs: 30,
+    minBlackHoldMs: 75,
+    curtainFadeOutMs: 720,
+    hudEnterMs: 540,
   },
   reduced: {
     curtainFadeInMs: 200,
-    mountAfterDarkMarginMs: 60,
+    mountAfterDarkMarginMs: 30,
     minBlackHoldMs: 60,
     curtainFadeOutMs: 220,
   },
@@ -79,14 +75,6 @@ export const TRANSITION_TIMINGS = {
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
   return Math.max(min, Math.min(max, value));
-}
-
-function esc(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 /**
@@ -196,13 +184,11 @@ export function prefersReducedMotion(): boolean {
 }
 
 /**
- * Self-contained full-screen midnight-black threshold curtain (`z-index: 96`)
- * displaying a minimalist gilded faction crest & realm title during the dark bridge
- * between the Atlas Dive and the sunlit 3D tabletop world.
+ * Self-contained full-screen twilight-black fade curtain (`z-index: 96`)
+ * bridging the Atlas Dive into the sunlit 3D tabletop world with zero text or ornaments.
  */
 export class NewGameTransitionOverlay {
   private readonly root: HTMLElement;
-  private readonly crestHost: HTMLElement;
   private active = false;
   private rafId: number | null = null;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -212,13 +198,7 @@ export class NewGameTransitionOverlay {
     this.root.className = 'lwa-launch-curtain hidden';
     this.root.setAttribute('aria-hidden', 'true');
     this.root.setAttribute('data-launch-curtain', 'true');
-    this.root.innerHTML = `
-      <div class="lwa-launch-curtain-veil" aria-hidden="true"></div>
-      <div class="lwa-launch-crest-wrap" data-launch-crest="true" aria-hidden="true"></div>
-    `;
-    this.crestHost =
-      this.root.querySelector<HTMLElement>('[data-launch-crest]') ??
-      document.createElement('div');
+    this.root.innerHTML = '<div class="lwa-launch-curtain-veil" aria-hidden="true"></div>';
     container.appendChild(this.root);
   }
 
@@ -230,31 +210,12 @@ export class NewGameTransitionOverlay {
     return this.root;
   }
 
-  public beginFadeToBlack(
-    faction: FactionId,
-    reducedMotion = false,
-    onDarkApplied?: () => void,
-  ): void {
+  public beginFadeToBlack(reducedMotion = false, onDarkApplied?: () => void): void {
     this.clearPendingAsync();
     this.active = true;
 
-    const def = FACTION_DEFINITIONS[faction];
-    this.root.setAttribute('data-faction', faction);
-    this.root.classList.remove('hidden', 'is-dark', 'is-crest-visible', 'is-revealing');
+    this.root.classList.remove('hidden', 'is-dark', 'is-revealing');
     this.root.classList.toggle('is-reduced', reducedMotion);
-
-    this.crestHost.innerHTML = `
-      <div class="lwa-launch-crest-medallion">
-        ${renderFactionCrest(faction, 'lwa-launch-crest-svg')}
-      </div>
-      <div class="lwa-launch-crest-rule" aria-hidden="true">
-        <span class="lwa-launch-crest-line"></span>
-        <span class="lwa-launch-crest-diamond"></span>
-        <span class="lwa-launch-crest-line"></span>
-      </div>
-      <span class="lwa-launch-crest-realm">${esc(def.realm)}</span>
-      <span class="lwa-launch-crest-sub">${esc(def.name)}</span>
-    `;
 
     // Force style commitment so the opacity 0 -> 1 transition always animates cleanly
     void this.root.offsetWidth;
@@ -273,11 +234,6 @@ export class NewGameTransitionOverlay {
     }
   }
 
-  public showCrest(): void {
-    if (!this.active) return;
-    this.root.classList.add('is-crest-visible');
-  }
-
   public revealWorld(reducedMotion = false, onComplete?: () => void): void {
     this.clearPendingAsync();
     if (!this.active) {
@@ -287,7 +243,6 @@ export class NewGameTransitionOverlay {
 
     // Immediately release pointer blocking so gameplay is responsive during fade-out
     this.root.classList.add('is-revealing');
-    this.root.classList.remove('is-crest-visible');
     this.root.classList.remove('is-dark');
 
     const fadeMs = reducedMotion
@@ -305,7 +260,7 @@ export class NewGameTransitionOverlay {
     this.clearPendingAsync();
     this.active = false;
     this.root.classList.add('hidden');
-    this.root.classList.remove('is-dark', 'is-crest-visible', 'is-revealing', 'is-reduced');
+    this.root.classList.remove('is-dark', 'is-revealing', 'is-reduced');
   }
 
   public destroy(): void {

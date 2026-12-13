@@ -831,13 +831,13 @@ export class SceneManager {
   }
 
   /**
-   * Starts the opening camera slightly pulled back (`startScale` of opening zoom, default 0.85x)
+   * Starts the opening camera slightly pulled back (`startScale` of opening zoom, default 0.78x)
    * and glides forward smoothly into the canonical opening framing via existing damped zoom.
    * Immediately yields to any user pinch/pan input and settles cleanly to 0fps idle.
    */
-  public prepareOpeningArrival(startScale = 0.85): void {
+  public prepareOpeningArrival(startScale = 0.78): void {
     const targetZoom = this.computeOpeningZoom();
-    const safeScale = Number.isFinite(startScale) && startScale > 0 ? startScale : 0.85;
+    const safeScale = Number.isFinite(startScale) && startScale > 0 ? startScale : 0.78;
     const initialZoom = THREE.MathUtils.clamp(targetZoom * safeScale, MIN_ZOOM, MAX_ZOOM);
     this.currentZoom = initialZoom;
     this.desiredZoom = targetZoom;
@@ -845,7 +845,7 @@ export class SceneManager {
     this.camera.updateProjectionMatrix();
     this.cameraTransformDirty = true;
     this.updateCameraTransform();
-    this.notifyActivity(700);
+    this.notifyActivity(1000);
   }
 
   public focusOnWorld(pos: THREE.Vector3, instant = false): void {

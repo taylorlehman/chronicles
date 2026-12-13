@@ -17,7 +17,6 @@ export {
   playExploreRuins,
   playFactionPreview,
   playHarvest,
-  playNewGameLaunch,
   playPlantWoods,
   playResearchTech,
   playStarCrownShard,

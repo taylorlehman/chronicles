@@ -10,7 +10,6 @@ import {
   playEndTurn,
   playExploreRuins,
   playHarvest,
-  playNewGameLaunch,
   playPlantWoods,
   playResearchTech,
   playStarCrownShard,
@@ -876,7 +875,7 @@ export class AppController {
   }
 
   /**
-   * Orchestrates the "Atlas Dive -> Heraldic Threshold -> Tabletop Landing" transition
+   * Orchestrates the "Atlas Dive -> Brief Twilight Curtain -> Tabletop Landing" transition
    * when starting a new game from the TitleScreen. Keeps `startGame()` synchronous
    * for direct callers & unit tests.
    */
@@ -895,9 +894,6 @@ export class AppController {
 
     triggerAndroidHaptic('capture');
     void audioManager.preloadMusic(getFactionMusicTrack(options.humanFaction));
-    if (!audioManager.isMuted()) {
-      audioManager.playSfx((ctx) => playNewGameLaunch(ctx, options.humanFaction));
-    }
 
     this.titleScreen.playLaunchDive(options.humanFaction, reduced);
 
@@ -938,10 +934,10 @@ export class AppController {
               }, TRANSITION_TIMINGS.full.hudEnterMs + 40);
             }
 
-            // Start the 0.82x -> 1.0x forward descent glide on the exact frame the curtain lifts
-            // so the damped zoom settles in sync with the 440ms reveal rather than behind black.
+            // Start the 0.78x -> 1.0x forward descent glide on the exact frame the curtain lifts
+            // so the damped zoom spans the slower 720ms reveal smoothly rather than behind black.
             if (shouldAnimateCameraArrival && this.sceneManager && !this.shouldKeepSceneObscured()) {
-              this.sceneManager.prepareOpeningArrival(0.82);
+              this.sceneManager.prepareOpeningArrival(0.78);
               this.sceneManager.renderOnce();
             }
 
@@ -958,7 +954,7 @@ export class AppController {
     };
 
     if (reduced) {
-      this.launchTransition.beginFadeToBlack(options.humanFaction, true, () => {
+      this.launchTransition.beginFadeToBlack(true, () => {
         if (token !== this.launchToken || !this.isLaunchingGame) return;
         const mountDelayMs =
           TRANSITION_TIMINGS.reduced.curtainFadeInMs +
@@ -970,20 +966,11 @@ export class AppController {
       return;
     }
 
-    // Phase 1 -> 2: Gently fade out civ-select music so the new faction theme blooms on arrival
-    this.scheduleLaunchTimer(token, TRANSITION_TIMINGS.full.musicStopDelayMs, () => {
-      audioManager.stopMusic();
-    });
-
-    // Phase 2: Fade twilight curtain in while the city dive finishes; anchor crest reveal and
-    // hidden world mount strictly to `onDarkApplied` so veilOpacity === 1 is guaranteed before mount.
+    // Phase 2: Fade twilight curtain in while the city dive continues; anchor hidden world mount
+    // strictly to `onDarkApplied` so veilOpacity === 1 is guaranteed before hiding the title screen.
     this.scheduleLaunchTimer(token, TRANSITION_TIMINGS.full.curtainFadeInDelayMs, () => {
-      this.launchTransition.beginFadeToBlack(options.humanFaction, false, () => {
+      this.launchTransition.beginFadeToBlack(false, () => {
         if (token !== this.launchToken || !this.isLaunchingGame) return;
-
-        this.scheduleLaunchTimer(token, TRANSITION_TIMINGS.full.crestRevealAfterDarkMs, () => {
-          this.launchTransition.showCrest();
-        });
 
         const mountDelayMs =
           TRANSITION_TIMINGS.full.curtainFadeInMs +
