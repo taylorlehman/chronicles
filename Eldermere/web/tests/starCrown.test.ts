@@ -596,7 +596,7 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
   });
 
   describe('5. Animated Rival-Defeat Forge Modal & Completed Victory Crown', () => {
-    it('renders animated Star-Crown forge in DefeatNoticeModal and updates progress copy for 2/4 and 3/4', async () => {
+    it('renders animated Star-Crown forge in DefeatNoticeModal with streamlined Alderwick congrats bubble', async () => {
       const container = new MockElement();
       const modal = new DefeatNoticeModal(container as unknown as HTMLElement, {});
       const root = container.children[0];
@@ -611,8 +611,15 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
       expect(root.innerHTML).toContain('data-crown-before="1"');
       expect(root.innerHTML).toContain('data-crown-after="2"');
       expect(root.innerHTML).toContain('data-crown-added="1"');
-      expect(root.innerHTML).toContain('2 / 4 Forged');
-      expect(root.innerHTML).toContain('2 of 4 pieces reforged');
+      expect(root.innerHTML).toContain('Huzzah, Commander!');
+      expect(root.innerHTML).toContain('Ashfell &amp; Ironspire');
+      expect(root.innerHTML).not.toContain('alderwick-bubble-header');
+      expect(root.innerHTML).not.toContain('rival-congrats-crest');
+      expect(root.innerHTML).not.toContain('rival-congrats-title');
+      expect(root.innerHTML).not.toContain('rival-congrats-badge');
+      expect(root.innerHTML).not.toContain('alderwick-bubble-signoff');
+      expect(root.innerHTML).not.toContain('2 / 4 Forged');
+      expect(root.innerHTML).not.toContain('2 of 4 pieces reforged');
       modal.close();
       await p1;
 
@@ -633,7 +640,11 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
       });
       expect(root.innerHTML).toContain('data-crown-after="3"');
       expect(root.innerHTML).toContain('data-crown-added="2"');
-      expect(root.innerHTML).toContain('3 / 4 Forged');
+      expect(root.innerHTML).toContain('Marvelous command, Commander!');
+      expect(root.innerHTML).not.toContain('alderwick-bubble-header');
+      expect(root.innerHTML).not.toContain('alderwick-bubble-signoff');
+      expect(root.innerHTML).not.toContain('3 / 4 Forged');
+      expect(root.innerHTML).not.toContain('3 of 4 pieces reforged');
       modal.close();
       await p2;
 
