@@ -322,7 +322,6 @@ export class DefeatNoticeModal {
     animatedFlipMode: boolean,
   ): void {
     const defeatedDef = FACTION_DEFINITIONS[defeatedFaction];
-    const defeatedColor = FACTION_HERALDRY[defeatedFaction];
     const total = crownForge?.total ?? STAR_CROWN_TOTAL_SHARDS;
     const beforeShards = crownForge?.beforeShards ?? [victorFaction];
     const addedShards =
@@ -362,21 +361,10 @@ export class DefeatNoticeModal {
         pose: 'cheer',
         variant: 'stage',
         extraClass: 'is-rival-congrats',
-        headerHtml: `
-          <span class="rival-congrats-crest" style="background: ${defeatedColor};" aria-hidden="true">
-            ${renderFactionCrest(defeatedFaction, 'icon')}
-          </span>
-          <strong class="rival-congrats-title">${esc(congrats.kicker)}</strong>
-          <span class="rival-congrats-badge">
-            ${renderIcon('crown', 'icon icon-xs')}
-            <span>${afterCount} / ${total} Forged</span>
-          </span>
-        `,
         bodyHtml: `
           ${forgeHtml}
           <p class="alderwick-bubble-lead">${esc(congrats.lead)}</p>
           <p>${esc(congrats.body)}</p>
-          <p class="alderwick-bubble-signoff">${esc(congrats.signoff)}</p>
         `,
         actionsHtml: `
           <button type="button" class="btn btn-cta alderwick-bubble-cta" data-action="continue">
@@ -419,20 +407,9 @@ export class DefeatNoticeModal {
       variant: 'stage',
       animate: false,
       extraClass: 'is-rival-congrats',
-      headerHtml: `
-        <span class="rival-congrats-crest" style="background: ${defeatedColor};" aria-hidden="true">
-          ${renderFactionCrest(defeatedFaction, 'icon')}
-        </span>
-        <strong class="rival-congrats-title">${esc(congrats.kicker)}</strong>
-        <span class="rival-congrats-badge" data-ceremony-badge>
-          ${renderIcon('crown', 'icon icon-xs')}
-          <span>${beforeCount} / ${total} Forged</span>
-        </span>
-      `,
       bodyHtml: `
         <p class="alderwick-bubble-lead">${esc(congrats.lead)}</p>
         <p>${esc(congrats.body)}</p>
-        <p class="alderwick-bubble-signoff">${esc(congrats.signoff)}</p>
       `,
       actionsHtml: `
         <button type="button" class="btn btn-cta alderwick-bubble-cta" data-action="continue">
@@ -714,7 +691,7 @@ export class DefeatNoticeModal {
       void carrier.offsetWidth;
       carrier.classList.add('is-sheen-active');
 
-      // Update plaque & speech badge
+      // Update plaque
       const plaqueLabel = this.root.querySelector<HTMLElement>('.crown-progress-label');
       if (plaqueLabel) {
         plaqueLabel.textContent =
@@ -728,10 +705,6 @@ export class DefeatNoticeModal {
       if (pip) {
         pip.classList.remove('is-missing');
         pip.classList.add('is-collected', 'is-newly-added');
-      }
-      const badgeSpan = this.root.querySelector<HTMLElement>('[data-ceremony-badge] span');
-      if (badgeSpan) {
-        badgeSpan.textContent = `${nowCount} / ${total} Forged`;
       }
 
       if (i < addedShards.length - 1) {
