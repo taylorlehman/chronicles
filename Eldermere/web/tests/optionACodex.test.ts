@@ -287,18 +287,22 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
       path: 'sprites/dwarves_dragon.webp',
     });
 
-    // Climbing / game techs use their full thematic name on the medallion & in-game 3D mountain+game diorama
-    expect(TECH_DEFINITIONS.humans_hunting.shortName).toBe('Highland Tracking');
+    // Ranging techs (game hunting + mountain climbing) use "Ranging" on the medallion, faction-flavored
+    // Ranging titles on click-in, and the split-terrain in-game 3D mountain+game diorama icon
+    expect(TECH_DEFINITIONS.humans_hunting.shortName).toBe('Ranging');
+    expect(TECH_DEFINITIONS.humans_hunting.name).toBe('Highland Ranging');
     expect(TECH_DEFINITIONS.humans_hunting.visualAsset).toEqual({
       kind: 'thumb3d',
       iconKey: 'mountain_game',
     });
-    expect(TECH_DEFINITIONS.orcs_hunting.shortName).toBe('Crag Stalking');
+    expect(TECH_DEFINITIONS.orcs_hunting.shortName).toBe('Ranging');
+    expect(TECH_DEFINITIONS.orcs_hunting.name).toBe('Crag Ranging');
     expect(TECH_DEFINITIONS.orcs_hunting.visualAsset).toEqual({
       kind: 'thumb3d',
       iconKey: 'mountain_game',
     });
-    expect(TECH_DEFINITIONS.elves_hunting.shortName).toBe('Ridgeway Lore');
+    expect(TECH_DEFINITIONS.elves_hunting.shortName).toBe('Ranging');
+    expect(TECH_DEFINITIONS.elves_hunting.name).toBe('Ridgeway Ranging');
     expect(TECH_DEFINITIONS.elves_hunting.visualAsset).toEqual({
       kind: 'thumb3d',
       iconKey: 'mountain_game',

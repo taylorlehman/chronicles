@@ -1764,3 +1764,143 @@ export function buildSculptedMountain3D(
     }
   }
 }
+
+/**
+ * Builds a single isometric split-terrain 3D tile for the Codex Ranging icon:
+ *  - Back-left half (x < 0): rocky mountain slab + tall sculpted in-game Mountain peak
+ *  - Front-right half (x > 0): biome woodland/ash clearing + large hero-scale in-game Stag or Orc Wild Boar
+ */
+export function buildSculptedMountainGameSplitTile3D(faction: FactionId): {
+  group: THREE.Group;
+  ownGeometries: THREE.BufferGeometry[];
+} {
+  const group = new THREE.Group();
+  const ownGeometries: THREE.BufferGeometry[] = [];
+
+  const isOrc = faction === 'orcs';
+  const isElves = faction === 'elves';
+  const rockKind = isOrc ? 'orc_rock' : 'rock';
+
+  // Flush split top slabs (back-left = mountain stone, front-right = lush biome ground / warm lifted Orc clearing)
+  const halfSlabGeo = new THREE.BoxGeometry(0.998, 0.22, 1.996);
+  const underSlabGeo = new THREE.BoxGeometry(1.998, 0.28, 1.998);
+  ownGeometries.push(halfSlabGeo, underSlabGeo);
+
+  const mtnSlabMat = getTexturedMaterial(rockKind, {
+    color: isOrc ? '#685f72' : '#8894a3',
+    roughness: 0.90,
+    bumpScale: 0.035,
+  });
+  const wildSlabMat = isOrc
+    ? getTexturedMaterial('wasteland', { color: '#9c8f87', roughness: 0.90, bumpScale: 0.028 })
+    : isElves
+      ? getTexturedMaterial('forest_floor', { color: '#4ac285', roughness: 0.88, bumpScale: 0.024 })
+      : getTexturedMaterial('grass', { color: '#74cc49', roughness: 0.88, bumpScale: 0.022 });
+  const underMat = getTexturedMaterial(isOrc ? 'orc_rock' : 'rock', {
+    color: isOrc ? '#433c4b' : '#6c5640',
+    roughness: 0.94,
+    bumpScale: 0.03,
+  });
+
+  const mtnSlab = new THREE.Mesh(halfSlabGeo, mtnSlabMat);
+  mtnSlab.position.set(-0.499, PROP_TILE_TOP_Y * 0.5, 0);
+  mtnSlab.receiveShadow = true;
+  group.add(mtnSlab);
+
+  const wildSlab = new THREE.Mesh(halfSlabGeo, wildSlabMat);
+  wildSlab.position.set(0.499, PROP_TILE_TOP_Y * 0.5, 0);
+  wildSlab.receiveShadow = true;
+  group.add(wildSlab);
+
+  const underSlab = new THREE.Mesh(underSlabGeo, underMat);
+  underSlab.position.set(0, -0.14, 0);
+  underSlab.receiveShadow = true;
+  group.add(underSlab);
+
+  // Back-left sculpted in-game Mountain massif (tall primary peak + secondary ridge peak)
+  const palette = isOrc
+    ? { rock: '#5f546b', dark: '#473d52', cap: '#9a90a6' }
+    : isElves
+      ? { rock: '#90a4b0', dark: '#718694', cap: '#f5f9fd' }
+      : { rock: '#8f948e', dark: '#727871', cap: '#f8fafc' };
+
+  const rockMat = getTexturedMaterial(rockKind, {
+    color: palette.rock,
+    roughness: 0.88,
+    bumpScale: 0.04,
+    flatShading: true,
+  });
+  const cliffMat = getTexturedMaterial(rockKind, {
+    color: palette.dark,
+    roughness: 0.90,
+    bumpScale: 0.04,
+    flatShading: true,
+  });
+  const capMat = getTexturedMaterial(isOrc ? 'orc_rock' : 'snow', {
+    color: palette.cap,
+    roughness: isOrc ? 0.84 : 0.78,
+    bumpScale: 0.024,
+    flatShading: true,
+  });
+
+  const mainPeak = addShadowMesh(group, mountainMainPeakGeos[0], rockMat, -0.44, PROP_TILE_TOP_Y + 0.58, -0.14);
+  mainPeak.scale.set(1.06, 1.12, 1.06);
+  mainPeak.rotation.y = 0.5;
+
+  const mainCap = addShadowMesh(group, mountainMainCapGeos[0], capMat, -0.44, PROP_TILE_TOP_Y + 0.92, -0.14, true, false);
+  mainCap.scale.set(1.06, 1.12, 1.06);
+  mainCap.rotation.y = 0.5;
+
+  const subPeak = addShadowMesh(group, mountainSubPeakGeos[0], cliffMat, -0.46, PROP_TILE_TOP_Y + 0.36, 0.44);
+  subPeak.scale.set(0.95, 0.96, 0.95);
+  subPeak.rotation.set(0.03, 1.5, -0.04);
+
+  const subCap = addShadowMesh(group, mountainSubCapGeos[0], capMat, -0.46, PROP_TILE_TOP_Y + 0.56, 0.44, true, false);
+  subCap.scale.set(0.95, 0.96, 0.95);
+  subCap.rotation.set(0.03, 1.5, -0.04);
+
+  // Subtle scree pebbles along the mountain-to-meadow transition
+  const talus1 = addShadowMesh(group, mountainTalusGeo, cliffMat, -0.06, PROP_TILE_TOP_Y + 0.03, 0.58);
+  talus1.scale.set(1.05, 0.7, 0.95);
+  const talus2 = addShadowMesh(group, mountainTalusGeo, rockMat, -0.12, PROP_TILE_TOP_Y + 0.04, -0.62);
+  talus2.scale.set(0.95, 0.72, 0.95);
+
+  if (isOrc) {
+    // Glowing magma fissure on the Orc volcanic peak
+    const magmaMat = flatMat('#ff6b2b', { emissive: '#f97316', emissiveIntensity: 1.35, roughness: 0.26 });
+    const coreMat = flatMat('#fde047', { emissive: '#facc15', emissiveIntensity: 1.4, roughness: 0.22 });
+    const f1 = addShadowMesh(group, orcVeinGeo, magmaMat, -0.18, PROP_TILE_TOP_Y + 0.46, 0.06, false, false);
+    f1.scale.set(1.15, 1.1, 1.15);
+    f1.rotation.set(0.18, 0.35, -0.42);
+    const f2 = addShadowMesh(group, orcVeinGeo, coreMat, -0.34, PROP_TILE_TOP_Y + 0.52, 0.22, false, false);
+    f2.scale.set(0.8, 0.78, 0.8);
+    f2.rotation.set(-0.22, 0.2, 0.40);
+  } else if (isElves) {
+    // Miniature silver-bark golden Mallorn sapling tucked in the back-right clearing
+    const goldMat = getTexturedMaterial('mallorn_foliage', { color: '#f2c94c', roughness: 0.78, flatShading: true });
+    const silverBark = getTexturedMaterial('bark', { color: '#e2e6ef', roughness: 0.80, flatShading: true });
+    addShadowMesh(group, alpineSaplingTrunkGeo, silverBark, 0.56, PROP_TILE_TOP_Y + 0.06, -0.66).scale.setScalar(1.3);
+    addShadowMesh(group, oakClusterGeo, goldMat, 0.56, PROP_TILE_TOP_Y + 0.21, -0.66).scale.setScalar(0.58);
+  } else {
+    // Crisp woodland pine sapling tucked in the back-right meadow clearing
+    const spruceMat = getTexturedMaterial('foliage', { color: '#2f8c49', roughness: 0.84, flatShading: true });
+    const trunkMat = getTexturedMaterial('bark', { color: '#734b2b', roughness: 0.90, flatShading: true });
+    addShadowMesh(group, alpineSaplingTrunkGeo, trunkMat, 0.56, PROP_TILE_TOP_Y + 0.06, -0.66).scale.setScalar(1.35);
+    addShadowMesh(group, alpineSaplingConeGeo, spruceMat, 0.56, PROP_TILE_TOP_Y + 0.21, -0.66).scale.setScalar(1.45);
+  }
+
+  // Front-right hero-scale in-game Game animal (Woodland Stag or Orc Wild Boar)
+  const heroGame = buildSculptedGameHero3D(faction);
+  if (isOrc) {
+    heroGame.scale.setScalar(2.05);
+    heroGame.position.set(0.46, PROP_TILE_TOP_Y, 0.14);
+    heroGame.rotation.y = 0.55;
+  } else {
+    heroGame.scale.setScalar(1.68);
+    heroGame.position.set(0.46, PROP_TILE_TOP_Y, 0.10);
+    heroGame.rotation.y = 0.48;
+  }
+  group.add(heroGame);
+
+  return { group, ownGeometries };
+}
