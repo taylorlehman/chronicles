@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { ImprovementType, ResourceType, Tile } from '../../game/types';
+import type { FactionId, ImprovementType, ResourceType, Tile } from '../../game/types';
 import { getTexturedMaterial } from './textures';
 
 const PROP_TILE_TOP_Y = 0.22;
@@ -1223,11 +1223,9 @@ export function buildSculptedBerries3D(group: THREE.Group, tile: Tile): THREE.Gr
   return resGroup;
 }
 
-/** Builds sculpted 3D Game wildlife: Woodland Stag + Fawn, or Orc Wild Boar. */
-export function buildSculptedGame3D(group: THREE.Group, tile: Tile): THREE.Group {
-  const resGroup = new THREE.Group();
-
-  if (tile.biome === 'orcs') {
+/** Builds the hero sculpted 3D Game animal (Woodland Stag or Orc Wild Boar) with feet at y = 0. */
+export function buildSculptedGameHero3D(faction: FactionId): THREE.Group {
+  if (faction === 'orcs') {
     const boarGroup = new THREE.Group();
     const hideMat = flatMat('#4a3c3b', { roughness: 0.86 });
     const maneMat = flatMat('#272024', { roughness: 0.90 });
@@ -1253,11 +1251,23 @@ export function buildSculptedGame3D(group: THREE.Group, tile: Tile): THREE.Group
       addShadowMesh(boarGroup, new THREE.CylinderGeometry(0.028, 0.02, 0.13, 5), maneMat, lx, 0.065, lz);
     }
 
+    return boarGroup;
+  }
+
+  return buildSculptedStag(1.0);
+}
+
+/** Builds sculpted 3D Game wildlife: Woodland Stag + Fawn, or Orc Wild Boar. */
+export function buildSculptedGame3D(group: THREE.Group, tile: Tile): THREE.Group {
+  const resGroup = new THREE.Group();
+
+  if (tile.biome === 'orcs') {
+    const boarGroup = buildSculptedGameHero3D('orcs');
     boarGroup.position.set(0.04, PROP_TILE_TOP_Y, 0.04);
     boarGroup.rotation.y = propHash(tile.x, tile.y, 500) * Math.PI * 2;
     resGroup.add(boarGroup);
   } else {
-    const stag = buildSculptedStag(1.0);
+    const stag = buildSculptedGameHero3D(tile.biome);
     stag.position.set(-0.04, PROP_TILE_TOP_Y, -0.04);
     stag.rotation.y = propHash(tile.x, tile.y, 500) * Math.PI * 2;
     resGroup.add(stag);

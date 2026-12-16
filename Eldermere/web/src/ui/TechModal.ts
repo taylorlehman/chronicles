@@ -69,6 +69,7 @@ const THUMB_3D_KEYS: ReadonlySet<string> = new Set([
   'ancient_woods',
   'homestead',
   'mountain',
+  'mountain_game',
   'city_wall',
   'watchtower',
 ]);
@@ -92,12 +93,6 @@ function resolveAssetUrl(relativePath: string): string {
   return `${normalizedBase}${cleanRel}`;
 }
 
-const FULLBLEED_CODEX_PATHS: ReadonlySet<string> = new Set([
-  'assets/codex/humans_highland_tracking.webp',
-  'assets/codex/orcs_crag_stalking.webp',
-  'assets/codex/elves_ridgeway_lore.webp',
-]);
-
 function renderVisualAsset(
   va: TechVisualAsset | undefined,
   fallbackIconKey: string | undefined,
@@ -109,8 +104,7 @@ function renderVisualAsset(
   if (va && (va.kind === 'sprite' || va.kind === 'city') && va.path) {
     const url = resolveAssetUrl(va.path);
     const kindCls = va.path.startsWith('assets/codex/') ? 'is-codex-mini' : `is-${va.kind}`;
-    const fillCls = FULLBLEED_CODEX_PATHS.has(va.path) ? ' is-medallion-fill' : '';
-    return `<img class="${cls} ${kindCls}${fillCls}" data-art-kind="3d-webp" src="${esc(url)}" alt="${esc(alt)}" draggable="false" />`;
+    return `<img class="${cls} ${kindCls}" data-art-kind="3d-webp" src="${esc(url)}" alt="${esc(alt)}" draggable="false" />`;
   }
 
   if (va && va.kind === 'thumb3d' && va.iconKey) {
