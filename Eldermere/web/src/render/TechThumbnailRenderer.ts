@@ -11,16 +11,8 @@ import type {
 } from '../game/types';
 import { createCityMesh, getCityArtUrl } from './assets/cityMesh';
 import { getUnitSpriteUrl } from './assets/spriteManifest';
-import {
-  createTileMesh,
-  getFlatMaterial,
-  MOUNTAIN_LEDGE_OFFSET_X,
-  MOUNTAIN_LEDGE_OFFSET_Z,
-  MOUNTAIN_LEDGE_Y,
-  TILE_TOP_Y,
-  type TileNeighbors,
-} from './assets/terrainMesh';
-import { buildSculptedGameHero3D } from './assets/sculptedProps3D';
+import { createTileMesh, getFlatMaterial, TILE_TOP_Y, type TileNeighbors } from './assets/terrainMesh';
+import { buildSculptedMountainGameSplitTile3D } from './assets/sculptedProps3D';
 import { getTexturedMaterial } from './assets/textures';
 import type { UnitMaterialEntry } from './assets/unitMesh';
 import { buildWatchtower3D } from './assets/unitSprite';
@@ -236,30 +228,8 @@ function buildSubjectForKey(iconKey: string, faction: FactionId): BuiltSubject {
   }
 
   if (key === 'mountain_game') {
-    const tile = makePreviewTile(faction, { terrain: 'mountain' });
-    const built = createTileMesh(tile, 1, DEFAULT_NEIGHBORS, true);
-    const heroGame = buildSculptedGameHero3D(faction);
-    if (faction === 'orcs') {
-      // Bold 3/4 profile of the in-game Orc Wild Boar planted cleanly on the volcanic mountain terrace
-      heroGame.scale.setScalar(1.78);
-      heroGame.position.set(
-        MOUNTAIN_LEDGE_OFFSET_X + 0.03,
-        TILE_TOP_Y + MOUNTAIN_LEDGE_Y,
-        MOUNTAIN_LEDGE_OFFSET_Z + 0.03,
-      );
-      heroGame.rotation.y = 0.46;
-    } else {
-      // Crisp 3/4 profile of the in-game Woodland Stag perched on the alpine mountain terrace
-      heroGame.scale.setScalar(1.42);
-      heroGame.position.set(
-        MOUNTAIN_LEDGE_OFFSET_X + 0.02,
-        TILE_TOP_Y + MOUNTAIN_LEDGE_Y,
-        MOUNTAIN_LEDGE_OFFSET_Z + 0.01,
-      );
-      heroGame.rotation.y = 0.42;
-    }
-    built.group.add(heroGame);
-    return { object: built.group, ownGeometries: [], ownMaterials: [] };
+    const built = buildSculptedMountainGameSplitTile3D(faction);
+    return { object: built.group, ownGeometries: built.ownGeometries, ownMaterials: [] };
   }
 
   if (key === 'city_wall' || key === 'walls') {
@@ -429,7 +399,8 @@ export class TechThumbnailRenderer {
       }
     }
 
-    const padding = normalizedKey === 'watchtower' ? 1.14 : 1.06;
+    const padding =
+      normalizedKey === 'watchtower' ? 1.14 : normalizedKey === 'mountain_game' ? 1.01 : 1.06;
     const halfSpan = maxExtent * padding;
     this.camera.left = -halfSpan;
     this.camera.right = halfSpan;
