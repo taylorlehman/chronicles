@@ -147,10 +147,13 @@ function renderBackArrowSvg(): string {
   return `<svg class="codex-back-arrow-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16 10H5M9.8 5L4.6 10l5.2 5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
+export type TechModalMode = 'browse' | 'quick-unlock';
+
 export class TechModal {
   private readonly root: HTMLElement;
   private readonly callbacks: TechModalCallbacks;
   private openState = false;
+  private mode: TechModalMode = 'browse';
   private activeBuildingId: CodexBuildingId | null = null;
   private selectedTechId: TechId | null = null;
   private lastVm: TechModalViewModel | null = null;
@@ -168,27 +171,15 @@ export class TechModal {
 
     this.root.addEventListener('click', (e) => {
       if (e.target === this.root) {
-        if (this.selectedTechId) {
-          this.dismissPreview();
-        } else if (this.activeBuildingId) {
-          this.openBuilding(null);
-        } else {
-          this.close();
-        }
+        this.close();
       }
     });
 
     this.onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && this.openState) {
-        if (this.selectedTechId) {
-          e.stopPropagation();
-          this.dismissPreview();
-        } else if (this.activeBuildingId) {
-          e.stopPropagation();
-          this.openBuilding(null);
-        } else {
-          this.close();
-        }
+        e.stopPropagation?.();
+        e.stopImmediatePropagation?.();
+        this.handleBack();
       }
     };
     window.addEventListener('keydown', this.onKeyDown);
@@ -196,6 +187,32 @@ export class TechModal {
 
   public isOpen(): boolean {
     return this.openState;
+  }
+
+  public getMode(): TechModalMode {
+    return this.mode;
+  }
+
+  /**
+   * Step up one layer inside Browse Mode, or close to Map from root / Quick-Unlock Mode.
+   * Shared by Escape key and Android hardware Back.
+   */
+  public handleBack(): boolean {
+    if (!this.openState) return false;
+    if (this.mode === 'quick-unlock') {
+      this.close();
+      return true;
+    }
+    if (this.selectedTechId) {
+      this.dismissPreview();
+      return true;
+    }
+    if (this.activeBuildingId) {
+      this.openBuilding(null);
+      return true;
+    }
+    this.close();
+    return true;
   }
 
   private syncOpenClass(): void {
@@ -214,6 +231,7 @@ export class TechModal {
   public open(vm: TechModalViewModel): void {
     this.clearActiveDrag();
     this.openState = true;
+    this.mode = 'browse';
     this.syncOpenClass();
     this.activeBuildingId = null;
     this.selectedTechId = null;
@@ -228,10 +246,11 @@ export class TechModal {
     this.syncOpenClass();
     const target = TECH_DEFINITIONS[techId];
     if (target && target.faction === vm.player.faction) {
-      // Independent Top-Level Superpower (buildingId === null) opens directly on Campus with preview open
+      this.mode = 'quick-unlock';
       this.activeBuildingId = target.buildingId;
       this.selectedTechId = techId;
     } else {
+      this.mode = 'browse';
       this.activeBuildingId = null;
       this.selectedTechId = null;
     }
@@ -243,8 +262,11 @@ export class TechModal {
   public update(vm: TechModalViewModel): void {
     this.lastVm = vm;
     if (this.openState) {
-      // If the currently previewed tech was just learned, close preview smoothly
       if (this.selectedTechId && vm.player.techs.includes(this.selectedTechId)) {
+        if (this.mode === 'quick-unlock') {
+          this.close();
+          return;
+        }
         this.selectedTechId = null;
       }
       this.render(vm);
@@ -255,9 +277,11 @@ export class TechModal {
     if (!this.openState) return;
     this.clearActiveDrag();
     this.openState = false;
+    this.mode = 'browse';
     this.syncOpenClass();
     this.activeBuildingId = null;
     this.selectedTechId = null;
+    this.root.classList.remove('is-quick-unlock');
     this.root.classList.add('hidden');
     this.callbacks.onClose();
   }
@@ -621,17 +645,6 @@ export class TechModal {
     });
 
     return `
-      <div class="codex-building-subbar" data-building-detail="${building.id}">
-        <button
-          type="button"
-          class="codex-back-circle-btn"
-          data-action="back-to-buildings"
-          aria-label="Back to buildings"
-        >
-          ${renderBackArrowSvg()}
-        </button>
-        <h3 class="codex-subbar-title">${esc(building.name)}</h3>
-      </div>
       <div class="codex-age-chain" data-codex-building-grid="${building.id}" role="list" aria-label="${esc(building.name)} Age I to Age III skills">
         ${chainParts.join('')}
       </div>
@@ -647,6 +660,32 @@ export class TechModal {
     const playerAge = getPlayerAge(player);
     const totalFactionTechs = getFactionTechs(player.faction).length;
 
+    const selectedTech = this.selectedTechId ? TECH_DEFINITIONS[this.selectedTechId] : undefined;
+
+    // Quick-Unlock Mode (launched from a locked tile/city action):
+    // Render ONLY the standalone Skill Card directly over the blurred map — no Codex sheet behind it.
+    if (
+      this.mode === 'quick-unlock' &&
+      selectedTech &&
+      selectedTech.faction === player.faction &&
+      this.selectedTechId
+    ) {
+      this.root.classList.add('is-quick-unlock');
+      this.root.setAttribute('aria-label', `${selectedTech.name} — Quick Unlock`);
+      this.root.innerHTML = this.renderQuickUnlockCard(
+        vm,
+        this.selectedTechId,
+        researchedSet,
+        playerAge,
+        heraldry,
+      );
+      this.bindEvents(vm);
+      return;
+    }
+
+    this.root.classList.remove('is-quick-unlock');
+    this.root.setAttribute('aria-label', `${factionDef.name} Codex`);
+
     const ageBadgeText =
       playerAge === 3 ? 'Age III Open' : playerAge === 2 ? 'Age II Open' : 'Age I';
 
@@ -654,63 +693,123 @@ export class TechModal {
       ? getFactionBuildingById(player.faction, this.activeBuildingId) ?? null
       : null;
 
-    const bodyInnerHtml = activeBuilding
-      ? this.renderBuildingDetail(vm, activeBuilding, researchedSet, playerAge)
-      : this.renderBuildingCampus(vm, researchedSet, playerAge);
-
-    const selectedTech = this.selectedTechId ? TECH_DEFINITIONS[this.selectedTechId] : undefined;
-    const canShowPreviewHere = Boolean(
+    const showingSkillDetail = Boolean(
       selectedTech &&
         selectedTech.faction === player.faction &&
         (activeBuilding
           ? selectedTech.buildingId === activeBuilding.id
           : selectedTech.buildingId === null),
     );
-    const previewOverlayHtml =
-      canShowPreviewHere && this.selectedTechId
-        ? this.renderCenteredPreviewModal(vm, this.selectedTechId, researchedSet, heraldry)
-        : '';
+
+    let headerLeftHtml = '';
+    let viewKind: 'campus' | 'building' | 'skill' = 'campus';
+    let bodyInnerHtml = '';
+    let showAgeBanner = true;
+
+    if (showingSkillDetail && selectedTech) {
+      viewKind = 'skill';
+      showAgeBanner = false;
+      const isSuperpower = selectedTech.unlocksSuperpower === true;
+      const parentTitle = activeBuilding ? activeBuilding.name : `${factionDef.name} Codex`;
+      const skillSub = isSuperpower
+        ? `Age ${AGE_ROMAN[selectedTech.age]} Superpower`
+        : `Age ${AGE_ROMAN[selectedTech.age]} Skill`;
+      headerLeftHtml = `
+        <button
+          type="button"
+          class="codex-back-circle-btn"
+          data-action="back-from-skill"
+          aria-label="Back to ${esc(parentTitle)}"
+        >
+          ${renderBackArrowSvg()}
+        </button>
+        <div class="codex-v2-title-col">
+          <h2 class="codex-v2-title">${esc(parentTitle)}</h2>
+          <span class="codex-v2-age-pill">${esc(skillSub)}</span>
+        </div>
+      `;
+      bodyInnerHtml = this.renderSkillDetailContent(vm, selectedTech.id, researchedSet, heraldry, false);
+    } else if (activeBuilding) {
+      viewKind = 'building';
+      headerLeftHtml = `
+        <button
+          type="button"
+          class="codex-back-circle-btn"
+          data-action="back-to-buildings"
+          aria-label="Back to Codex"
+        >
+          ${renderBackArrowSvg()}
+        </button>
+        <div class="codex-v2-title-col">
+          <h2 class="codex-v2-title">${esc(activeBuilding.name)}</h2>
+          <span class="codex-v2-age-pill">${esc(factionDef.name)} Codex &middot; ${esc(ageBadgeText)}</span>
+        </div>
+      `;
+      bodyInnerHtml = this.renderBuildingDetail(vm, activeBuilding, researchedSet, playerAge);
+    } else {
+      viewKind = 'campus';
+      headerLeftHtml = `
+        <span class="faction-crest-badge codex-v2-crest" style="background: ${heraldry};">
+          ${renderFactionCrest(player.faction, 'icon icon-crest-sm')}
+        </span>
+        <div class="codex-v2-title-col">
+          <h2 class="codex-v2-title">${esc(factionDef.name)} Codex</h2>
+          <span class="codex-v2-age-pill">${esc(ageBadgeText)}</span>
+        </div>
+      `;
+      bodyInnerHtml = this.renderBuildingCampus(vm, researchedSet, playerAge);
+    }
+
+    const panelViewCls =
+      viewKind === 'skill'
+        ? ' is-skill-view'
+        : viewKind === 'building'
+          ? ' is-building-view'
+          : ' is-campus-view';
 
     this.root.innerHTML = `
-      <div class="modal-panel tech-modal-panel codex-v2-panel${activeBuilding ? ' is-building-view' : ' is-campus-view'}" style="--codex-heraldry: ${heraldry};">
+      <div class="modal-panel tech-modal-panel codex-v2-panel${panelViewCls}" style="--codex-heraldry: ${heraldry};">
         <div class="codex-drag-zone" data-codex-drag-handle="true">
           <div class="sheet-handle codex-sheet-handle" aria-hidden="true"></div>
           <div class="codex-v2-header">
             <div class="codex-v2-title-group">
-              <span class="faction-crest-badge codex-v2-crest" style="background: ${heraldry};">
-                ${renderFactionCrest(player.faction, 'icon icon-crest-sm')}
-              </span>
-              <div class="codex-v2-title-col">
-                <h2 class="codex-v2-title">${esc(factionDef.name)} Codex</h2>
-                <span class="codex-v2-age-pill">${esc(ageBadgeText)}</span>
-              </div>
+              ${headerLeftHtml}
             </div>
             <div class="codex-v2-header-right">
               <span class="codex-v2-stars-pill" aria-label="${player.gold} stars">
                 ${renderIcon('star', 'icon icon-xs icon-star')}
                 <span>${player.gold}</span>
               </span>
+              <button
+                type="button"
+                class="btn btn-icon modal-close-btn codex-v2-close-btn"
+                data-action="close"
+                aria-label="Close Codex"
+              >
+                ${renderIcon('close', 'icon')}
+              </button>
             </div>
           </div>
         </div>
 
-        ${this.renderAgeProgressBanner(player, totalFactionTechs)}
+        ${showAgeBanner ? this.renderAgeProgressBanner(player, totalFactionTechs) : ''}
 
-        <div class="codex-v2-body" data-codex-grid-body="true" data-codex-view="${activeBuilding ? 'building' : 'campus'}">
+        <div class="codex-v2-body" data-codex-grid-body="true" data-codex-view="${viewKind}">
           ${bodyInnerHtml}
         </div>
       </div>
-      ${previewOverlayHtml}
     `;
 
     this.bindEvents(vm);
   }
 
-  private renderCenteredPreviewModal(
+  private renderSkillDetailContent(
     vm: TechModalViewModel,
     techId: TechId,
     researchedSet: ReadonlySet<TechId>,
     heraldry: string,
+    includeOpenInCodex: boolean,
+    playerAge: number = getPlayerAge(vm.player),
   ): string {
     const tech = TECH_DEFINITIONS[techId];
     if (!tech) return '';
@@ -786,19 +885,80 @@ export class TechModal {
       `;
     }
 
+    let openInCodexHtml = '';
+    if (includeOpenInCodex) {
+      const isAgeLocked = !isOwned && playerAge < tech.age;
+      const missingPrereq = !isOwned
+        ? tech.prerequisites.find((prereq) => !researchedSet.has(prereq))
+        : undefined;
+      const codexBtnLabel = isAgeLocked
+        ? `Browse Codex to Unlock Age ${AGE_ROMAN[tech.age]}`
+        : missingPrereq && tech.buildingId
+          ? `View ${buildingName} in Codex`
+          : 'Open in Codex';
+      openInCodexHtml = `
+        <button
+          type="button"
+          class="codex-open-full-btn"
+          data-action="open-in-codex"
+          data-codex-target-building="${isAgeLocked ? '' : (tech.buildingId ?? '')}"
+        >
+          <span>${esc(codexBtnLabel)}</span>
+          ${renderIcon('chevronRight', 'icon icon-xs')}
+        </button>
+      `;
+    }
+
+    const innerHtml = `
+      <div class="codex-preview-medallion${isSuperpower ? ' is-superpower' : ''}${isOwned ? ' is-complete' : ''}">
+        ${renderTechArtwork(tech, vm.player.faction, true)}
+      </div>
+      <div class="codex-preview-eyebrow">${esc(eyebrowText)}</div>
+      <h3 class="codex-preview-title">${esc(tech.name)}</h3>
+      <p class="codex-preview-desc">${formatStars(tech.summary)}</p>
+      ${superpowerCalloutHtml}
+      ${mountainCalloutHtml}
+      ${actionHtml}
+      ${openInCodexHtml}
+    `;
+
+    if (includeOpenInCodex) {
+      return innerHtml;
+    }
+
     return `
-      <div class="codex-preview-backdrop" data-dismiss-preview-backdrop="true" role="dialog" aria-modal="true" aria-label="${esc(tech.name)} details">
-        <div class="codex-preview-modal${isSuperpower ? ' is-superpower' : ''}" style="--codex-heraldry: ${heraldry};">
-          <div class="codex-preview-medallion${isSuperpower ? ' is-superpower' : ''}${isOwned ? ' is-complete' : ''}">
-            ${renderTechArtwork(tech, vm.player.faction, true)}
-          </div>
-          <div class="codex-preview-eyebrow">${esc(eyebrowText)}</div>
-          <h3 class="codex-preview-title">${esc(tech.name)}</h3>
-          <p class="codex-preview-desc">${formatStars(tech.summary)}</p>
-          ${superpowerCalloutHtml}
-          ${mountainCalloutHtml}
-          ${actionHtml}
-        </div>
+      <div class="codex-skill-detail-view${isSuperpower ? ' is-superpower' : ''}" data-codex-skill-detail="${tech.id}" style="--codex-heraldry: ${heraldry};">
+        ${innerHtml}
+      </div>
+    `;
+  }
+
+  private renderQuickUnlockCard(
+    vm: TechModalViewModel,
+    techId: TechId,
+    researchedSet: ReadonlySet<TechId>,
+    playerAge: number,
+    heraldry: string,
+  ): string {
+    const tech = TECH_DEFINITIONS[techId];
+    if (!tech) return '';
+    const isSuperpower = tech.unlocksSuperpower === true;
+
+    return `
+      <div
+        class="codex-preview-modal codex-quick-unlock-card${isSuperpower ? ' is-superpower' : ''}"
+        data-codex-quick-unlock="${tech.id}"
+        style="--codex-heraldry: ${heraldry};"
+      >
+        <button
+          type="button"
+          class="btn btn-icon modal-close-btn codex-preview-close-btn"
+          data-action="close"
+          aria-label="Close"
+        >
+          ${renderIcon('close', 'icon')}
+        </button>
+        ${this.renderSkillDetailContent(vm, techId, researchedSet, heraldry, true, playerAge)}
       </div>
     `;
   }
@@ -870,7 +1030,8 @@ export class TechModal {
     };
 
     const onStart = (e: Event) => {
-      if (this.selectedTechId) return;
+      const target = e.target as { closest?: (sel: string) => unknown } | null;
+      if (target?.closest?.('button')) return;
       dragging = true;
       lastDy = 0;
       startY = getClientY(e);
@@ -899,10 +1060,35 @@ export class TechModal {
     this.bindSwipeToClose();
 
     this.root
+      .querySelector<HTMLButtonElement>('[data-action="close"]')
+      ?.addEventListener('click', () => {
+        this.close();
+      });
+
+    this.root
       .querySelector<HTMLButtonElement>('[data-action="back-to-buildings"]')
       ?.addEventListener('click', () => {
         this.openBuilding(null);
       });
+
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="back-from-skill"]')
+      ?.addEventListener('click', () => {
+        this.dismissPreview();
+      });
+
+    const openCodexBtn = this.root.querySelector<HTMLButtonElement>('[data-action="open-in-codex"]');
+    openCodexBtn?.addEventListener('click', () => {
+      const targetBuilding = (openCodexBtn.dataset.codexTargetBuilding ?? '') as
+        | CodexBuildingId
+        | '';
+      this.mode = 'browse';
+      this.activeBuildingId = targetBuilding || null;
+      this.selectedTechId = null;
+      if (this.openState && this.lastVm) {
+        this.render(this.lastVm);
+      }
+    });
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-codex-building]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -912,18 +1098,15 @@ export class TechModal {
       });
     });
 
-    const previewBackdrop = this.root.querySelector<HTMLElement>('[data-dismiss-preview-backdrop]');
-    previewBackdrop?.addEventListener('click', (e) => {
-      if (e.target === previewBackdrop) {
-        this.dismissPreview();
-      }
-    });
-
     const confirmBtn = this.root.querySelector<HTMLButtonElement>('[data-confirm-research]');
     confirmBtn?.addEventListener('click', () => {
       const techId = confirmBtn.dataset.confirmResearch as TechId | undefined;
       if (!techId) return;
-      this.selectedTechId = null;
+      if (this.mode === 'quick-unlock') {
+        this.close();
+      } else {
+        this.selectedTechId = null;
+      }
       this.callbacks.onResearch(techId);
     });
 
