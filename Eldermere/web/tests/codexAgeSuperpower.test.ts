@@ -76,11 +76,20 @@ class MockElement {
       'data-idle-action',
       'data-cancel-superpower',
       'data-action',
+      'data-confirm-research',
     ]) {
       const attrRe = new RegExp(`<button\\b[^>]*${attr}(?:="([^"]*)")?[^>]*>`, 'g');
       while ((m = attrRe.exec(value)) !== null) {
         const key = m[1] !== undefined ? `${attr}=${m[1]}` : attr;
         const btn = new MockElement();
+        if (attr === 'data-confirm-research' && m[1]) {
+          btn.dataset.confirmResearch = m[1];
+          this.parsedActionButtons.set('data-confirm-research', btn);
+        }
+        const targetBldgMatch = m[0].match(/data-codex-target-building="([^"]*)"/);
+        if (targetBldgMatch) {
+          btn.dataset.codexTargetBuilding = targetBldgMatch[1];
+        }
         this.parsedActionButtons.set(key, btn);
       }
     }
@@ -481,20 +490,28 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       expect(root.innerHTML).toContain('data-codex-building="grand_hall"');
       expect(root.innerHTML).toContain('data-codex-superpower-card="true"');
 
-      // Tapping Card 6 Top-Level Superpower opens vertically centered preview modal directly on Campus!
+      // Tapping Card 6 Top-Level Superpower opens Level 3 in-sheet skill detail (no modal-on-modal stacking)
       const spTech = getFactionSuperpowerTech('humans')!;
       const spCampusBtn = root
         .querySelectorAll('[data-research-tech]')
         .find((b) => b.dataset.researchTech === spTech.id);
       expect(spCampusBtn).toBeDefined();
       spCampusBtn!.dispatch('click');
-      expect(root.innerHTML).toContain('data-codex-campus="true"');
-      expect(root.innerHTML).toContain('codex-preview-backdrop');
-      expect(root.innerHTML).toContain('codex-preview-modal');
+      expect(root.innerHTML).toContain('data-codex-view="skill"');
+      expect(root.innerHTML).toContain(`data-codex-skill-detail="${spTech.id}"`);
+      expect(root.innerHTML).not.toContain('codex-preview-backdrop');
+      expect(root.innerHTML).toContain('data-action="back-from-skill"');
+      expect(root.innerHTML).toContain('data-action="close"');
       expect(root.innerHTML).toContain('data-superpower-callout="true"');
       expect(root.innerHTML).toContain(`${SUPERPOWER_COOLDOWN_TURNS}-turn cooldown`);
 
-      // Drill into Granary -> exact 3-step circular Age I -> Age II -> Age III chain with 2 arrows, arrow-only back button, no count/whisper
+      // Tap <- back from Superpower detail -> returns cleanly to Level 1 Campus
+      const backFromSp = root.querySelector('[data-action="back-from-skill"]');
+      expect(backFromSp).not.toBeNull();
+      backFromSp!.dispatch('click');
+      expect(root.innerHTML).toContain('data-codex-campus="true"');
+
+      // Drill into Granary -> exact 3-step circular Age I -> Age II -> Age III chain with unified header back + close buttons
       const granaryBtn = root
         .querySelectorAll('[data-codex-building]')
         .find((b) => b.dataset.codexBuilding === 'granary');
@@ -503,6 +520,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       expect(root.innerHTML).toContain('data-codex-building-grid="granary"');
       expect(root.innerHTML).toContain('codex-back-circle-btn');
       expect(root.innerHTML).toContain('data-action="back-to-buildings"');
+      expect(root.innerHTML).toContain('data-action="close"');
       expect(root.innerHTML).not.toContain('of 3 learned');
       expect(root.innerHTML).not.toContain('codex-v2-whisper');
       expect(root.innerHTML).toContain('codex-age-chain');
@@ -515,7 +533,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       expect(root.innerHTML).toContain('data-research-tech="humans_hunting"');
       expect(root.innerHTML).toContain('data-research-tech="humans_homesteads"');
 
-      // Locked Age III circle inside Granary is still clickable to open centered preview modal
+      // Locked Age III circle inside Granary opens Level 3 in-sheet skill detail
       const tier3Granary = getFactionTechs('humans').find(
         (t) => t.buildingId === 'granary' && t.tier === 3,
       )!;
@@ -526,25 +544,52 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         .find((b) => b.dataset.researchTech === tier3Granary.id);
       expect(tier3Btn).toBeDefined();
       tier3Btn!.dispatch('click');
-      expect(root.innerHTML).toContain('codex-preview-modal');
+      expect(root.innerHTML).toContain(`data-codex-skill-detail="${tier3Granary.id}"`);
       expect(root.innerHTML).toContain(tier3Granary.name);
+      expect(root.innerHTML).toContain('data-action="back-from-skill"');
 
-      // Tap <- circular back button -> returns cleanly to Level 1 Campus
+      // Tap <- from Skill Detail -> returns to Granary; tap <- again -> returns to Level 1 Campus
+      root.querySelector('[data-action="back-from-skill"]')!.dispatch('click');
+      expect(root.innerHTML).toContain('data-codex-building-grid="granary"');
       const backBtn = root.querySelector('[data-action="back-to-buildings"]');
       expect(backBtn).not.toBeNull();
       backBtn!.dispatch('click');
       expect(root.innerHTML).toContain('data-codex-campus="true"');
 
-      // openToTech automatically drills straight into Crown Works with centered preview modal open
-      modal.openToTech({ player: human, cityCount: 1, isHumanTurn: true, state }, 'humans_farming');
-      expect(root.innerHTML).toContain('data-codex-building-grid="crown_works"');
-      expect(root.innerHTML).toContain('codex-preview-modal');
-      expect(root.innerHTML).toContain('Golden Farming');
+      // openToTech for an Age I skill opens standalone Quick-Unlock Card (NO Codex sheet inflated underneath)
+      modal.openToTech({ player: human, cityCount: 1, isHumanTurn: true, state }, 'humans_berries');
+      expect(modal.getMode()).toBe('quick-unlock');
+      expect(root.classList.contains('is-quick-unlock')).toBe(true);
+      expect(root.innerHTML).toContain('data-codex-quick-unlock="humans_berries"');
+      expect(root.innerHTML).toContain('data-action="close"');
+      expect(root.innerHTML).toContain('data-action="open-in-codex"');
+      expect(root.innerHTML).not.toContain('codex-v2-panel');
 
-      // openToTech for the Top-Level Superpower stays on Campus with centered preview modal open
-      modal.openToTech({ player: human, cityCount: 1, isHumanTurn: true, state }, spTech.id);
+      // Tapping "Open in Codex" transitions cleanly from Quick-Unlock into Browse Mode at Granary
+      root.querySelector('[data-action="open-in-codex"]')!.dispatch('click');
+      expect(modal.getMode()).toBe('browse');
+      expect(root.classList.contains('is-quick-unlock')).toBe(false);
+      expect(root.innerHTML).toContain('data-codex-building-grid="granary"');
+
+      // openToTech for an Age-locked Age II skill ("Golden Farming") offers "Browse Codex to Unlock Age II" -> Campus
+      modal.openToTech({ player: human, cityCount: 1, isHumanTurn: true, state }, 'humans_farming');
+      expect(modal.getMode()).toBe('quick-unlock');
+      expect(root.innerHTML).toContain('data-codex-quick-unlock="humans_farming"');
+      expect(root.innerHTML).toContain('Golden Farming');
+      expect(root.innerHTML).toContain('Browse Codex to Unlock Age II');
+      root.querySelector('[data-action="open-in-codex"]')!.dispatch('click');
+      expect(modal.getMode()).toBe('browse');
       expect(root.innerHTML).toContain('data-codex-campus="true"');
+
+      // openToTech for an Age-locked Top-Level Superpower opens standalone Quick-Unlock with Campus handoff
+      modal.openToTech({ player: human, cityCount: 1, isHumanTurn: true, state }, spTech.id);
+      expect(modal.getMode()).toBe('quick-unlock');
+      expect(root.innerHTML).toContain(`data-codex-quick-unlock="${spTech.id}"`);
       expect(root.innerHTML).toContain('data-superpower-callout="true"');
+      expect(root.innerHTML).toContain('Browse Codex to Unlock Age III');
+      root.querySelector('[data-action="open-in-codex"]')!.dispatch('click');
+      expect(modal.getMode()).toBe('browse');
+      expect(root.innerHTML).toContain('data-codex-campus="true"');
 
       modal.destroy();
     });
@@ -918,7 +963,7 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       topBar.destroy();
     });
 
-    it('keeps Codex header ultra-minimal (no Civ Guide, no X close button) and closes on swipe-down gesture', () => {
+    it('provides consistent X close, 1-tap backdrop close from every level, swipe-down close, Quick-Unlock auto-close on Learn, and step-back Escape/Android handling', () => {
       installMockDom();
       const state = createGame({
         humanFaction: 'humans',
@@ -928,27 +973,30 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
         seed: 42,
       });
       const human = state.players.find((p) => p.isHuman)!;
+      human.gold = 20;
       const container = new MockElement();
       const onClose = vi.fn();
+      const onResearch = vi.fn();
       const modal = new TechModal(container as unknown as HTMLElement, {
-        onResearch: vi.fn(),
+        onResearch,
         onClose,
       });
-      modal.open({
+      const vm = {
         player: human,
         cityCount: 1,
         isHumanTurn: true,
         state,
-      });
+      };
+      modal.open(vm);
 
       const root = container.children[0];
       expect(root.innerHTML).not.toContain('data-action="open-civ-guide"');
       expect(root.innerHTML).not.toContain('Civ Guide');
-      expect(root.innerHTML).not.toContain('data-action="close"');
+      expect(root.innerHTML).toContain('data-action="close"');
       expect(root.innerHTML).toContain('codex-building-card');
       expect(root.innerHTML).toContain('data-codex-drag-handle="true"');
 
-      // Swipe down on the top handle -> closes Codex cleanly
+      // 1. Swipe down on the top handle -> closes Codex cleanly
       const dragHandle = root.querySelector('[data-codex-drag-handle]');
       expect(dragHandle).not.toBeNull();
       dragHandle!.dispatch('pointerdown', { clientY: 120 });
@@ -956,6 +1004,53 @@ describe('Unified Codex, Age Progress & Ephemeral Superpower Experience', () => 
       dragHandle!.dispatch('pointerup', { clientY: 210 });
       expect(modal.isOpen()).toBe(false);
       expect(onClose).toHaveBeenCalledTimes(1);
+
+      // 2. Backdrop tap from Level 2 (Building) closes straight to Map in 1 tap (never steps back to Campus)
+      modal.open(vm);
+      root.querySelectorAll('[data-codex-building]').find((b) => b.dataset.codexBuilding === 'granary')!.dispatch('click');
+      expect(root.innerHTML).toContain('data-codex-building-grid="granary"');
+      root.dispatch('click', { target: root });
+      expect(modal.isOpen()).toBe(false);
+      expect(onClose).toHaveBeenCalledTimes(2);
+
+      // 3. Explicit X close button from Level 3 (Skill Detail) closes straight to Map in 1 tap
+      modal.open(vm);
+      root.querySelectorAll('[data-codex-building]').find((b) => b.dataset.codexBuilding === 'granary')!.dispatch('click');
+      root.querySelectorAll('[data-research-tech]').find((b) => b.dataset.researchTech === 'humans_berries')!.dispatch('click');
+      expect(root.innerHTML).toContain('data-codex-skill-detail="humans_berries"');
+      root.querySelector('[data-action="close"]')!.dispatch('click');
+      expect(modal.isOpen()).toBe(false);
+      expect(onClose).toHaveBeenCalledTimes(3);
+
+      // 4. handleBack() (Escape / Android Back) steps cleanly: Skill -> Building -> Campus -> Map
+      modal.open(vm);
+      root.querySelectorAll('[data-codex-building]').find((b) => b.dataset.codexBuilding === 'granary')!.dispatch('click');
+      root.querySelectorAll('[data-research-tech]').find((b) => b.dataset.researchTech === 'humans_berries')!.dispatch('click');
+      expect(modal.handleBack()).toBe(true);
+      expect(modal.isOpen()).toBe(true);
+      expect(root.innerHTML).toContain('data-codex-building-grid="granary"');
+      expect(modal.handleBack()).toBe(true);
+      expect(modal.isOpen()).toBe(true);
+      expect(root.innerHTML).toContain('data-codex-campus="true"');
+      expect(modal.handleBack()).toBe(true);
+      expect(modal.isOpen()).toBe(false);
+      expect(onClose).toHaveBeenCalledTimes(4);
+
+      // 5. Quick-Unlock Mode: tapping Learn auto-closes straight back to the selected tile
+      modal.openToTech(vm, 'humans_berries');
+      expect(modal.getMode()).toBe('quick-unlock');
+      expect(root.innerHTML).toContain('data-codex-quick-unlock="humans_berries"');
+      root.querySelector('[data-confirm-research]')!.dispatch('click');
+      expect(onResearch).toHaveBeenCalledWith('humans_berries');
+      expect(modal.isOpen()).toBe(false);
+      expect(onClose).toHaveBeenCalledTimes(5);
+
+      // 6. Quick-Unlock Mode: tapping backdrop closes in 1 tap (not 3!)
+      modal.openToTech(vm, 'humans_berries');
+      root.dispatch('click', { target: root });
+      expect(modal.isOpen()).toBe(false);
+      expect(onClose).toHaveBeenCalledTimes(6);
+
       modal.destroy();
     });
 

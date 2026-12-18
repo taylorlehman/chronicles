@@ -575,7 +575,7 @@ export class AppController {
       return true;
     }
     if (this.techModal.isOpen()) {
-      this.techModal.close();
+      this.techModal.handleBack();
       triggerAndroidHaptic('tap');
       return true;
     }
@@ -1196,7 +1196,7 @@ export class AppController {
         } else if (this.ageUpModal.isOpen()) {
           this.ageUpModal.close();
         } else if (this.techModal.isOpen()) {
-          this.techModal.close();
+          this.techModal.handleBack();
         } else if (this.factionDossierModal.isOpen()) {
           this.handleFactionDossierBack(this.factionDossierModal.getOrigin());
         } else if (this.leaderboardModal.isOpen()) {
