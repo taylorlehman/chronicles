@@ -790,6 +790,16 @@ extension EldermereViewController: WKNavigationDelegate, WKUIDelegate {
         isPageLoaded = false
         hasReceivedGameReady = false
         lastDispatchedWebViewActive = nil
+        let shouldAutoStartOnReload = sizzleStateMachine.shouldAutoStartTutorialOnReload(
+            hasNotifiedSizzleFinished: hasNotifiedSizzleFinished
+        )
+        webView.configuration.userContentController.removeAllUserScripts()
+        let bridgeScript = WKUserScript(
+            source: EldermereBridgeScript.makeUserScriptSource(isFirstRun: shouldAutoStartOnReload),
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        )
+        webView.configuration.userContentController.addUserScript(bridgeScript)
         if let entryURL = URL(string: WebOriginPolicy.entryURLString) {
             webView.load(URLRequest(url: entryURL))
         }

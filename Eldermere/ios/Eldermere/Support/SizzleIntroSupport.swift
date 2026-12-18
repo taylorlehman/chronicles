@@ -87,6 +87,13 @@ public final class SizzleIntroStateMachine {
         shouldPrepareSizzle || isSizzleOverlayActive
     }
 
+    /// True when a WKWebView WebContent reload should still inject `shouldAutoStartTutorial() == true`.
+    /// Once sizzle has already finished and notified the WebView, reloads must return `false` so
+    /// the tutorial never re-launches and game audio is never permanently blocked behind a finished sizzle.
+    public func shouldAutoStartTutorialOnReload(hasNotifiedSizzleFinished: Bool) -> Bool {
+        isFirstRunSession && !hasNotifiedSizzleFinished
+    }
+
     public func onMediaPrepared(isAppActive: Bool) -> SizzleAction {
         if phase == .notNeeded || phase == .finished {
             return .none

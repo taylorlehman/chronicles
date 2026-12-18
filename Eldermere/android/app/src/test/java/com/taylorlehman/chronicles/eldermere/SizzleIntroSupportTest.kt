@@ -362,4 +362,40 @@ class SizzleIntroSupportTest {
         assertFalse(secondLaunchMachine.isFirstRunSession)
         assertFalse(secondLaunchBridge.shouldAutoStartTutorial())
     }
+
+    @Test
+    fun firstRunPlaysSizzleOnce_andAllSubsequentLaunchesSkipSizzleAndTutorialEvenIfKilledMidSizzle() {
+        val store = InMemorySizzleStore(initialSeen = false)
+
+        // Launch 1: sizzle starts playing (marks seen) and user force-quits mid-sizzle before finishing
+        val launch1 = SizzleIntroStateMachine(store)
+        val launch1Bridge = EldermereJsBridge(
+            onGameReadyCallback = {},
+            onHapticCallback = {},
+            shouldAutoStartTutorialProvider = { launch1.isFirstRunSession },
+        )
+        assertTrue(launch1.isFirstRunSession)
+        assertTrue(launch1.shouldPrepareSizzle)
+        assertTrue(launch1Bridge.shouldAutoStartTutorial())
+
+        launch1.onMediaPrepared(isActivityResumed = true)
+        assertEquals(SizzleAction.START_PLAYBACK, launch1.onLoadingOverlayDismissed(isActivityResumed = true))
+        assertTrue(store.hasSeenSizzleVideo())
+
+        // Launch 2 & Launch 3: sizzle NEVER plays again and bridge NEVER auto-starts tutorial
+        repeat(2) {
+            val repeatLaunch = SizzleIntroStateMachine(store)
+            val repeatBridge = EldermereJsBridge(
+                onGameReadyCallback = {},
+                onHapticCallback = {},
+                shouldAutoStartTutorialProvider = { repeatLaunch.isFirstRunSession },
+            )
+            assertFalse(repeatLaunch.isFirstRunSession)
+            assertEquals(SizzlePlaybackPhase.NOT_NEEDED, repeatLaunch.phase)
+            assertFalse(repeatLaunch.shouldPrepareSizzle)
+            assertFalse(repeatLaunch.isSizzleOverlayActive)
+            assertEquals(SizzleAction.NONE, repeatLaunch.onLoadingOverlayDismissed(isActivityResumed = true))
+            assertFalse(repeatBridge.shouldAutoStartTutorial())
+        }
+    }
 }

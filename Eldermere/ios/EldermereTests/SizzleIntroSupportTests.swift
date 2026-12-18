@@ -201,6 +201,61 @@ final class SizzleIntroSupportTests: XCTestCase {
         XCTAssertFalse(secondLaunch.isFirstRunSession)
     }
 
+    func testShouldAutoStartTutorialOnReloadStopsAfterSizzleNotification() {
+        let firstRunStore = InMemorySizzleStore(initialSeen: false)
+        let firstRun = SizzleIntroStateMachine(store: firstRunStore)
+
+        // While sizzle has not yet finished & notified the WebView, reloads still auto-start the tutorial
+        XCTAssertTrue(firstRun.shouldAutoStartTutorialOnReload(hasNotifiedSizzleFinished: false))
+
+        _ = firstRun.onMediaPrepared(isAppActive: true)
+        _ = firstRun.onLoadingOverlayDismissed(isAppActive: true)
+        XCTAssertTrue(firstRun.shouldAutoStartTutorialOnReload(hasNotifiedSizzleFinished: false))
+
+        _ = firstRun.onPlaybackCompleted()
+        // Before WebView receives sizzle-finished notification (e.g. pending on didFinish)
+        XCTAssertTrue(firstRun.shouldAutoStartTutorialOnReload(hasNotifiedSizzleFinished: false))
+        // Once WebView has been notified, a later WebContent reload MUST NOT re-launch tutorial or block audio
+        XCTAssertFalse(firstRun.shouldAutoStartTutorialOnReload(hasNotifiedSizzleFinished: true))
+
+        // On any subsequent app launch, reloads never auto-start tutorial
+        let subsequent = SizzleIntroStateMachine(store: firstRunStore)
+        XCTAssertFalse(subsequent.shouldAutoStartTutorialOnReload(hasNotifiedSizzleFinished: false))
+        XCTAssertFalse(subsequent.shouldAutoStartTutorialOnReload(hasNotifiedSizzleFinished: true))
+    }
+
+    func testFirstRunPlaysSizzleOnceAndAllSubsequentLaunchesSkipSizzleAndAutoTutorial() {
+        let store = InMemorySizzleStore(initialSeen: false)
+
+        // Launch 1: plays sizzle and auto-starts first-run tutorial
+        let launch1 = SizzleIntroStateMachine(store: store)
+        XCTAssertTrue(launch1.isFirstRunSession)
+        XCTAssertTrue(launch1.shouldPrepareSizzle)
+        XCTAssertTrue(launch1.shouldSuppressGameAudio)
+        XCTAssertTrue(EldermereBridgeScript.makeUserScriptSource(isFirstRun: launch1.isFirstRunSession).contains("return true;"))
+
+        _ = launch1.onMediaPrepared(isAppActive: true)
+        XCTAssertEqual(launch1.onLoadingOverlayDismissed(isAppActive: true), .startPlayback)
+        XCTAssertTrue(store.hasSeenSizzleVideo())
+        XCTAssertEqual(launch1.onSkipRequested(), .finishAndRevealGame)
+        XCTAssertEqual(launch1.phase, .finished)
+        XCTAssertFalse(launch1.shouldSuppressGameAudio)
+
+        // Launch 2 & Launch 3: sizzle NEVER plays and shouldAutoStartTutorial() is ALWAYS false
+        for _ in 0..<2 {
+            let repeatLaunch = SizzleIntroStateMachine(store: store)
+            XCTAssertFalse(repeatLaunch.isFirstRunSession)
+            XCTAssertEqual(repeatLaunch.phase, .notNeeded)
+            XCTAssertFalse(repeatLaunch.shouldPrepareSizzle)
+            XCTAssertFalse(repeatLaunch.isSizzleOverlayActive)
+            XCTAssertFalse(repeatLaunch.shouldSuppressGameAudio)
+            XCTAssertEqual(repeatLaunch.onLoadingOverlayDismissed(isAppActive: true), .none)
+            let script = EldermereBridgeScript.makeUserScriptSource(isFirstRun: repeatLaunch.isFirstRunSession)
+            XCTAssertTrue(script.contains("return false;"))
+            XCTAssertFalse(script.contains("return true;"))
+        }
+    }
+
     func testSizzleMediaSelectorChoosesVariantAndResourceName() {
         XCTAssertEqual(SizzleMediaSelector.selectVariant(isLandscape: false), .portrait)
         XCTAssertEqual(SizzleMediaSelector.selectVariant(isLandscape: true), .landscape)
