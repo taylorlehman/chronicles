@@ -150,6 +150,7 @@ import {
   isTutorialCompleted,
   loadAchievementProfile,
   loadSavedCampaign,
+  markTutorialCompleted,
   normalizePlayerTechs,
   saveAchievementProfile,
   saveCampaign,
@@ -237,6 +238,7 @@ export class AppController {
   private sessionToken = 0;
   private isTitleDioramaActive = false;
   private hasAutoStartedFirstRunTutorial = false;
+  private isAwaitingSizzleFinish = false;
   private titleShowcaseState: GameState | null = null;
   private tutorialScenario: TutorialScenarioCoords | null = null;
   private matchAchievementStats: MatchAchievementStats | null = null;
@@ -268,8 +270,13 @@ export class AppController {
     };
     installAppLifecycleBridge();
     audioManager.init();
+    const willAutoStartNativeTutorial = isNativeApp() && shouldAutoStartAndroidTutorial();
+    if (willAutoStartNativeTutorial) {
+      this.isAwaitingSizzleFinish = true;
+      audioManager.setSizzleBlocked(true);
+    }
     void audioManager.preloadMusic('civ-select');
-    if (!isTutorialCompleted()) {
+    if (willAutoStartNativeTutorial || (!isNativeApp() && !isTutorialCompleted())) {
       void audioManager.preloadMusic('ingame-humans');
       void audioManager.preloadVoices([
         'tutorial_intro_1',
@@ -279,9 +286,6 @@ export class AppController {
         'tutorial_step_codex',
         'tutorial_step_upgrade',
       ]);
-    }
-    if (isNativeApp() && shouldAutoStartAndroidTutorial()) {
-      audioManager.setSizzleBlocked(true);
     }
     this.unsubscribeAppActive = onAppActiveChange((active) => {
       if (!active) {
@@ -440,6 +444,7 @@ export class AppController {
         this.sceneManager?.setScreenOcclusion(topPx, bottomPx);
       },
       onStartTutorial: () => {
+        this.isAwaitingSizzleFinish = false;
         triggerAndroidHaptic('tap');
         this.syncTutorialContext();
         this.focusTutorialCameraForStage('crown');
@@ -505,22 +510,7 @@ export class AppController {
     this.hudRoot.appendChild(this.superpowerBannerEl);
 
     this.launchTransition = new NewGameTransitionOverlay(this.hudRoot);
-
-    const savedSummary = getSavedCampaignSummary();
-    this.titleScreen.setSavedCampaign(savedSummary);
-
-    if (
-      isNativeApp() &&
-      !isTutorialCompleted() &&
-      !savedSummary &&
-      shouldAutoStartAndroidTutorial()
-    ) {
-      this.startFirstRunAndroidTutorial();
-    } else {
-      this.applyFactionTheme(this.titleScreen.getSelectedFaction());
-      this.mountTitleDiorama();
-      this.titleScreen.show();
-    }
+    this.initializeBootScreen();
 
     window.__eldermereHandleBack = this.onAndroidBackBound;
     window.__eldermereOnSizzleFinished = this.onAndroidSizzleFinishedBound;
@@ -619,6 +609,7 @@ export class AppController {
 
   private persistActiveCampaign(): void {
     if (!this.state || !this.humanPlayerId) return;
+    if (this.isAwaitingSizzleFinish) return;
     if (this.state.phase !== 'playing' || !this.isHumanAlive()) {
       clearSavedCampaign();
       return;
@@ -805,8 +796,30 @@ export class AppController {
     this.sceneManager.focusOnWorld(worldPos, immediate || isAndroidWebView);
   }
 
+  private initializeBootScreen(): void {
+    const savedSummary = getSavedCampaignSummary();
+    this.titleScreen.setSavedCampaign(savedSummary);
+
+    if (isNativeApp() && shouldAutoStartAndroidTutorial()) {
+      this.isAwaitingSizzleFinish = true;
+      audioManager.setSizzleBlocked(true);
+      this.startFirstRunAndroidTutorial();
+    } else {
+      if (isNativeApp()) {
+        // Native has already passed the first-run sizzle session; never launch the tutorial again.
+        markTutorialCompleted();
+      }
+      this.applyFactionTheme(this.titleScreen.getSelectedFaction());
+      this.mountTitleDiorama();
+      this.titleScreen.show();
+    }
+  }
+
   private startFirstRunAndroidTutorial(): void {
     this.hasAutoStartedFirstRunTutorial = true;
+    // Mark tutorial seen immediately so no subsequent launch, New Game, or Resume ever re-triggers it.
+    markTutorialCompleted();
+    clearSavedCampaign();
     const { state, scenario } = createTutorialGame({
       humanFaction: 'humans',
       difficulty: 'easy',
@@ -822,17 +835,20 @@ export class AppController {
   }
 
   private handleAndroidSizzleFinished(): void {
+    this.isAwaitingSizzleFinish = false;
     audioManager.setSizzleBlocked(false);
     if (
       !this.hasAutoStartedFirstRunTutorial &&
       !this.state &&
       this.isTitleDioramaActive &&
       isNativeApp() &&
-      shouldAutoStartAndroidTutorial() &&
-      !isTutorialCompleted() &&
-      !loadSavedCampaign()
+      shouldAutoStartAndroidTutorial()
     ) {
       this.startFirstRunAndroidTutorial();
+      return;
+    }
+    if (this.state) {
+      this.persistActiveCampaign();
     }
   }
 
@@ -1030,7 +1046,10 @@ export class AppController {
       triggerAndroidHaptic('select');
     }
     void audioManager.preloadMusic(getFactionMusicTrack(options.humanFaction));
-    if (!isTutorialCompleted()) {
+    // On native iOS/Android, the tutorial ONLY launches automatically right after the first-run
+    // sizzle video (Humans on Easy, no realm selection). Any game started from Realm Selection
+    // on native — or after tutorial completion on web — must ALWAYS launch a normal match.
+    if (!isNativeApp() && !isTutorialCompleted()) {
       const { state, scenario } = createTutorialGame({
         humanFaction: options.humanFaction,
         difficulty: 'easy',
@@ -1077,6 +1096,7 @@ export class AppController {
     const savedFaction: FactionId = isValidFactionId(rawFaction) ? rawFaction : 'humans';
     void audioManager.preloadMusic(getFactionMusicTrack(savedFaction));
     const tutorialStage: TutorialStage | null =
+      !isNativeApp() &&
       !isTutorialCompleted() &&
       saved.tutorialStage !== null &&
       saved.tutorialStage !== 'complete'
@@ -1303,6 +1323,9 @@ export class AppController {
     // Persist any achievements earned during this match even when resigning
     this.evaluateMatchAchievements(this.state, this.state, []);
 
+    if (this.tutorial.isActive()) {
+      markTutorialCompleted();
+    }
     clearSavedCampaign();
     this.cancelSuperpowerTargeting();
     this.pendingEndTurnAfterTutorial = false;
@@ -1490,6 +1513,9 @@ export class AppController {
     this.isBusy = false;
     this.isAITurnRunning = false;
 
+    if (this.tutorial.isActive()) {
+      markTutorialCompleted();
+    }
     clearSavedCampaign();
     this.cancelSuperpowerTargeting();
     this.pendingEndTurnAfterTutorial = false;

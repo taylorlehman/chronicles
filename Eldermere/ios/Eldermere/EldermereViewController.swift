@@ -678,6 +678,20 @@ final class EldermereViewController: UIViewController {
         webView?.evaluateJavaScript(insets.toCssInjectionScript(), completionHandler: nil)
     }
 
+    private func openExternalURL(_ url: URL) {
+        guard ExternalURLPolicy.isAllowedExternalURL(url) else { return }
+        DispatchQueue.main.async {
+            UIApplication.shared.open(url, options: [:]) { success in
+                guard !success, let fallbackURL = ExternalURLPolicy.fallbackURL(for: url) else {
+                    return
+                }
+                DispatchQueue.main.async {
+                    UIApplication.shared.open(fallbackURL, options: [:], completionHandler: nil)
+                }
+            }
+        }
+    }
+
     private static func monotonicElapsedMs() -> Int64 {
         Int64(ProcessInfo.processInfo.systemUptime * 1000.0)
     }
@@ -705,6 +719,10 @@ extension EldermereViewController: WKScriptMessageHandler {
             hapticEngine.trigger(style)
         case "resetAppStateAndExit":
             handleSecretStateReset()
+        case "openExternalUrl":
+            if let url = ExternalURLPolicy.parseExternalURL(from: body["url"] as? String) {
+                openExternalURL(url)
+            }
         case "audioPlayMusic":
             if let track = body["track"] as? String {
                 let loop = (body["loop"] as? Bool) ?? true
@@ -747,8 +765,15 @@ extension EldermereViewController: WKNavigationDelegate, WKUIDelegate {
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
-        let allowed = WebOriginPolicy.isAppAssetURL(navigationAction.request.url)
-        decisionHandler(allowed ? .allow : .cancel)
+        let url = navigationAction.request.url
+        if WebOriginPolicy.isAppAssetURL(url) {
+            decisionHandler(.allow)
+            return
+        }
+        if let url, ExternalURLPolicy.isAllowedExternalURL(url) {
+            openExternalURL(url)
+        }
+        decisionHandler(.cancel)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -765,6 +790,16 @@ extension EldermereViewController: WKNavigationDelegate, WKUIDelegate {
         isPageLoaded = false
         hasReceivedGameReady = false
         lastDispatchedWebViewActive = nil
+        let shouldAutoStartOnReload = sizzleStateMachine.shouldAutoStartTutorialOnReload(
+            hasNotifiedSizzleFinished: hasNotifiedSizzleFinished
+        )
+        webView.configuration.userContentController.removeAllUserScripts()
+        let bridgeScript = WKUserScript(
+            source: EldermereBridgeScript.makeUserScriptSource(isFirstRun: shouldAutoStartOnReload),
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        )
+        webView.configuration.userContentController.addUserScript(bridgeScript)
         if let entryURL = URL(string: WebOriginPolicy.entryURLString) {
             webView.load(URLRequest(url: entryURL))
         }
@@ -776,7 +811,11 @@ extension EldermereViewController: WKNavigationDelegate, WKUIDelegate {
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        nil
+        if let url = navigationAction.request.url,
+           ExternalURLPolicy.isAllowedExternalURL(url) {
+            openExternalURL(url)
+        }
+        return nil
     }
 }
 
