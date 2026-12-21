@@ -44,6 +44,7 @@ import {
   getTechCost,
   getTrainableUnits,
   getUnitCost,
+  getUnitRange,
   getUnitTrainMaxHp,
   getValidAttackTargets,
   getValidMoves,
@@ -477,6 +478,150 @@ function claimRuinsIfPresent(
       rewardKind: 'warrior',
       unitId: lostWarrior.id,
     });
+    triggerWatchtowersAgainstUnit(state, lostWarrior.id, events);
+  }
+}
+
+function recordWatchtowerShot(state: GameState, towerId: string, targetId: string): void {
+  const key = `${towerId}:${targetId}`;
+  if (!state.watchtowerShotsThisTurn) {
+    state.watchtowerShotsThisTurn = [key];
+  } else if (!state.watchtowerShotsThisTurn.includes(key)) {
+    state.watchtowerShotsThisTurn.push(key);
+  }
+}
+
+function hasWatchtowerShotThisTurn(state: GameState, towerId: string, targetId: string): boolean {
+  return Boolean(state.watchtowerShotsThisTurn?.includes(`${towerId}:${targetId}`));
+}
+
+/**
+ * Fires an automatic ranged overwatch volley from `tower` at `target` (zero retaliation).
+ * Returns true if a shot was fired.
+ */
+function triggerWatchtowerShot(
+  state: GameState,
+  tower: Unit,
+  target: Unit,
+  events: GameEvent[],
+): boolean {
+  if (tower.type !== 'watchtower' || tower.ownerId === target.ownerId) return false;
+  if (!state.units[tower.id] || !state.units[target.id]) return false;
+
+  const towerOwner = getPlayer(state, tower.ownerId);
+  if (!towerOwner || !towerOwner.alive) return false;
+
+  const range = getUnitRange(state, tower);
+  const dist = chebyshevDist(tower, target);
+  if (dist < 1 || dist > range) return false;
+  if (!towerOwner.revealedTiles[tileIndex(target.x, target.y, state.mapSize)]) return false;
+
+  const preview = predictCombat(state, tower.id, target.id);
+  const damage = preview.attackerDamage;
+  const defenderKilled = target.hp - damage <= 0;
+  const from: Coord = { x: tower.x, y: tower.y };
+  const to: Coord = { x: target.x, y: target.y };
+
+  recordWatchtowerShot(state, tower.id, target.id);
+
+  events.push({
+    type: 'UNIT_ATTACKED',
+    attackerId: tower.id,
+    defenderId: target.id,
+    from,
+    to,
+    isRanged: true,
+    damage,
+    retaliationDamage: 0,
+    defenderKilled,
+    attackerKilled: false,
+    advanced: false,
+  });
+
+  if (defenderKilled) {
+    const defTile = getTile(state, to.x, to.y);
+    if (defTile && defTile.unitId === target.id) defTile.unitId = null;
+    delete state.units[target.id];
+    tower.kills += 1;
+    if (towerOwner.faction === 'orcs') {
+      awardOrcCombatKill(state, towerOwner, to, events);
+    }
+  } else {
+    target.hp -= damage;
+  }
+
+  return true;
+}
+
+/**
+ * Immediately triggers every opposing Watchtower in range to fire at `targetId`
+ * whenever an enemy unit moves, advances, or spawns within range.
+ */
+function triggerWatchtowersAgainstUnit(
+  state: GameState,
+  targetId: string,
+  events: GameEvent[],
+): void {
+  const initialTarget = state.units[targetId];
+  if (!initialTarget) return;
+
+  const towers = Object.values(state.units)
+    .filter((u) => u.type === 'watchtower' && u.ownerId !== initialTarget.ownerId)
+    .sort((a, b) => a.id.localeCompare(b.id));
+
+  for (const tower of towers) {
+    const target = state.units[targetId];
+    if (!target) break;
+    triggerWatchtowerShot(state, tower, target, events);
+  }
+}
+
+/**
+ * Fires a newly raised Watchtower immediately at every enemy unit currently within range.
+ */
+function triggerWatchtowerSweep(state: GameState, towerId: string, events: GameEvent[]): void {
+  const tower = state.units[towerId];
+  if (!tower || tower.type !== 'watchtower') return;
+
+  const enemies = Object.values(state.units)
+    .filter((u) => u.ownerId !== tower.ownerId)
+    .sort((a, b) => a.id.localeCompare(b.id));
+
+  for (const enemy of enemies) {
+    const liveTower = state.units[towerId];
+    const liveEnemy = state.units[enemy.id];
+    if (!liveTower || !liveEnemy) continue;
+    triggerWatchtowerShot(state, liveTower, liveEnemy, events);
+  }
+}
+
+/**
+ * At end of `endingPlayerId`'s turn, any of their units lingering inside an opposing
+ * Watchtower's range that were not already shot by that Watchtower during this turn
+ * receive an automatic volley so stationary enemies cannot camp safely in range.
+ */
+function triggerLingeringWatchtowerShots(
+  state: GameState,
+  endingPlayerId: PlayerId,
+  events: GameEvent[],
+): void {
+  const towers = Object.values(state.units)
+    .filter((u) => u.type === 'watchtower' && u.ownerId !== endingPlayerId)
+    .sort((a, b) => a.id.localeCompare(b.id));
+  if (towers.length === 0) return;
+
+  const endingUnits = Object.values(state.units)
+    .filter((u) => u.ownerId === endingPlayerId)
+    .sort((a, b) => a.id.localeCompare(b.id));
+
+  for (const unit of endingUnits) {
+    for (const tower of towers) {
+      const liveUnit = state.units[unit.id];
+      const liveTower = state.units[tower.id];
+      if (!liveUnit || !liveTower) break;
+      if (hasWatchtowerShotThisTurn(state, liveTower.id, liveUnit.id)) continue;
+      triggerWatchtowerShot(state, liveTower, liveUnit, events);
+    }
   }
 }
 
@@ -635,6 +780,9 @@ export function cloneState(state: GameState): GameState {
     winReason: state.winReason,
     eclipseTurnsRemaining: state.eclipseTurnsRemaining ?? 0,
     eclipseOwnerId: state.eclipseOwnerId ?? null,
+    ...(state.watchtowerShotsThisTurn !== undefined
+      ? { watchtowerShotsThisTurn: state.watchtowerShotsThisTurn.slice() }
+      : {}),
     rngState: state.rngState,
     nextEntityId: state.nextEntityId,
     players: state.players.map((p) => ({
@@ -819,8 +967,11 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         events.push({ type: 'TILES_REVEALED', playerId: activePlayer.id, coords: revealed });
       }
 
+      // Opposing Watchtowers immediately fire at any enemy entering or moving within range
+      triggerWatchtowersAgainstUnit(next, unit.id, events);
+
       // Auto-exhaust Dash units immediately if no enemies are in attack range after moving
-      if (!unit.actedThisTurn) {
+      if (next.units[unit.id] && !unit.actedThisTurn) {
         const canDashAttack =
           !unit.hasAttacked &&
           unitHasTrait(next, unit, 'dash') &&
@@ -893,25 +1044,30 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           if (revealed.length > 0) {
             events.push({ type: 'TILES_REVEALED', playerId: activePlayer.id, coords: revealed });
           }
+
+          // Opposing Watchtowers immediately shoot melee attackers advancing into range
+          triggerWatchtowersAgainstUnit(next, attacker.id, events);
         }
 
-        // Persist vs Escape/Skirmish vs Exhaust
-        if (unitHasTrait(next, attacker, 'persist') && !defenderHasStalwart) {
-          attacker.canPersistAttack = true;
-          attacker.hasAttacked = false;
-          attacker.actedThisTurn = false;
-        } else if (
-          unitHasTrait(next, attacker, 'escape') ||
-          unitHasTrait(next, attacker, 'skirmish')
-        ) {
-          attacker.hasAttacked = true;
-          attacker.canPersistAttack = false;
-          attacker.canEscapeMove = true;
-          attacker.actedThisTurn = false;
-        } else {
-          attacker.hasAttacked = true;
-          attacker.canPersistAttack = false;
-          attacker.actedThisTurn = true;
+        // Persist vs Escape/Skirmish vs Exhaust (only if attacker survived Watchtower overwatch)
+        if (next.units[attacker.id]) {
+          if (unitHasTrait(next, attacker, 'persist') && !defenderHasStalwart) {
+            attacker.canPersistAttack = true;
+            attacker.hasAttacked = false;
+            attacker.actedThisTurn = false;
+          } else if (
+            unitHasTrait(next, attacker, 'escape') ||
+            unitHasTrait(next, attacker, 'skirmish')
+          ) {
+            attacker.hasAttacked = true;
+            attacker.canPersistAttack = false;
+            attacker.canEscapeMove = true;
+            attacker.actedThisTurn = false;
+          } else {
+            attacker.hasAttacked = true;
+            attacker.canPersistAttack = false;
+            attacker.actedThisTurn = true;
+          }
         }
       } else {
         defender.hp -= preview.attackerDamage;
@@ -1469,6 +1625,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         coord: { x: city.x, y: city.y },
         ownerId: activePlayer.id,
       });
+      triggerWatchtowersAgainstUnit(next, unit.id, events);
       break;
     }
 
@@ -1629,6 +1786,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
             coord: spawnCoord,
             ownerId: activePlayer.id,
           });
+          triggerWatchtowersAgainstUnit(next, champ.id, events);
         }
       } else if (action.reward === 'park') {
         city.parks += 1;
@@ -1763,6 +1921,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           target: { x: spawnTile.x, y: spawnTile.y },
           spawnedUnitId: drake.id,
         });
+        triggerWatchtowersAgainstUnit(next, drake.id, events);
       } else if (activePlayer.faction === 'humans') {
         const target = action.target;
         if (!target) break;
@@ -1795,11 +1954,20 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           target: { x: target.x, y: target.y },
           spawnedUnitId: tower.id,
         });
+        // Newly raised Watchtower immediately shoots any enemy already within range 2
+        triggerWatchtowerSweep(next, tower.id, events);
       }
       break;
     }
 
     case 'END_TURN': {
+      // Any enemy units of the ending player that lingered inside an opposing Watchtower's
+      // range without already getting shot this turn take an automatic volley now.
+      triggerLingeringWatchtowerShots(next, activePlayer.id, events);
+      if (next.watchtowerShotsThisTurn !== undefined) {
+        next.watchtowerShotsThisTurn = [];
+      }
+
       const totalPlayers = next.players.length;
       let nextIndex = next.activePlayerIndex;
       let wrapped = false;

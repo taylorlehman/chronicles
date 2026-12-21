@@ -32,6 +32,7 @@ import { SAVED_CAMPAIGN_KEY, loadSavedCampaign, saveCampaign } from '../src/ui/p
 class MockElement {
   public className = '';
   public innerHTML = '';
+  public textContent = '';
   public dataset: Record<string, string> = {};
   public style = {
     setProperty: vi.fn(),
@@ -713,6 +714,103 @@ describe('Star-Crown Progression, HUD Integration, Tutorial & Celebrations', () 
       expect(root.innerHTML).not.toContain('Star-Crown Reunited');
 
       overlay.destroy();
+    });
+
+    it('runs the live final-crown FLIP ceremony first, then fades in the celebration background on Domination Victory', async () => {
+      vi.useFakeTimers();
+      installMockDom();
+      const prevElement = (globalThis as unknown as { Element?: unknown }).Element;
+      try {
+        (globalThis as unknown as { Element: unknown }).Element = function MockElementCtor() {};
+
+        const state = createGame({
+          humanFaction: 'humans',
+          difficulty: 'normal',
+          mapSize: 16,
+          maxTurns: 0,
+          seed: 89,
+        });
+        const human = state.players.find((p) => p.isHuman)!;
+        human.crownShards = [...ALL_FACTIONS];
+        state.phase = 'game_over';
+        state.winnerId = human.id;
+        state.winReason = 'domination';
+
+        const container = new MockElement();
+        const curtainEl = new MockElement();
+        const carrierEl = new MockElement();
+        const innerEl = new MockElement();
+        const actorEl = new MockElement();
+        const ribbonEl = new MockElement();
+        const plaqueLabelEl = new MockElement();
+        const animateStub = vi.fn(() => ({ cancel: vi.fn() }));
+        (carrierEl as unknown as { animate: typeof animateStub }).animate = animateStub;
+        (actorEl as unknown as { animate: typeof animateStub }).animate = animateStub;
+        (ribbonEl as unknown as { animate: typeof animateStub }).animate = animateStub;
+
+        const overlay = new GameOverOverlay(container as unknown as HTMLElement, {
+          onPlayAgain: vi.fn(),
+        });
+        const root = container.children[0];
+        (root as unknown as { animate: typeof animateStub }).animate = animateStub;
+        const origQuerySelector = root.querySelector.bind(root);
+        root.querySelector = (selector: string) => {
+          if (selector === '.victory-curtain.is-final-crown-ceremony') return curtainEl;
+          if (selector === '.crown-flip-carrier') return carrierEl;
+          if (selector === '.crown-flip-inner') return innerEl;
+          if (selector === '.crown-shard-actor') return actorEl;
+          if (selector === '.crown-ribbon-ring') return ribbonEl;
+          if (selector === '.crown-progress-label') return plaqueLabelEl;
+          return origQuerySelector(selector);
+        };
+
+        const onDetachHudCrown = vi.fn();
+        const onAfterScrimSettled = vi.fn();
+        const payload = {
+          state,
+          humanPlayerId: human.id,
+          victoryCrown: {
+            beforeShards: ['humans', 'elves', 'dwarves'] as const,
+            addedShards: ['orcs'] as const,
+            afterShards: ['humans', 'elves', 'dwarves', 'orcs'] as const,
+            hudAnchorRect: { left: 20, top: 16, width: 64, height: 48 },
+            onDetachHudCrown,
+            onAfterScrimSettled,
+          },
+        };
+
+        expect(overlay.willAnimateFinalCrown(payload)).toBe(true);
+        overlay.show(payload);
+
+        // Initially renders final-crown ceremony structure with hidden celebration background
+        expect(root.innerHTML).toContain('is-final-crown-ceremony');
+        expect(root.innerHTML).toContain('victory-celebration-bg');
+        expect(root.innerHTML).toContain('crown-ceremony-scrim');
+        expect(root.innerHTML).toContain('crown-shard-actor');
+        expect(root.innerHTML).toContain('3 / 4 Crown Pieces');
+        expect(onDetachHudCrown).toHaveBeenCalledWith(true);
+        expect(curtainEl.classList.contains('is-scrim-visible')).toBe(true);
+        expect(curtainEl.classList.contains('is-celebration-revealed')).toBe(false);
+
+        // Advance through FLIP settle + shard materialization (260 + 220 + 340 + 1220 = 2040ms)
+        await vi.advanceTimersByTimeAsync(2050);
+        expect(curtainEl.classList.contains('is-hero-settled')).toBe(true);
+        expect(onAfterScrimSettled).toHaveBeenCalled();
+        expect(plaqueLabelEl.textContent).toBe('4 / 4 Crown United!');
+        expect(innerEl.innerHTML).toContain('data-keystone-state="ignited"');
+        // Celebration background has NOT faded in yet during the post-snap beat
+        expect(curtainEl.classList.contains('is-celebration-revealed')).toBe(false);
+
+        // Advance past the 520ms beat -> celebration background fades in!
+        await vi.advanceTimersByTimeAsync(550);
+        expect(curtainEl.classList.contains('is-celebration-revealed')).toBe(true);
+        expect(curtainEl.classList.contains('is-ambient')).toBe(true);
+
+        overlay.destroy();
+      } finally {
+        (globalThis as unknown as { Element?: unknown }).Element = prevElement;
+        vi.useRealTimers();
+      }
     });
 
     it('renders StarCrown HUD, Forge, and Victory helpers cleanly for all shard counts', () => {

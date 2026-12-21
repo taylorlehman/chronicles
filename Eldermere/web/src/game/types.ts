@@ -315,6 +315,8 @@ export interface GameState {
   winReason: 'domination' | 'glory' | null;
   eclipseTurnsRemaining: number;
   eclipseOwnerId: PlayerId | null;
+  /** Pairs `"<towerId>:<targetUnitId>"` that have already triggered automatic Watchtower shots this turn. */
+  watchtowerShotsThisTurn?: string[];
   rngState: number;
   nextEntityId: number;
   players: PlayerState[];
