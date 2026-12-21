@@ -546,11 +546,14 @@ describe('Polish Adjustments — Tutorial Rings, Owning-City Pulse & Alderwick R
         1,
       );
       expect(showCalls).toHaveLength(2);
-      expect(controller.lastVictoryCrown).toEqual({
+      expect(controller.lastVictoryCrown).toMatchObject({
         beforeShards: ['humans', 'elves', 'dwarves'],
         addedShards: ['orcs'],
         afterShards: ['humans', 'elves', 'dwarves', 'orcs'],
       });
+      const victoryCrown = controller.lastVictoryCrown as Record<string, unknown> | null;
+      expect(typeof victoryCrown?.onDetachHudCrown).toBe('function');
+      expect(typeof victoryCrown?.onAfterScrimSettled).toBe('function');
     });
   });
 });

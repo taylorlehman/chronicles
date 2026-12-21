@@ -739,7 +739,7 @@ export const TECH_DEFINITIONS: Record<TechId, TechDefinition> = {
     prerequisites: [],
     shortName: "Watchtower",
     name: "Raise Watchtower",
-    summary: "Unlocks Raise Watchtower \u2014 build a fortified lookout tower for free on a 5-turn cooldown.",
+    summary: "Unlocks Raise Watchtower \u2014 build a fortified lookout tower that automatically shoots enemies in range (free, 5-turn cooldown).",
     iconKey: "watchtower",
     visualAsset: { kind: "thumb3d", iconKey: "watchtower" },
     unlocksUnits: [],

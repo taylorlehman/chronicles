@@ -2132,7 +2132,19 @@ export class AppController {
         this.badges?.setLethalTargets([]);
       }
 
-      this.refreshHUD();
+      const pendingFinalCrownVictory =
+        nextState.phase === 'game_over' &&
+        nextState.winnerId === this.humanPlayerId &&
+        nextState.winReason === 'domination' &&
+        events.some(
+          (ev) =>
+            ev.type === 'PLAYER_ELIMINATED' && ev.eliminatedByPlayerId === this.humanPlayerId,
+        );
+      if (pendingFinalCrownVictory) {
+        this.refreshActionBar();
+      } else {
+        this.refreshHUD();
+      }
       this.advanceTutorialAfterAction(action, nextState);
 
       if (advancedToAge !== null && nextState.phase === 'playing') {
@@ -3036,10 +3048,33 @@ export class AppController {
       }
 
       // If this elimination ended the match (e.g. final rival defeated -> Domination Victory),
-      // capture the final shard snap for GameOverOverlay and skip the redundant mid-game modal.
+      // hand the live HUD Crown anchor + origin tile to GameOverOverlay so the final shard
+      // runs the exact same live FLIP animation before the celebration background fades in.
       if (state.phase !== 'playing') {
         if (crownForge) {
-          this.lastVictoryCrown = crownForge;
+          const captureEv = events.find(
+            (e): e is Extract<GameEvent, { type: 'CITY_CAPTURED' }> => e.type === 'CITY_CAPTURED',
+          );
+          const originPoint =
+            captureEv && this.sceneManager?.projectWorldToViewport
+              ? this.sceneManager.projectWorldToViewport(
+                  tileToWorld(captureEv.coord.x, captureEv.coord.y, state.mapSize, 0.85),
+                )
+              : null;
+          const hudAnchorRect = this.topBar?.getCrownAnchorRect?.() ?? null;
+          this.lastVictoryCrown = {
+            ...crownForge,
+            originPoint,
+            hudAnchorRect,
+            getHudAnchorRect: () => this.topBar?.getCrownAnchorRect?.() ?? null,
+            onDetachHudCrown: (detached: boolean) => {
+              this.topBar?.setCrownDetached?.(detached);
+            },
+            onAfterScrimSettled: () => {
+              this.topBar.hide();
+              this.pauseSceneBehindOpaqueSheet();
+            },
+          };
         }
         continue;
       }
@@ -3166,7 +3201,6 @@ export class AppController {
       clearSavedCampaign();
       this.cancelSuperpowerTargeting();
       this.tutorial.hide();
-      this.topBar.hide();
       this.ageUpModal.close();
       this.superpowerConfirmModal?.close();
       this.techModal.close();
@@ -3179,12 +3213,17 @@ export class AppController {
       this.input?.setInputLocked(true);
       const victoryCrown = this.lastVictoryCrown ?? undefined;
       this.lastVictoryCrown = null;
-      this.pauseSceneBehindOpaqueSheet();
-      this.gameOverOverlay.show({
+      const gameOverPayload = {
         state: this.state,
         humanPlayerId: this.humanPlayerId,
         victoryCrown,
-      });
+      };
+      const willAnimateFinalCrown = this.gameOverOverlay.willAnimateFinalCrown(gameOverPayload);
+      if (!willAnimateFinalCrown) {
+        this.topBar.hide();
+        this.pauseSceneBehindOpaqueSheet();
+      }
+      this.gameOverOverlay.show(gameOverPayload);
       return;
     }
 

@@ -2094,7 +2094,7 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
     expect(moves).toContainEqual({ x: 7, y: 6 });
   });
 
-  it('Humans Raise Watchtower builds a static 25 HP Range-2 Watchtower inside borders that fires without moving', () => {
+  it('Humans Raise Watchtower builds a static 25 HP Range-2 Watchtower that automatically shoots enemies in range without manual targeting', () => {
     const state = createGame(makeConfig({ humanFaction: 'humans' }));
     clearBoardUnits(state);
     grantAge3WithSuperpower(state, 'player_humans');
@@ -2112,6 +2112,7 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
       y: buildCoord.y,
     };
     const enemy = placeTestUnit(state, 'player_orcs', 'warrior', enemyCoord.x, enemyCoord.y);
+    const enemyStartHp = enemy.hp;
 
     const res = applyAction(state, { type: 'USE_SUPERPOWER', target: buildCoord });
     const ev = res.events.find((e) => e.type === 'SUPERPOWER_USED');
@@ -2123,23 +2124,114 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
     expect(tower.type).toBe('watchtower');
     expect(tower.hp).toBe(25);
     expect(tower.maxHp).toBe(25);
-    expect(tower.actedThisTurn).toBe(false);
 
-    // Static: cannot move even if placed on a road!
+    // Newly raised Watchtower immediately auto-fires at enemies already within range 2 (zero retaliation)
+    const sweepShot = res.events.find(
+      (e) => e.type === 'UNIT_ATTACKED' && e.attackerId === tower.id && e.defenderId === enemy.id,
+    );
+    expect(sweepShot).toBeDefined();
+    if (sweepShot && sweepShot.type === 'UNIT_ATTACKED') {
+      expect(sweepShot.isRanged).toBe(true);
+      expect(sweepShot.damage).toBeGreaterThan(0);
+      expect(sweepShot.retaliationDamage).toBe(0);
+    }
+    const enemyAfterSweep = res.state.units[enemy.id];
+    expect(!enemyAfterSweep || enemyAfterSweep.hp < enemyStartHp).toBe(true);
+    expect(res.state.units[tower.id].hp).toBe(25);
+
+    // Static & autonomous: cannot move, has no manual attack targets, and never prompts as waiting for orders
     getTile(res.state, tower.x, tower.y)!.hasRoad = true;
     expect(getValidMoves(res.state, tower.id)).toHaveLength(0);
+    expect(getValidAttackTargets(res.state, tower.id)).toHaveLength(0);
+    expect(hasUnitRemainingActions(res.state, tower.id)).toBe(false);
 
-    // Can fire at enemy within range 2 immediately
-    const atkTargets = getValidAttackTargets(res.state, tower.id);
-    expect(atkTargets).toContainEqual({ x: enemy.x, y: enemy.y });
+    // Manual ATTACK_UNIT with a Watchtower is ignored
+    if (enemyAfterSweep) {
+      const manualAttempt = applyAction(res.state, {
+        type: 'ATTACK_UNIT',
+        attackerId: tower.id,
+        defenderId: enemy.id,
+      });
+      expect(manualAttempt.events.some((e) => e.type === 'UNIT_ATTACKED')).toBe(false);
+    }
+  });
 
-    const fired = applyAction(res.state, {
-      type: 'ATTACK_UNIT',
-      attackerId: tower.id,
-      defenderId: enemy.id,
+  it('Watchtower immediately shoots any enemy moving, advancing, or spawning within range 2, and shoots lingering enemies at end of their turn without double-firing', () => {
+    let state = createGame(makeConfig({ humanFaction: 'humans' }));
+    clearBoardUnits(state);
+    const human = getPlayer(state, 'player_humans')!;
+    const orcs = getPlayer(state, 'player_orcs')!;
+    human.revealedTiles.fill(true);
+    orcs.revealedTiles.fill(true);
+
+    // Make a clean plains strip around (6, 6)
+    for (let y = 3; y <= 9; y++) {
+      for (let x = 3; x <= 10; x++) {
+        const t = getTile(state, x, y);
+        if (t) {
+          t.terrain = 'plains';
+          t.resource = null;
+          t.improvement = null;
+          t.isCityCenter = false;
+          t.hasVillage = false;
+        }
+      }
+    }
+
+    const tower = placeTestUnit(state, human.id, 'watchtower', 6, 6, { hp: 25, maxHp: 25 });
+    // Advance to Orcs' turn
+    while (state.players[state.activePlayerIndex].id !== orcs.id) {
+      state = applyAction(state, { type: 'END_TURN' }).state;
+    }
+
+    // 1) Enemy moves from outside range (9, 6) -> inside range (8, 6): immediately shot!
+    const mover = placeTestUnit(state, orcs.id, 'defender', 9, 6, { hp: 15, maxHp: 15 });
+    const moveRes = applyAction(state, { type: 'MOVE_UNIT', unitId: mover.id, to: { x: 8, y: 6 } });
+    const moveShot = moveRes.events.find(
+      (e) => e.type === 'UNIT_ATTACKED' && e.attackerId === tower.id && e.defenderId === mover.id,
+    );
+    expect(moveShot).toBeDefined();
+    expect(moveRes.state.units[mover.id].hp).toBeLessThan(15);
+    expect(moveRes.state.units[tower.id].hp).toBe(25);
+    const hpAfterMoveShot = moveRes.state.units[mover.id].hp;
+
+    // 2) Second enemy moves into range on the same turn -> ALSO immediately shot (no 1-shot/turn limit)!
+    const mover2 = placeTestUnit(moveRes.state, orcs.id, 'warrior', 6, 9, { hp: 3, maxHp: 10 });
+    const moveRes2 = applyAction(moveRes.state, {
+      type: 'MOVE_UNIT',
+      unitId: mover2.id,
+      to: { x: 6, y: 8 },
     });
-    expect(fired.events.some((e) => e.type === 'UNIT_ATTACKED' && e.isRanged)).toBe(true);
-    expect(fired.state.units[tower.id].actedThisTurn).toBe(true);
+    const lethalShot = moveRes2.events.find(
+      (e) => e.type === 'UNIT_ATTACKED' && e.attackerId === tower.id && e.defenderId === mover2.id,
+    );
+    expect(lethalShot).toBeDefined();
+    if (lethalShot && lethalShot.type === 'UNIT_ATTACKED') {
+      expect(lethalShot.defenderKilled).toBe(true);
+    }
+    expect(moveRes2.state.units[mover2.id]).toBeUndefined();
+    expect(getTile(moveRes2.state, 6, 8)!.unitId).toBeNull();
+
+    // 3) Ending Orcs' turn does NOT double-shoot `mover` (already shot this turn)
+    const endRes1 = applyAction(moveRes2.state, { type: 'END_TURN' });
+    const doubleShot = endRes1.events.find(
+      (e) => e.type === 'UNIT_ATTACKED' && e.attackerId === tower.id && e.defenderId === mover.id,
+    );
+    expect(doubleShot).toBeUndefined();
+    expect(endRes1.state.units[mover.id].hp).toBe(hpAfterMoveShot);
+
+    // 4) Next Orc turn: `mover` camps in range without moving -> shot at END_TURN!
+    let nextOrcState = endRes1.state;
+    while (nextOrcState.players[nextOrcState.activePlayerIndex].id !== orcs.id) {
+      nextOrcState = applyAction(nextOrcState, { type: 'END_TURN' }).state;
+    }
+    const endRes2 = applyAction(nextOrcState, { type: 'END_TURN' });
+    const lingerShot = endRes2.events.find(
+      (e) => e.type === 'UNIT_ATTACKED' && e.attackerId === tower.id && e.defenderId === mover.id,
+    );
+    expect(lingerShot).toBeDefined();
+    const afterLinger = endRes2.state.units[mover.id];
+    expect(!afterLinger || afterLinger.hp < hpAfterMoveShot).toBe(true);
   });
 });
 

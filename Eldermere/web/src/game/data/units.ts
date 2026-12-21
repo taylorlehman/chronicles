@@ -190,7 +190,7 @@ export const UNIT_DEFINITIONS: Record<UnitType, UnitDefinition> = {
     movement: 0,
     range: 2,
     traits: ['fortify'],
-    description: 'Fortified stone tower. Cannot move, but fires volleys at enemies within range 2.',
+    description: 'Fortified stone tower. Cannot move, and automatically shoots any enemy unit within range 2.',
   },
 };
 

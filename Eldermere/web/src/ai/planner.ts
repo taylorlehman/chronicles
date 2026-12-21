@@ -477,7 +477,9 @@ export function planAITurn(
     }
 
     const combatChanged =
-      action.type === 'ATTACK_UNIT' || newCtx.enemyUnits.length !== ctx.enemyUnits.length;
+      action.type === 'ATTACK_UNIT' ||
+      newCtx.enemyUnits.length !== ctx.enemyUnits.length ||
+      newCtx.ownUnits.length !== ctx.ownUnits.length;
     ctx = newCtx;
 
     if (combatChanged) {

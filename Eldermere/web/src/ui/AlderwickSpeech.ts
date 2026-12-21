@@ -85,6 +85,7 @@ export function mountAlderwickDialogue(
   pages: readonly AlderwickDialoguePage[],
   onDone: () => void,
   extraClass = '',
+  options?: { deferVoice?: boolean },
 ): void {
   let index = 0;
 
@@ -123,11 +124,13 @@ export function mountAlderwickDialogue(
       index += 1;
       renderPage();
     });
-    if (page.voiceId) {
+    if (page.voiceId && !options?.deferVoice) {
       audioManager.playAlderwickVoice(page.voiceId);
     }
     // Keep keyboard users on the conversation.
-    btn?.focus({ preventScroll: true });
+    if (!options?.deferVoice) {
+      btn?.focus({ preventScroll: true });
+    }
   };
 
   renderPage();

@@ -271,7 +271,7 @@ export const SUPERPOWER_DEFINITIONS: Record<FactionId, SuperpowerDefinition> = {
     faction: 'humans',
     name: 'Raise Watchtower',
     shortLabel: 'Watchtower',
-    description: 'Builds a sturdy Watchtower inside your borders that shoots approaching enemies from afar.',
+    description: 'Builds a sturdy Watchtower inside your borders that automatically shoots any enemy within range 2.',
     requiresTarget: true,
     targetHint: 'Tap an empty tile inside your borders to build a Watchtower',
   },
@@ -952,6 +952,8 @@ export function getValidMoves(state: GameState, unitId: string): Coord[] {
 export function getValidAttackTargets(state: GameState, unitId: string): Coord[] {
   const unit = state.units[unitId];
   if (!unit) return [];
+  // Watchtowers fire automatically at any enemy entering or remaining in range (no manual targeting)
+  if (unit.type === 'watchtower') return [];
   if (unit.actedThisTurn) return [];
   if (unit.hasAttacked && !unit.canPersistAttack) return [];
   if (unit.canEscapeMove) return [];
@@ -986,6 +988,8 @@ export function hasUnitRemainingActions(state: GameState, unitId: string): boole
   if (state.phase === 'game_over') return false;
   const unit = state.units[unitId];
   if (!unit || unit.actedThisTurn) return false;
+  // Watchtowers operate autonomously (auto-firing overwatch) and never wait for manual orders
+  if (unit.type === 'watchtower') return false;
   const owner = getPlayer(state, unit.ownerId);
   if (!owner || !owner.alive) return false;
 

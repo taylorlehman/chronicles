@@ -3,6 +3,7 @@ import {
   playAchievementClaim,
   playDefeatChord,
   playFactionPreview,
+  playStarCrownShard,
   playUiTap,
   playVictoryFanfare,
   type AlderwickVoiceId,
@@ -40,7 +41,17 @@ import type {
 import { mountAlderwickDialogue } from './AlderwickSpeech';
 import { FactionDossierModal } from './FactionDossierModal';
 import { resolveFactionLaunchTransform } from './NewGameTransition';
-import { renderStarCrownVictory } from './StarCrown';
+import {
+  STAR_CROWN_TOTAL_SHARDS,
+  getShardPalette,
+  getShardSlotIndex,
+  renderConstellationRingSvg,
+  renderCrownShardPiece,
+  renderShardPips,
+  renderStarCrownStandaloneSvg,
+  renderStarCrownVictory,
+  type CrownShardSlot,
+} from './StarCrown';
 import {
   ALDERWICK_FULL_TITLE,
   RESIGN_CHRONICLE,
@@ -94,6 +105,11 @@ export interface VictoryCrownData {
   beforeShards?: readonly FactionId[];
   addedShards?: readonly FactionId[];
   afterShards: readonly FactionId[];
+  hudAnchorRect?: { left: number; top: number; width: number; height: number } | null;
+  getHudAnchorRect?: () => { left: number; top: number; width: number; height: number } | null;
+  originPoint?: { x: number; y: number } | null;
+  onDetachHudCrown?: (detached: boolean) => void;
+  onAfterScrimSettled?: () => void;
 }
 
 export interface GameOverData {
@@ -1839,11 +1855,60 @@ export class TitleScreen {
   }
 }
 
+const FINAL_CROWN_BG_STARS: ReadonlyArray<{ left: string; top: string; size: number; delay: string }> = [
+  { left: '8%', top: '14%', size: 9, delay: '0s' },
+  { left: '16%', top: '34%', size: 7, delay: '0.4s' },
+  { left: '12%', top: '68%', size: 8, delay: '0.9s' },
+  { left: '24%', top: '82%', size: 10, delay: '1.3s' },
+  { left: '38%', top: '12%', size: 7, delay: '0.7s' },
+  { left: '54%', top: '18%', size: 8, delay: '1.1s' },
+  { left: '66%', top: '9%', size: 10, delay: '0.3s' },
+  { left: '84%', top: '16%', size: 9, delay: '0.8s' },
+  { left: '91%', top: '42%', size: 7, delay: '1.5s' },
+  { left: '88%', top: '76%', size: 9, delay: '0.2s' },
+  { left: '72%', top: '86%', size: 8, delay: '1.0s' },
+  { left: '44%', top: '88%', size: 7, delay: '0.6s' },
+];
+
+const FINAL_CROWN_SPARK_VECTORS: ReadonlyArray<{ x: number; y: number; accent: boolean }> = [
+  { x: -102, y: -56, accent: false },
+  { x: -58, y: -88, accent: true },
+  { x: 0, y: -98, accent: false },
+  { x: 58, y: -88, accent: true },
+  { x: 102, y: -56, accent: false },
+  { x: 112, y: 6, accent: true },
+  { x: 96, y: 58, accent: false },
+  { x: 46, y: 82, accent: true },
+  { x: 0, y: 92, accent: false },
+  { x: -46, y: 82, accent: true },
+  { x: -96, y: 58, accent: false },
+  { x: -112, y: 6, accent: true },
+];
+
+function waitOverlayMs(ms: number, timers: Set<number>): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined') {
+      resolve();
+      return;
+    }
+    const id = window.setTimeout(() => {
+      timers.delete(id);
+      resolve();
+    }, ms);
+    timers.add(id);
+  });
+}
+
 export class GameOverOverlay {
   private readonly root: HTMLElement;
   private readonly callbacks: GameOverCallbacks;
   private stage: 'celebration' | 'scores' = 'celebration';
   private lastData: GameOverData | null = null;
+  private ceremonyToken = 0;
+  private activeTimers = new Set<number>();
+  private activeAnimations: Animation[] = [];
+  private activeCometEl: HTMLElement | null = null;
+  private activeVictoryCrown: VictoryCrownData | undefined;
 
   constructor(container: HTMLElement, callbacks: GameOverCallbacks) {
     this.callbacks = callbacks;
@@ -1852,17 +1917,69 @@ export class GameOverOverlay {
     container.appendChild(this.root);
   }
 
-  public show(data: GameOverData): void {
-    this.lastData = data;
-    this.stage = 'celebration';
-    this.render();
-    this.root.classList.remove('hidden');
+  public willAnimateFinalCrown(data: GameOverData): boolean {
     const winner = data.state.players.find((p) => p.id === data.state.winnerId) ?? null;
     const isVictory = winner !== null && winner.id === data.humanPlayerId;
-    audioManager.playSfx((ctx) => (isVictory ? playVictoryFanfare(ctx) : playDefeatChord(ctx)));
+    if (!isVictory || data.state.winReason !== 'domination') return false;
+    const crown = data.victoryCrown;
+    if (!crown || !crown.addedShards || crown.addedShards.length === 0) return false;
+    const hudRect = crown.getHudAnchorRect?.() ?? crown.hudAnchorRect;
+    if (!hudRect || hudRect.width <= 0 || hudRect.height <= 0) return false;
+    if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+    if (typeof window.matchMedia === 'function') {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return false;
+      }
+    }
+    return typeof Element !== 'undefined' && typeof this.root.animate === 'function';
+  }
+
+  private clearCeremonyArtifacts(): void {
+    this.ceremonyToken += 1;
+    if (typeof window !== 'undefined') {
+      for (const id of this.activeTimers) {
+        window.clearTimeout(id);
+      }
+    }
+    this.activeTimers.clear();
+    for (const anim of this.activeAnimations) {
+      try {
+        anim.cancel();
+      } catch {
+        // Ignore already-finished animations
+      }
+    }
+    this.activeAnimations = [];
+    this.activeCometEl?.remove();
+    this.activeCometEl = null;
+    this.activeVictoryCrown?.onDetachHudCrown?.(false);
+    this.activeVictoryCrown = undefined;
+  }
+
+  public show(data: GameOverData): void {
+    this.clearCeremonyArtifacts();
+    this.lastData = data;
+    this.stage = 'celebration';
+    const animateFinalCrown = this.willAnimateFinalCrown(data);
+    this.activeVictoryCrown = animateFinalCrown ? data.victoryCrown : undefined;
+    const token = this.ceremonyToken;
+
+    this.render(animateFinalCrown);
+    this.root.classList.remove('hidden');
+
+    const winner = data.state.players.find((p) => p.id === data.state.winnerId) ?? null;
+    const isVictory = winner !== null && winner.id === data.humanPlayerId;
+    if (animateFinalCrown && data.victoryCrown) {
+      const winnerFactionId: FactionId = winner?.faction ?? 'humans';
+      const voiceId = `victory_${winnerFactionId}` as AlderwickVoiceId;
+      void this.runFinalCrownCeremony(token, data.victoryCrown, voiceId);
+    } else {
+      audioManager.playSfx((ctx) => (isVictory ? playVictoryFanfare(ctx) : playDefeatChord(ctx)));
+    }
   }
 
   public hide(): void {
+    this.clearCeremonyArtifacts();
     const wasVisible = !this.root.classList.contains('hidden');
     this.root.classList.add('hidden');
     this.root.removeAttribute('data-stage');
@@ -1873,6 +1990,7 @@ export class GameOverOverlay {
   }
 
   public destroy(): void {
+    this.clearCeremonyArtifacts();
     if (!this.root.classList.contains('hidden')) {
       audioManager.stopAlderwickVoice();
     }
@@ -1904,7 +2022,7 @@ export class GameOverOverlay {
       : 'The Star-Crown Reunites Across Eldermere';
   }
 
-  private render(): void {
+  private render(animateFinalCrown = false): void {
     const data = this.lastData;
     if (!data) return;
 
@@ -1916,13 +2034,17 @@ export class GameOverOverlay {
     this.root.setAttribute('data-outcome', isVictory ? 'victory' : 'defeat');
 
     if (this.stage === 'celebration') {
-      this.renderCelebrationStage(data, isVictory);
+      this.renderCelebrationStage(data, isVictory, animateFinalCrown);
     } else {
       this.renderScoresStage(data, isVictory);
     }
   }
 
-  private renderCelebrationStage(data: GameOverData, isVictory: boolean): void {
+  private renderCelebrationStage(
+    data: GameOverData,
+    isVictory: boolean,
+    animateFinalCrown = false,
+  ): void {
     const { state, humanPlayerId } = data;
     const winner = state.players.find((p) => p.id === state.winnerId) ?? null;
     const humanPlayer = state.players.find((p) => p.id === humanPlayerId) ?? null;
@@ -1933,8 +2055,94 @@ export class GameOverOverlay {
     const subtitle = this.formatWinSubtitle(state, humanPlayerId);
     const earlyHumanDefeat = this.isHumanEliminatedEarly(state, humanPlayerId);
 
+    if (isVictory && animateFinalCrown && data.victoryCrown) {
+      const total = STAR_CROWN_TOTAL_SHARDS;
+      const addedShards = data.victoryCrown.addedShards ?? [];
+      const afterShards =
+        data.victoryCrown.afterShards.length > 0
+          ? data.victoryCrown.afterShards
+          : humanPlayer?.crownShards && humanPlayer.crownShards.length > 0
+            ? humanPlayer.crownShards
+            : ALL_FACTIONS;
+      const beforeShards =
+        data.victoryCrown.beforeShards && data.victoryCrown.beforeShards.length > 0
+          ? data.victoryCrown.beforeShards
+          : afterShards.filter((f) => !addedShards.includes(f));
+      const beforeSlots = new Set<CrownShardSlot>(beforeShards.map((f) => getShardSlotIndex(f)));
+      const beforeCount = Math.min(total, beforeSlots.size);
+      const afterCount = Math.max(total, new Set(afterShards.map((f) => getShardSlotIndex(f))).size);
+      const firstAddedFaction = addedShards[0] ?? winnerFactionId;
+      const firstPalette = getShardPalette(firstAddedFaction);
 
-    if (isVictory) {
+      const initialCrownSvg = renderStarCrownStandaloneSvg(beforeShards, {
+        variant: 'hero',
+        showHalo: false,
+        showFloatingStars: false,
+        bareContrastEdge: true,
+      });
+
+      const bgStarsHtml = FINAL_CROWN_BG_STARS.map(
+        (s) =>
+          `<span class="crown-bg-star" style="left:${s.left};top:${s.top};width:${s.size}px;height:${s.size}px;animation-delay:${s.delay};"></span>`,
+      ).join('');
+
+      const sparksHtml = FINAL_CROWN_SPARK_VECTORS.map(
+        (sp, idx) =>
+          `<span class="crown-ceremony-spark ${sp.accent ? 'is-accent' : ''}" data-spark-idx="${idx}" style="--spark-x:${sp.x}px;--spark-y:${sp.y}px;"></span>`,
+      ).join('');
+
+      this.root.innerHTML = `
+        <div
+          class="victory-curtain is-final-crown-ceremony"
+          data-final-crown-ceremony="true"
+          style="--winner-heraldry: ${winnerHeraldry}; --defeated-pip-color: ${firstPalette.pip};"
+        >
+          <div class="crown-ceremony-scrim" aria-hidden="true"></div>
+          <div class="crown-ceremony-stars" aria-hidden="true">${bgStarsHtml}</div>
+
+          <div class="victory-celebration-bg" aria-hidden="true">
+            <div class="victory-sunburst" aria-hidden="true"></div>
+            ${renderConfettiHtml(winnerHeraldry)}
+          </div>
+
+          <div class="victory-stage">
+            <h2 class="victory-headline">VICTORY!</h2>
+            <p class="victory-subtitle">${esc(subtitle)}</p>
+
+            <div
+              class="sc-victory-showcase is-complete is-domination is-final-ceremony"
+              data-crown-victory="true"
+              data-victory-mode="domination"
+              data-crown-before="${beforeCount}"
+              data-crown-after="${afterCount}"
+              data-crown-total="${total}"
+            >
+              <div class="sc-victory-stage">
+                <div class="crown-hero-halo" aria-hidden="true"></div>
+                <div class="crown-constellation-wrap" aria-hidden="true">${renderConstellationRingSvg()}</div>
+                <div class="sc-victory-rays" aria-hidden="true"></div>
+                <div class="sc-victory-halo" aria-hidden="true"></div>
+                <div class="crown-shockwave-ring is-gold" aria-hidden="true"></div>
+                <div class="crown-shockwave-ring is-faction" aria-hidden="true"></div>
+                <div class="crown-sparks-layer" aria-hidden="true">${sparksHtml}</div>
+                <div class="sc-victory-crown-frame crown-flip-carrier">
+                  <div class="crown-flip-inner">${initialCrownSvg}</div>
+                </div>
+                <div class="crown-ribbon-ring" aria-hidden="true"></div>
+                <div class="crown-shard-actor" aria-hidden="true"></div>
+              </div>
+
+              <div class="crown-progress-plaque is-victory-ceremony-plaque">
+                ${renderShardPips(beforeSlots)}
+                <span class="crown-progress-label">${beforeCount} / ${total} Crown ${beforeCount === 1 ? 'Piece' : 'Pieces'}</span>
+              </div>
+            </div>
+
+            <div class="alderwick-endgame-host" data-alderwick-host></div>
+          </div>
+        </div>
+      `;
+    } else if (isVictory) {
       const isDomination = state.winReason === 'domination';
       const afterShards =
         data.victoryCrown?.afterShards && data.victoryCrown.afterShards.length > 0
@@ -2024,12 +2232,271 @@ export class GameOverOverlay {
           },
         ],
         () => {
+          this.clearCeremonyArtifacts();
           this.stage = 'scores';
           this.render();
         },
         'is-inline',
+        animateFinalCrown ? { deferVoice: true } : undefined,
       );
     }
+  }
+
+  private async runFinalCrownCeremony(
+    token: number,
+    victoryCrown: VictoryCrownData,
+    victoryVoiceId: AlderwickVoiceId,
+  ): Promise<void> {
+    const isStale = () => token !== this.ceremonyToken || this.root.classList.contains('hidden');
+
+    const curtain = this.root.querySelector<HTMLElement>('.victory-curtain.is-final-crown-ceremony');
+    const carrier = this.root.querySelector<HTMLElement>('.crown-flip-carrier');
+    const inner = this.root.querySelector<HTMLElement>('.crown-flip-inner');
+    const hudRect = victoryCrown.getHudAnchorRect?.() ?? victoryCrown.hudAnchorRect;
+    if (!curtain || !carrier || !inner || !hudRect) {
+      this.revealFinalCelebration(curtain, victoryVoiceId, victoryCrown);
+      return;
+    }
+
+    const hudCx = hudRect.left + hudRect.width * 0.5;
+    const hudCy = hudRect.top + hudRect.height * 0.5;
+
+    // Phase 0: Starlight comet from final defeated capital to HUD Crown
+    if (victoryCrown.originPoint && typeof document !== 'undefined') {
+      const comet = document.createElement('div');
+      comet.className = 'crown-starlight-comet';
+      comet.innerHTML = `<span class="crown-comet-ring"></span><span class="crown-comet-core"></span>`;
+      document.body.appendChild(comet);
+      this.activeCometEl = comet;
+
+      const ox = victoryCrown.originPoint.x;
+      const oy = victoryCrown.originPoint.y;
+      const mx = (ox + hudCx) * 0.5 + 32;
+      const my = Math.min(oy, hudCy) + 95;
+      if (typeof comet.animate === 'function') {
+        const anim = comet.animate(
+          [
+            { opacity: 0, transform: `translate3d(${ox}px, ${oy}px, 0) scale(0.4) rotate(0deg)` },
+            {
+              opacity: 1,
+              transform: `translate3d(${mx}px, ${my}px, 0) scale(1.25) rotate(120deg)`,
+              offset: 0.45,
+            },
+            {
+              opacity: 0.95,
+              transform: `translate3d(${hudCx}px, ${hudCy}px, 0) scale(0.75) rotate(240deg)`,
+            },
+          ],
+          { duration: 380, easing: 'cubic-bezier(0.22, 0.85, 0.36, 1)', fill: 'forwards' },
+        );
+        this.activeAnimations.push(anim);
+      }
+      await waitOverlayMs(380, this.activeTimers);
+      comet.remove();
+      this.activeCometEl = null;
+      if (isStale()) return;
+    }
+
+    triggerAndroidHaptic('capture');
+
+    // Phase 1: Detach actual HUD Crown & FLIP-scale up directly into the Victory Showcase slot
+    const heroRect = carrier.getBoundingClientRect();
+    const heroCx = heroRect.left + heroRect.width * 0.5;
+    const heroCy = heroRect.top + heroRect.height * 0.5;
+    const dx = hudCx - heroCx;
+    const dy = hudCy - heroCy;
+    const s0 = Math.max(0.18, hudRect.width / Math.max(heroRect.width, 1));
+
+    victoryCrown.onDetachHudCrown?.(true);
+    curtain.classList.add('is-scrim-visible');
+
+    if (typeof carrier.animate === 'function') {
+      const flipUp = carrier.animate(
+        [
+          { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${s0})` },
+          {
+            transform: `translate3d(${dx * 0.16}px, ${dy * 0.16}px, 0) scale(${(s0 + 1.0) * 0.52})`,
+            offset: 0.45,
+          },
+          { transform: 'translate3d(0px, -4px, 0) scale(1.03)', offset: 0.86 },
+          { transform: 'translate3d(0px, 0px, 0) scale(1)' },
+        ],
+        { duration: 780, easing: 'cubic-bezier(0.22, 1.08, 0.36, 1)', fill: 'forwards' },
+      );
+      this.activeAnimations.push(flipUp);
+    }
+
+    await waitOverlayMs(260, this.activeTimers);
+    if (isStale()) return;
+    curtain.classList.add('is-hero-settled');
+
+    await waitOverlayMs(220, this.activeTimers);
+    if (isStale()) return;
+    victoryCrown.onAfterScrimSettled?.();
+
+    await waitOverlayMs(340, this.activeTimers);
+    if (isStale()) return;
+
+    // Phase 2 & 3: Sequential Magical Shard Materialization, Magnetic Pause & Snap-In
+    const total = STAR_CROWN_TOTAL_SHARDS;
+    const addedShards = victoryCrown.addedShards ?? [];
+    const runningShards: FactionId[] =
+      victoryCrown.beforeShards && victoryCrown.beforeShards.length > 0
+        ? [...victoryCrown.beforeShards]
+        : victoryCrown.afterShards.filter((f) => !addedShards.includes(f));
+
+    for (let i = 0; i < addedShards.length; i++) {
+      if (isStale()) return;
+      const shardFaction = addedShards[i];
+      const palette = getShardPalette(shardFaction);
+      const actor = this.root.querySelector<HTMLElement>('.crown-shard-actor');
+      const ribbon = this.root.querySelector<HTMLElement>('.crown-ribbon-ring');
+      if (!actor) break;
+
+      actor.innerHTML = renderCrownShardPiece(shardFaction, { cropped: false, showGlow: true });
+      const fx = palette.fromX;
+      const fy = palette.fromY;
+      const frot = palette.fromRot;
+
+      if (ribbon && typeof ribbon.animate === 'function') {
+        const ribAnim = ribbon.animate(
+          [
+            {
+              opacity: 0,
+              transform: `translate3d(${fx}px, ${fy}px, 0) scale(0.35) rotate(0deg)`,
+            },
+            {
+              opacity: 0.92,
+              transform: `translate3d(${fx}px, ${fy}px, 0) scale(1.05) rotate(140deg)`,
+              offset: 0.45,
+            },
+            {
+              opacity: 0,
+              transform: `translate3d(${fx * 0.25}px, ${fy * 0.25}px, 0) scale(0.5) rotate(280deg)`,
+            },
+          ],
+          { duration: 920, easing: 'ease-out', fill: 'forwards' },
+        );
+        this.activeAnimations.push(ribAnim);
+      }
+
+      if (typeof actor.animate === 'function') {
+        const shardAnim = actor.animate(
+          [
+            {
+              opacity: 0,
+              transform: `translate3d(${fx}px, ${fy}px, 0) rotate(${frot}deg) scale(0.35)`,
+            },
+            {
+              opacity: 1,
+              transform: `translate3d(${fx}px, ${fy}px, 0) rotate(${frot}deg) scale(1.16)`,
+              offset: 0.32,
+            },
+            {
+              opacity: 1,
+              transform: `translate3d(${fx * 0.16}px, ${fy * 0.16}px, 0) rotate(${frot * 0.2}deg) scale(1.06)`,
+              offset: 0.65,
+            },
+            {
+              opacity: 1,
+              transform: `translate3d(${fx * 0.14}px, ${fy * 0.18}px, 0) rotate(${frot * 0.15}deg) scale(1.06)`,
+              offset: 0.84,
+            },
+            { opacity: 1, transform: 'translate3d(0px, 0px, 0) rotate(0deg) scale(1)' },
+          ],
+          { duration: 1220, easing: 'cubic-bezier(0.26, 0.88, 0.34, 1)', fill: 'forwards' },
+        );
+        this.activeAnimations.push(shardAnim);
+      }
+
+      const slotIdx = getShardSlotIndex(shardFaction);
+      const targetSocket = inner.querySelector<HTMLElement>(`[data-socket-slot="${slotIdx}"]`);
+      if (targetSocket) {
+        targetSocket.style.opacity = '1';
+      }
+
+      await waitOverlayMs(1220, this.activeTimers);
+      if (isStale()) return;
+
+      if (!runningShards.includes(shardFaction)) {
+        runningShards.push(shardFaction);
+      }
+      const runningSlots = new Set<CrownShardSlot>(runningShards.map((f) => getShardSlotIndex(f)));
+      const nowCount = Math.min(total, runningSlots.size);
+      const isNowComplete = nowCount >= total;
+
+      actor.innerHTML = '';
+      actor.style.opacity = '0';
+      inner.innerHTML = renderStarCrownStandaloneSvg(runningShards, {
+        variant: 'hero',
+        showHalo: false,
+        showFloatingStars: isNowComplete,
+        animateIgnite: isNowComplete,
+        bareContrastEdge: true,
+      });
+
+      curtain.style.setProperty('--defeated-pip-color', palette.pip);
+      triggerAndroidHaptic(isNowComplete ? 'victory' : 'capture');
+      audioManager.playSfx((ctx) => playStarCrownShard(ctx));
+
+      const shockwaves = this.root.querySelectorAll<HTMLElement>('.crown-shockwave-ring');
+      shockwaves.forEach((el) => {
+        el.classList.remove('is-firing');
+        void el.offsetWidth;
+        el.classList.add('is-firing');
+      });
+      const sparks = this.root.querySelectorAll<HTMLElement>('.crown-ceremony-spark');
+      sparks.forEach((el) => {
+        el.classList.remove('is-firing');
+        void el.offsetWidth;
+        el.classList.add('is-firing');
+      });
+      inner.classList.remove('is-recoil');
+      void inner.offsetWidth;
+      inner.classList.add('is-recoil');
+
+      carrier.classList.remove('is-sheen-active');
+      void carrier.offsetWidth;
+      carrier.classList.add('is-sheen-active');
+
+      const plaqueLabel = this.root.querySelector<HTMLElement>('.crown-progress-label');
+      if (plaqueLabel) {
+        plaqueLabel.textContent =
+          nowCount >= total
+            ? `${nowCount} / ${total} Crown United!`
+            : `${nowCount} / ${total} Crown ${nowCount === 1 ? 'Piece' : 'Pieces'}`;
+      }
+      const pip = this.root.querySelector<HTMLElement>(
+        `.crown-progress-plaque [data-shard-pip-slot="${slotIdx}"]`,
+      );
+      if (pip) {
+        pip.classList.remove('is-missing');
+        pip.classList.add('is-collected', 'is-newly-added');
+      }
+
+      if (i < addedShards.length - 1) {
+        await waitOverlayMs(370, this.activeTimers);
+      }
+    }
+
+    // Hold briefly so the completed 4/4 keystone ignition & sparks shine, then fade in celebration background
+    await waitOverlayMs(520, this.activeTimers);
+    if (isStale()) return;
+    this.revealFinalCelebration(curtain, victoryVoiceId, victoryCrown);
+  }
+
+  private revealFinalCelebration(
+    curtain: HTMLElement | null,
+    victoryVoiceId: AlderwickVoiceId,
+    victoryCrown: VictoryCrownData,
+  ): void {
+    victoryCrown.onAfterScrimSettled?.();
+    curtain?.classList.add('is-celebration-revealed', 'is-ambient');
+    triggerAndroidHaptic('victory');
+    audioManager.playSfx((ctx) => playVictoryFanfare(ctx));
+    audioManager.playAlderwickVoice(victoryVoiceId);
+    const btn = this.root.querySelector<HTMLButtonElement>('[data-alderwick-advance]');
+    btn?.focus({ preventScroll: true });
   }
 
   private renderScoresStage(data: GameOverData, isVictory: boolean): void {

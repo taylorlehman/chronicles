@@ -924,6 +924,157 @@ html.android-webview .sc-hud-crown-wrap {
   animation: starCrownVictoryFloat 3.6s ease-in-out infinite;
 }
 
+/* Final Star-Crown piece live FLIP ceremony -> seamless celebration background fade-in */
+.victory-curtain.is-final-crown-ceremony {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.victory-curtain.is-final-crown-ceremony > .crown-ceremony-scrim {
+  z-index: 0;
+  pointer-events: none;
+}
+
+.victory-curtain.is-final-crown-ceremony > .crown-ceremony-stars {
+  z-index: 1;
+}
+
+.victory-curtain.is-final-crown-ceremony.is-scrim-visible > .crown-ceremony-scrim,
+.victory-curtain.is-final-crown-ceremony.is-scrim-visible > .crown-ceremony-stars {
+  opacity: 1;
+}
+
+.victory-celebration-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: radial-gradient(
+    circle at 50% 42%,
+    rgba(250, 204, 21, 0.28) 0%,
+    rgba(20, 28, 48, 0.88) 46%,
+    rgba(7, 10, 20, 0.97) 100%
+  );
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity 850ms ease-out;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.victory-curtain.is-final-crown-ceremony.is-celebration-revealed .victory-celebration-bg {
+  opacity: 1;
+}
+
+.victory-curtain.is-final-crown-ceremony .victory-stage {
+  z-index: 3;
+  animation: none;
+}
+
+.victory-curtain.is-final-crown-ceremony .victory-headline,
+.victory-curtain.is-final-crown-ceremony .victory-subtitle {
+  opacity: 0;
+  transform: translateY(14px) scale(0.95);
+  transition:
+    opacity 620ms ease-out 180ms,
+    transform 680ms cubic-bezier(0.22, 1, 0.36, 1) 180ms;
+}
+
+.victory-curtain.is-final-crown-ceremony.is-celebration-revealed .victory-headline,
+.victory-curtain.is-final-crown-ceremony.is-celebration-revealed .victory-subtitle {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.victory-curtain.is-final-crown-ceremony .alderwick-endgame-host {
+  opacity: 0;
+  transform: translateY(18px);
+  pointer-events: none;
+  transition:
+    opacity 620ms ease-out 300ms,
+    transform 680ms cubic-bezier(0.22, 1, 0.36, 1) 300ms;
+}
+
+.victory-curtain.is-final-crown-ceremony.is-celebration-revealed .alderwick-endgame-host {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.victory-curtain.is-final-crown-ceremony .sc-victory-showcase {
+  position: relative;
+}
+
+.victory-curtain.is-final-crown-ceremony .sc-victory-rays,
+.victory-curtain.is-final-crown-ceremony .sc-victory-halo {
+  opacity: 0;
+  transition: opacity 780ms ease-out;
+}
+
+.victory-curtain.is-final-crown-ceremony.is-celebration-revealed .sc-victory-rays,
+.victory-curtain.is-final-crown-ceremony.is-celebration-revealed .sc-victory-halo {
+  opacity: 1;
+}
+
+.victory-curtain.is-final-crown-ceremony.is-hero-settled .crown-hero-halo {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.victory-curtain.is-final-crown-ceremony.is-hero-settled .crown-constellation-wrap {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+.victory-curtain.is-final-crown-ceremony.is-hero-settled .sc-constellation-svg {
+  animation: starCrownVictoryRaysSpin 48s linear infinite;
+}
+
+.victory-curtain.is-final-crown-ceremony.is-celebration-revealed .crown-hero-halo,
+.victory-curtain.is-final-crown-ceremony.is-celebration-revealed .crown-constellation-wrap {
+  opacity: 0;
+  transition: opacity 520ms ease-out;
+}
+
+.victory-curtain.is-final-crown-ceremony .sc-victory-crown-frame {
+  animation: none;
+  z-index: 6;
+}
+
+.victory-curtain.is-final-crown-ceremony.is-ambient .crown-flip-inner {
+  animation: starCrownVictoryFloat 3.6s ease-in-out infinite;
+}
+
+.crown-progress-plaque.is-victory-ceremony-plaque {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translate(-50%, 10px);
+  opacity: 0;
+  transition:
+    opacity 360ms ease,
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.victory-curtain.is-final-crown-ceremony.is-hero-settled .crown-progress-plaque.is-victory-ceremony-plaque {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.victory-curtain.is-final-crown-ceremony.is-celebration-revealed .crown-progress-plaque.is-victory-ceremony-plaque {
+  opacity: 0;
+  transform: translate(-50%, -6px);
+  transition:
+    opacity 320ms ease-in,
+    transform 320ms ease-in;
+}
+
+html.android-webview .victory-celebration-bg {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 .sc-victory-plaque {
   position: relative;
   z-index: 3;
