@@ -101,6 +101,53 @@ public enum WebOriginPolicy {
     }
 }
 
+public enum ExternalURLPolicy {
+    public static let supportFallbackURLString = "https://www.taylorlehman.com/chronicles/support/"
+
+    public static func isAllowedExternalURL(_ url: URL?) -> Bool {
+        guard let url, !WebOriginPolicy.isAppAssetURL(url),
+              let scheme = url.scheme?.lowercased() else {
+            return false
+        }
+        switch scheme {
+        case "https":
+            guard let host = url.host, !host.isEmpty else {
+                return false
+            }
+            return true
+        case "mailto":
+            let absolute = url.absoluteString
+            guard let colonIndex = absolute.firstIndex(of: ":") else {
+                return false
+            }
+            let afterScheme = String(absolute[absolute.index(after: colonIndex)...])
+            let recipient = afterScheme.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+                .first?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return recipient.count > 2 && recipient.contains("@")
+        default:
+            return false
+        }
+    }
+
+    public static func parseExternalURL(from raw: String?) -> URL? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty,
+              let url = URL(string: trimmed),
+              isAllowedExternalURL(url) else {
+            return nil
+        }
+        return url
+    }
+
+    public static func fallbackURL(for failedURL: URL) -> URL? {
+        guard failedURL.scheme?.lowercased() == "mailto" else {
+            return nil
+        }
+        return URL(string: supportFallbackURLString)
+    }
+}
+
 public enum SplashDismissPolicy {
     public static let minSplashDisplayMs: Int64 = 1500
     public static let maxSplashTimeoutMs: Int64 = 6000
@@ -210,6 +257,12 @@ public enum EldermereBridgeScript {
             },
             shouldAutoStartTutorial: function() {
               return \(autoStartLiteral);
+            },
+            openExternalUrl: function(url) {
+              postToNative({
+                type: 'openExternalUrl',
+                url: url == null ? '' : String(url)
+              });
             },
             playMusic: function(track, loop) {
               postToNative({
