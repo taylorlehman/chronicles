@@ -60,6 +60,7 @@ import {
   refreshDynamicContext,
   rememberWarTarget,
   unitPower,
+  watchtowerOverwatchDamage,
   type StrategicContext,
 } from './strategy';
 import type { DifficultyConfig, FactionAIProfile, ScoredAction } from './types';
@@ -405,7 +406,7 @@ export function planAITurn(
 
     // 4c. Candidate Recover (Heal)
     if (!unit.hasMoved && !unit.hasAttacked && unit.hp < unit.maxHp) {
-      const rawScore = scoreRecover(state, unit, profile, sctx, diff);
+      const rawScore = scoreRecover(state, unit, profile, sctx, diff, ctx);
       if (rawScore > 0) {
         const score = rawScore + noiseOffset(state.rngState, saltCounter++, diff.noiseRange * 0.5);
         if (!best || score > best.score) {
@@ -538,7 +539,10 @@ export function planAITurn(
         const to = moves[i];
         const t = getTile(state, to.x, to.y);
         if (!t || (t.isCityCenter && t.cityId)) continue;
-        let sc = -dangerPenalty(state, unit, tileIndex(to.x, to.y, state.mapSize), ctx, profile, diff, sctx, 'hold');
+        const toIdx = tileIndex(to.x, to.y, state.mapSize);
+        const owTo = watchtowerOverwatchDamage(state, ctx, sctx, unit, toIdx);
+        if (owTo >= unit.hp) continue;
+        let sc = -dangerPenalty(state, unit, toIdx, ctx, profile, diff, sctx, 'hold') - owTo * 6;
         sc -= chebyshev(unit, to) * 0.5;
         if (sctx.targetCity) sc -= chebyshev(to, sctx.targetCity) * 0.25;
         if (t.hasVillage || t.resource === 'ruins') sc += 8;
@@ -687,7 +691,7 @@ export function planAITurn(
   return actions;
 }
 
-/** Best attack score `unit` could make after dashing to `to` (0 if none). */
+/** Best attack score `unit` could make after dashing to `to` (0 if none or killed by overwatch). */
 function bestStrikeFrom(
   state: GameState,
   unit: Unit,
@@ -699,16 +703,25 @@ function bestStrikeFrom(
   diff: DifficultyConfig,
   sctx: StrategicContext,
 ): number {
+  const size = state.mapSize;
+  const owDmg =
+    sctx.enemyTowers.length > 0
+      ? watchtowerOverwatchDamage(state, ctx, sctx, unit, tileIndex(to.x, to.y, size))
+      : 0;
+  // If Watchtower overwatch kills the Dash unit on arrival, it never gets to strike!
+  if (owDmg >= unit.hp) return 0;
+
   const ox = unit.x;
   const oy = unit.y;
+  const origHp = unit.hp;
   let best = 0;
   unit.x = to.x;
   unit.y = to.y;
+  unit.hp = origHp - owDmg;
   const wasMoved = unit.hasMoved;
   unit.hasMoved = true;
   try {
     const rev = ctx.player.revealedTiles;
-    const size = state.mapSize;
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (Math.max(Math.abs(to.x - e.x), Math.abs(to.y - e.y)) > range) continue;
@@ -719,6 +732,7 @@ function bestStrikeFrom(
   } finally {
     unit.x = ox;
     unit.y = oy;
+    unit.hp = origHp;
     unit.hasMoved = wasMoved;
   }
   return best;
@@ -767,6 +781,14 @@ function chooseSuperpower(
             if (u && u.ownerId !== playerId) {
               hits++;
               score += 10 + unitPower(u) * 3;
+              if (u.type === 'watchtower') {
+                // Volcanic Cataclysm instantly deletes high-DEF Watchtowers in one cast!
+                score += 42;
+                const nearFront =
+                  (sctx.targetCity && chebyshev(u, sctx.targetCity) <= 4) ||
+                  ctx.ownUnits.some((o) => chebyshev(o, u) <= 4);
+                if (nearFront) score += 15;
+              }
               if (t.isCityCenter && t.cityId && state.cities[t.cityId]?.ownerId === u.ownerId) {
                 if (ctx.ownUnits.some((o) => chebyshev(o, t) <= UNIT_DEFINITIONS[o.type].movement)) {
                   score += 30;

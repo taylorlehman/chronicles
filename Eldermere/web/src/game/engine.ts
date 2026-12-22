@@ -478,7 +478,6 @@ function claimRuinsIfPresent(
       rewardKind: 'warrior',
       unitId: lostWarrior.id,
     });
-    triggerWatchtowersAgainstUnit(state, lostWarrior.id, events);
   }
 }
 
@@ -507,6 +506,7 @@ function triggerWatchtowerShot(
 ): boolean {
   if (tower.type !== 'watchtower' || tower.ownerId === target.ownerId) return false;
   if (!state.units[tower.id] || !state.units[target.id]) return false;
+  if (hasWatchtowerShotThisTurn(state, tower.id, target.id)) return false;
 
   const towerOwner = getPlayer(state, tower.ownerId);
   if (!towerOwner || !towerOwner.alive) return false;
@@ -555,7 +555,8 @@ function triggerWatchtowerShot(
 
 /**
  * Immediately triggers every opposing Watchtower in range to fire at `targetId`
- * whenever an enemy unit moves, advances, or spawns within range.
+ * whenever an enemy unit moves or advances within range (at most once per tower
+ * per target per turn).
  */
 function triggerWatchtowersAgainstUnit(
   state: GameState,
@@ -1625,7 +1626,6 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         coord: { x: city.x, y: city.y },
         ownerId: activePlayer.id,
       });
-      triggerWatchtowersAgainstUnit(next, unit.id, events);
       break;
     }
 
@@ -1786,7 +1786,6 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
             coord: spawnCoord,
             ownerId: activePlayer.id,
           });
-          triggerWatchtowersAgainstUnit(next, champ.id, events);
         }
       } else if (action.reward === 'park') {
         city.parks += 1;
@@ -1921,7 +1920,6 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           target: { x: spawnTile.x, y: spawnTile.y },
           spawnedUnitId: drake.id,
         });
-        triggerWatchtowersAgainstUnit(next, drake.id, events);
       } else if (activePlayer.faction === 'humans') {
         const target = action.target;
         if (!target) break;

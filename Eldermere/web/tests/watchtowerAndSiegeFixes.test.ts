@@ -207,8 +207,8 @@ function placeWatchtower(
     homeCityId: null,
     x,
     y,
-    hp: 25,
-    maxHp: 25,
+    hp: 20,
+    maxHp: 20,
     kills: 0,
     isVeteran: false,
     canPromote: false,
@@ -299,10 +299,10 @@ describe('EL-25: Watchtower stays full vivid color (no gray ghost) when unavaila
       badges.syncState(state, human.id, null);
 
       const unitLayer = root.children[1];
-      const towerBadge = unitLayer.children.find((el) => el.innerHTML.includes('>25<'));
+      const towerBadge = unitLayer.children.find((el) => el.innerHTML.includes('>20<'));
       expect(towerBadge).toBeDefined();
       expect(towerBadge!.className).not.toContain('exhausted');
-      expect(tower.hp).toBe(25);
+      expect(tower.hp).toBe(20);
 
       badges.dispose();
     } finally {

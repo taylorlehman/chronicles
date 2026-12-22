@@ -28,7 +28,7 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
       signatureTraitNote: 'Killing a non-Stalwart enemy grants an extra attack',
       superpower: {
         name: 'Raise Watchtower',
-        effect: 'Builds a fortified Watchtower (25 health, range 2) inside your borders that automatically shoots enemies in range and reveals radius 2',
+        effect: 'Builds a fortified Watchtower (20 health, range 2) inside your borders that automatically shoots enemies in range and reveals radius 2',
         cadence: 'Age III Codex · Free · 5-turn cooldown',
       },
     },

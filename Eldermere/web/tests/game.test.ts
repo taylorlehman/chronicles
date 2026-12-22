@@ -6,6 +6,7 @@ import {
   FACTION_DEFINITIONS,
   SUPERPOWER_DEFINITIONS,
   TECH_DEFINITIONS,
+  UNIT_DEFINITIONS,
   applyAction,
   calculatePlayerIncome,
   calculatePlayerScore,
@@ -2094,7 +2095,7 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
     expect(moves).toContainEqual({ x: 7, y: 6 });
   });
 
-  it('Humans Raise Watchtower builds a static 25 HP Range-2 Watchtower that automatically shoots enemies in range without manual targeting', () => {
+  it('Humans Raise Watchtower builds a static 20 HP Range-2 Watchtower that automatically shoots enemies in range without manual targeting', () => {
     const state = createGame(makeConfig({ humanFaction: 'humans' }));
     clearBoardUnits(state);
     grantAge3WithSuperpower(state, 'player_humans');
@@ -2122,8 +2123,8 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
 
     expect(tower).toBeDefined();
     expect(tower.type).toBe('watchtower');
-    expect(tower.hp).toBe(25);
-    expect(tower.maxHp).toBe(25);
+    expect(tower.hp).toBe(20);
+    expect(tower.maxHp).toBe(20);
 
     // Newly raised Watchtower immediately auto-fires at enemies already within range 2 (zero retaliation)
     const sweepShot = res.events.find(
@@ -2137,7 +2138,7 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
     }
     const enemyAfterSweep = res.state.units[enemy.id];
     expect(!enemyAfterSweep || enemyAfterSweep.hp < enemyStartHp).toBe(true);
-    expect(res.state.units[tower.id].hp).toBe(25);
+    expect(res.state.units[tower.id].hp).toBe(20);
 
     // Static & autonomous: cannot move, has no manual attack targets, and never prompts as waiting for orders
     getTile(res.state, tower.x, tower.y)!.hasRoad = true;
@@ -2156,7 +2157,7 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
     }
   });
 
-  it('Watchtower immediately shoots any enemy moving, advancing, or spawning within range 2, and shoots lingering enemies at end of their turn without double-firing', () => {
+  it('Watchtower immediately shoots any enemy moving or advancing within range 2, and shoots lingering enemies at end of their turn without double-firing', () => {
     let state = createGame(makeConfig({ humanFaction: 'humans' }));
     clearBoardUnits(state);
     const human = getPlayer(state, 'player_humans')!;
@@ -2178,7 +2179,7 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
       }
     }
 
-    const tower = placeTestUnit(state, human.id, 'watchtower', 6, 6, { hp: 25, maxHp: 25 });
+    const tower = placeTestUnit(state, human.id, 'watchtower', 6, 6, { hp: 20, maxHp: 20 });
     // Advance to Orcs' turn
     while (state.players[state.activePlayerIndex].id !== orcs.id) {
       state = applyAction(state, { type: 'END_TURN' }).state;
@@ -2192,7 +2193,7 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
     );
     expect(moveShot).toBeDefined();
     expect(moveRes.state.units[mover.id].hp).toBeLessThan(15);
-    expect(moveRes.state.units[tower.id].hp).toBe(25);
+    expect(moveRes.state.units[tower.id].hp).toBe(20);
     const hpAfterMoveShot = moveRes.state.units[mover.id].hp;
 
     // 2) Second enemy moves into range on the same turn -> ALSO immediately shot (no 1-shot/turn limit)!
@@ -2232,6 +2233,149 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
     expect(lingerShot).toBeDefined();
     const afterLinger = endRes2.state.units[mover.id];
     expect(!afterLinger || afterLinger.hp < hpAfterMoveShot).toBe(true);
+  });
+
+  it('Watchtower rebalance: 20 HP / 2.75 ATK / 3.25 DEF avoids full-HP 1-shots on Warriors, Archers, and Riders', () => {
+    const def = UNIT_DEFINITIONS.watchtower;
+    expect(def.maxHp).toBe(20);
+    expect(def.attack).toBe(2.75);
+    expect(def.defense).toBe(3.25);
+    expect(def.movement).toBe(0);
+    expect(def.range).toBe(2);
+    expect(def.traits).toEqual(['fortify']);
+
+    const state = createGame(makeConfig({ humanFaction: 'humans' }));
+    clearBoardUnits(state);
+    const human = getPlayer(state, 'player_humans')!;
+    const orcs = getPlayer(state, 'player_orcs')!;
+    human.revealedTiles.fill(true);
+    orcs.revealedTiles.fill(true);
+
+    for (let y = 4; y <= 8; y++) {
+      for (let x = 4; x <= 9; x++) {
+        const t = getTile(state, x, y);
+        if (t) {
+          t.terrain = 'plains';
+          t.resource = null;
+          t.improvement = null;
+          t.isCityCenter = false;
+          t.hasVillage = false;
+        }
+      }
+    }
+
+    const tower = placeTestUnit(state, human.id, 'watchtower', 5, 6);
+    for (const unitType of ['warrior', 'archer', 'rider'] as const) {
+      const target = placeTestUnit(state, orcs.id, unitType, 7, 6);
+      const preview = predictCombat(state, tower.id, target.id);
+      expect(preview.attackerDamage).toBeGreaterThan(0);
+      expect(preview.attackerDamage).toBeLessThan(target.maxHp);
+      expect(preview.defenderKilled).toBe(false);
+      // Clean up tile for next unit type
+      getTile(state, 7, 6)!.unitId = null;
+      delete state.units[target.id];
+    }
+  });
+
+  it('Watchtower does not spawn-camp newly trained units inside its range', () => {
+    let state = createGame(makeConfig({ humanFaction: 'humans' }));
+    clearBoardUnits(state);
+    const human = getPlayer(state, 'player_humans')!;
+    const orcs = getPlayer(state, 'player_orcs')!;
+    human.revealedTiles.fill(true);
+    orcs.revealedTiles.fill(true);
+
+    const orcCity = getPlayerCities(state, orcs.id)[0];
+    // Place an opposing Human Watchtower within range 2 of the Orc city
+    const towerX = orcCity.x + (orcCity.x + 2 < state.mapSize ? 2 : -2);
+    const towerY = orcCity.y;
+    const towerTile = getTile(state, towerX, towerY)!;
+    towerTile.terrain = 'plains';
+    towerTile.isCityCenter = false;
+    towerTile.unitId = null;
+    const tower = placeTestUnit(state, human.id, 'watchtower', towerX, towerY);
+
+    while (state.players[state.activePlayerIndex].id !== orcs.id) {
+      state = applyAction(state, { type: 'END_TURN' }).state;
+    }
+    orcs.gold = 20;
+
+    const trainRes = applyAction(state, {
+      type: 'TRAIN_UNIT',
+      cityId: orcCity.id,
+      unitType: 'warrior',
+    });
+    const trainedEv = trainRes.events.find((e) => e.type === 'UNIT_TRAINED');
+    expect(trainedEv).toBeDefined();
+    const spawnCampShot = trainRes.events.find(
+      (e) => e.type === 'UNIT_ATTACKED' && e.attackerId === tower.id,
+    );
+    expect(spawnCampShot).toBeUndefined();
+    const trainedUnitId = trainedEv && trainedEv.type === 'UNIT_TRAINED' ? trainedEv.unitId : '';
+    expect(trainRes.state.units[trainedUnitId]?.hp).toBe(UNIT_DEFINITIONS.warrior.maxHp);
+  });
+
+  it('Watchtower fires at most once per target per turn even if the target moves again via Escape/Skirmish', () => {
+    let state = createGame(makeConfig({ humanFaction: 'humans' }));
+    clearBoardUnits(state);
+    const human = getPlayer(state, 'player_humans')!;
+    const elves = getPlayer(state, 'player_elves')!;
+    human.revealedTiles.fill(true);
+    elves.revealedTiles.fill(true);
+
+    for (let y = 3; y <= 9; y++) {
+      for (let x = 3; x <= 10; x++) {
+        const t = getTile(state, x, y);
+        if (t) {
+          t.terrain = 'plains';
+          t.resource = null;
+          t.improvement = null;
+          t.isCityCenter = false;
+          t.hasVillage = false;
+        }
+      }
+    }
+
+    const tower = placeTestUnit(state, human.id, 'watchtower', 6, 6);
+    while (state.players[state.activePlayerIndex].id !== elves.id) {
+      state = applyAction(state, { type: 'END_TURN' }).state;
+    }
+
+    // Full-HP Elven Sentinel (12 HP, DEF 2, Dash + Escape + Skirmish, range 2) moves into tower range
+    const sentinel = placeTestUnit(state, elves.id, 'elven_sentinel', 9, 6);
+    const moveIn = applyAction(state, {
+      type: 'MOVE_UNIT',
+      unitId: sentinel.id,
+      to: { x: 8, y: 6 },
+    });
+    const firstShot = moveIn.events.find(
+      (e) => e.type === 'UNIT_ATTACKED' && e.attackerId === tower.id && e.defenderId === sentinel.id,
+    );
+    expect(firstShot).toBeDefined();
+    const hpAfterFirstShot = moveIn.state.units[sentinel.id].hp;
+    expect(hpAfterFirstShot).toBeGreaterThan(0);
+    expect(hpAfterFirstShot).toBeLessThan(sentinel.maxHp);
+
+    // Sentinel kills a 1-HP Human Warrior from range 2, unlocking its Skirmish/Escape follow-up move
+    const target = placeTestUnit(moveIn.state, human.id, 'warrior', 7, 6, { hp: 1, maxHp: 10 });
+    const attackRes = applyAction(moveIn.state, {
+      type: 'ATTACK_UNIT',
+      attackerId: sentinel.id,
+      defenderId: target.id,
+    });
+    expect(attackRes.state.units[sentinel.id]?.canEscapeMove).toBe(true);
+
+    // Sentinel takes its Escape move to another tile STILL inside the same tower's range (8, 7)
+    const escapeMove = applyAction(attackRes.state, {
+      type: 'MOVE_UNIT',
+      unitId: sentinel.id,
+      to: { x: 8, y: 7 },
+    });
+    const secondShot = escapeMove.events.find(
+      (e) => e.type === 'UNIT_ATTACKED' && e.attackerId === tower.id && e.defenderId === sentinel.id,
+    );
+    expect(secondShot).toBeUndefined();
+    expect(escapeMove.state.units[sentinel.id]?.hp).toBe(hpAfterFirstShot);
   });
 });
 
