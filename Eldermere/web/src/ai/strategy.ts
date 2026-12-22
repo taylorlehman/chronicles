@@ -51,6 +51,10 @@ export interface StrategicContext {
   distHome: Int16Array;
   /** Per tile: indices into ctx.enemyUnits that can attack that tile on their next turn. */
   enemyReach: number[][];
+  /** Indices into ctx.enemyUnits of visible enemy Watchtowers (immediate auto-fire overwatch). */
+  enemyTowers: number[];
+  /** Per tile: indices into ctx.enemyUnits of visible enemy Watchtowers covering that tile. */
+  towerCover: number[][];
   /** Per enemy (ctx.enemyUnits index): effective attack, health-scaled attack force, ranged flag. */
   enemyAtk: Float64Array;
   enemyForce: Float64Array;
@@ -108,36 +112,84 @@ function passableMask(
   return mask;
 }
 
-export function bfsField(state: GameState, mask: Uint8Array, sources: number[]): Int16Array {
+export function bfsField(
+  state: GameState,
+  mask: Uint8Array,
+  sources: number[],
+  extraTileCost?: Uint8Array,
+): Int16Array {
   const size = state.mapSize;
   const dist = new Int16Array(size * size).fill(FAR);
   if (sources.length === 0) return dist;
-  const queue = new Int32Array(size * size);
-  let head = 0;
-  let tail = 0;
+  if (!extraTileCost) {
+    const queue = new Int32Array(size * size);
+    let head = 0;
+    let tail = 0;
+    for (const s of sources) {
+      if (dist[s] === 0) continue;
+      dist[s] = 0;
+      queue[tail++] = s;
+    }
+    while (head < tail) {
+      const cur = queue[head++];
+      const cx = cur % size;
+      const cy = (cur - cx) / size;
+      const nd = dist[cur] + 1;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = cy + dy;
+        if (ny < 0 || ny >= size) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = cx + dx;
+          if (nx < 0 || nx >= size) continue;
+          const ni = ny * size + nx;
+          if (!mask[ni] || dist[ni] <= nd) continue;
+          dist[ni] = nd;
+          queue[tail++] = ni;
+        }
+      }
+    }
+    return dist;
+  }
+
+  // Small Dial's-bucket Dijkstra for Watchtower-aware pathing (map <= 324 tiles, edge cost 1..5).
+  const MAX_BUCKET = 8;
+  const buckets: number[][] = Array.from({ length: MAX_BUCKET }, () => []);
+  let remaining = 0;
   for (const s of sources) {
     if (dist[s] === 0) continue;
     dist[s] = 0;
-    queue[tail++] = s;
+    buckets[0].push(s);
+    remaining++;
   }
-  while (head < tail) {
-    const cur = queue[head++];
-    const cx = cur % size;
-    const cy = (cur - cx) / size;
-    const nd = dist[cur] + 1;
-    for (let dy = -1; dy <= 1; dy++) {
-      const ny = cy + dy;
-      if (ny < 0 || ny >= size) continue;
-      for (let dx = -1; dx <= 1; dx++) {
-        if (dx === 0 && dy === 0) continue;
-        const nx = cx + dx;
-        if (nx < 0 || nx >= size) continue;
-        const ni = ny * size + nx;
-        if (!mask[ni] || dist[ni] <= nd) continue;
-        dist[ni] = nd;
-        queue[tail++] = ni;
+  let curDist = 0;
+  while (remaining > 0) {
+    const bucket = buckets[curDist % MAX_BUCKET];
+    while (bucket.length > 0) {
+      const cur = bucket.pop()!;
+      remaining--;
+      if (dist[cur] < curDist) continue;
+      const cx = cur % size;
+      const cy = (cur - cx) / size;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = cy + dy;
+        if (ny < 0 || ny >= size) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = cx + dx;
+          if (nx < 0 || nx >= size) continue;
+          const ni = ny * size + nx;
+          if (!mask[ni]) continue;
+          const nd = curDist + 1 + extraTileCost[ni];
+          if (nd < dist[ni]) {
+            dist[ni] = nd;
+            buckets[nd % MAX_BUCKET].push(ni);
+            remaining++;
+          }
+        }
       }
     }
+    curDist++;
   }
   return dist;
 }
@@ -191,7 +243,46 @@ export function terrainDefenseAt(state: GameState, unit: Unit, tile: Tile, owner
 }
 
 /**
- * Estimated total damage `unit` would take next enemy turn if it ends on `tile`.
+ * Exact immediate/lingering overwatch damage `unit` will take from all visible enemy Watchtowers
+ * covering `tileIdx` (mirrors combat.ts / engine.ts sequential overwatch shots).
+ */
+export function watchtowerOverwatchDamage(
+  state: GameState,
+  ctx: SpatialContext,
+  sctx: StrategicContext,
+  unit: Unit,
+  tileIdx: number,
+  excludeEnemyIdx = -1,
+): number {
+  const towers = sctx.towerCover[tileIdx];
+  if (!towers || towers.length === 0) return 0;
+  const tile = state.tiles[tileIdx];
+  const terr = terrainDefenseAt(state, unit, tile, ctx.player.faction);
+  const baseDef = getEffectiveDefense(state, unit) * terr;
+  const stalwart = unitHasTrait(state, unit, 'stalwart');
+
+  let simHp = unit.hp;
+  let total = 0;
+  for (let i = 0; i < towers.length; i++) {
+    const idx = towers[i];
+    if (idx === excludeEnemyIdx) continue;
+    const atk = sctx.enemyAtk[idx];
+    const aF = sctx.enemyForce[idx];
+    const effDef = baseDef * (Math.max(0, simHp) / unit.maxHp);
+    if (aF + effDef <= 0) continue;
+    let dmg = Math.round((aF / (aF + effDef)) * atk * 4.5);
+    if (stalwart) dmg = Math.max(0, dmg - 1);
+    total += dmg;
+    simHp -= dmg;
+    if (simHp <= 0) break;
+  }
+  return total;
+}
+
+/**
+ * Estimated total damage `unit` would take next enemy turn if it ends on `tile`
+ * from non-Watchtower enemy units (Watchtower overwatch is scored explicitly via
+ * `watchtowerOverwatchDamage` so immediate shots are never under- or double-counted).
  * Allocation-free single pass keeping full weight for the two strongest blows + 0.5x for the rest.
  */
 export function expectedIncomingDamage(
@@ -215,6 +306,7 @@ export function expectedIncomingDamage(
   for (let i = 0; i < attackers.length; i++) {
     const idx = attackers[i];
     if (excludeEnemyIdx === idx) continue;
+    if (ctx.enemyUnits[idx]?.type === 'watchtower') continue;
     const atk = sctx.enemyAtk[idx];
     const aF = sctx.enemyForce[idx];
     if (aF + effDef <= 0) continue;
@@ -363,6 +455,8 @@ function populateEnemyCombatArrays(
   ctx: SpatialContext,
 ): {
   enemyReach: number[][];
+  enemyTowers: number[];
+  towerCover: number[][];
   enemyAtk: Float64Array;
   enemyForce: Float64Array;
   enemyRanged: Uint8Array;
@@ -372,6 +466,8 @@ function populateEnemyCombatArrays(
   const size = state.mapSize;
   const enemyReach = buildEnemyReach(state, ctx);
   const nE = ctx.enemyUnits.length;
+  const enemyTowers: number[] = [];
+  const towerCover: number[][] = Array.from({ length: size * size }, () => []);
   const enemyAtk = new Float64Array(nE);
   const enemyForce = new Float64Array(nE);
   const enemyRanged = new Uint8Array(nE);
@@ -383,6 +479,21 @@ function populateEnemyCombatArrays(
     enemyAtk[i] = atk;
     enemyForce[i] = atk * (unitHasTrait(state, e, 'bloodlust') ? 1 : e.hp / e.maxHp);
     enemyRanged[i] = UNIT_DEFINITIONS[e.type].range > 1 ? 1 : 0;
+    if (e.type === 'watchtower') {
+      enemyTowers.push(i);
+      const r = getUnitRange(state, e);
+      const y0 = Math.max(0, e.y - r);
+      const y1 = Math.min(size - 1, e.y + r);
+      const x0 = Math.max(0, e.x - r);
+      const x1 = Math.min(size - 1, e.x + r);
+      for (let y = y0; y <= y1; y++) {
+        const row = y * size;
+        for (let x = x0; x <= x1; x++) {
+          if (x === e.x && y === e.y) continue;
+          towerCover[row + x].push(i);
+        }
+      }
+    }
   }
   const enemyReachPower = new Float64Array(size * size);
   for (let t = 0; t < enemyReach.length; t++) {
@@ -416,7 +527,7 @@ function populateEnemyCombatArrays(
     threats[city.id] = { cityId: city.id, enemyPower, enemyCount, ownPower, enemyAdjacent, enemyOnCenter };
   }
 
-  return { enemyReach, enemyAtk, enemyForce, enemyRanged, enemyReachPower, threats };
+  return { enemyReach, enemyTowers, towerCover, enemyAtk, enemyForce, enemyRanged, enemyReachPower, threats };
 }
 
 export function buildStrategicContext(
@@ -429,23 +540,40 @@ export function buildStrategicContext(
   const me = ctx.player;
   const mask = passableMask(state, canPassMountains(me), me.revealedTiles);
 
+  const {
+    enemyReach,
+    enemyTowers,
+    towerCover,
+    enemyAtk,
+    enemyForce,
+    enemyRanged,
+    enemyReachPower,
+    threats,
+  } = populateEnemyCombatArrays(state, ctx);
+
+  // Route non-combat movement (expansion, exploration, retreat) around visible Watchtower kill zones.
+  let towerAvoidCost: Uint8Array | undefined;
+  if (enemyTowers.length > 0 && diff.dangerAwareness >= 0.2) {
+    towerAvoidCost = new Uint8Array(size * size);
+    for (let i = 0; i < towerCover.length; i++) {
+      if (towerCover[i].length > 0) towerAvoidCost[i] = Math.min(4, towerCover[i].length * 2 + 1);
+    }
+  }
+
   // --- Goal fields ---------------------------------------------------------
   const villageSources: number[] = [];
   for (const v of ctx.neutralVillages) villageSources.push(tileIndex(v.x, v.y, size));
   for (const r of ctx.ruins) villageSources.push(tileIndex(r.x, r.y, size));
-  const distVillage = bfsField(state, mask, villageSources);
+  const distVillage = bfsField(state, mask, villageSources, towerAvoidCost);
 
   const fogSources: number[] = [];
   if (ctx.revealedRatio < 0.999) {
     for (let i = 0; i < state.tiles.length; i++) if (!me.revealedTiles[i]) fogSources.push(i);
   }
-  const distFog = bfsField(state, mask, fogSources);
+  const distFog = bfsField(state, mask, fogSources, towerAvoidCost);
 
   const homeSources = ctx.ownCities.map((c) => tileIndex(c.x, c.y, size));
-  const distHome = bfsField(state, mask, homeSources);
-
-  const { enemyReach, enemyAtk, enemyForce, enemyRanged, enemyReachPower, threats } =
-    populateEnemyCombatArrays(state, ctx);
+  const distHome = bfsField(state, mask, homeSources, towerAvoidCost);
 
   const friendPower = new Float64Array(size * size);
   for (const u of ctx.ownUnits) {
@@ -573,7 +701,20 @@ export function buildStrategicContext(
   }
 
   const targetSources = targetCity ? [tileIndex(targetCity.x, targetCity.y, size)] : [];
-  const distTarget = bfsField(state, mask, targetSources);
+  let targetTowerCost: Uint8Array | undefined;
+  if (targetCity && enemyTowers.length > 0 && diff.dangerAwareness >= 0.2) {
+    targetTowerCost = new Uint8Array(size * size);
+    for (let i = 0; i < towerCover.length; i++) {
+      if (towerCover[i].length > 0) {
+        const tx = i % size;
+        const ty = (i - tx) / size;
+        const dCity = Math.max(Math.abs(tx - targetCity.x), Math.abs(ty - targetCity.y));
+        // Mildly prefer flanking around Watchtowers on approach without refusing the final siege ring
+        targetTowerCost[i] = dCity <= 1 ? 1 : Math.min(3, towerCover[i].length + 1);
+      }
+    }
+  }
+  const distTarget = bfsField(state, mask, targetSources, targetTowerCost);
 
   let frontierCity: City | null = null;
   if (targetCity) {
@@ -648,6 +789,8 @@ export function buildStrategicContext(
     distFog,
     distHome,
     enemyReach,
+    enemyTowers,
+    towerCover,
     enemyAtk,
     enemyForce,
     enemyRanged,
@@ -808,9 +951,19 @@ export function refreshCombatContext(
   sctx: StrategicContext,
   diff?: DifficultyConfig,
 ): void {
-  const { enemyReach, enemyAtk, enemyForce, enemyRanged, enemyReachPower, threats } =
-    populateEnemyCombatArrays(state, ctx);
+  const {
+    enemyReach,
+    enemyTowers,
+    towerCover,
+    enemyAtk,
+    enemyForce,
+    enemyRanged,
+    enemyReachPower,
+    threats,
+  } = populateEnemyCombatArrays(state, ctx);
   sctx.enemyReach = enemyReach;
+  sctx.enemyTowers = enemyTowers;
+  sctx.towerCover = towerCover;
   sctx.enemyAtk = enemyAtk;
   sctx.enemyForce = enemyForce;
   sctx.enemyRanged = enemyRanged;

@@ -35,6 +35,7 @@ import {
   humanPressure,
   terrainDefenseAt,
   unitPower,
+  watchtowerOverwatchDamage,
   type StrategicContext,
   type UnitRole,
 } from './strategy';
@@ -283,6 +284,13 @@ export function scoreTech(
   } else if (tech.unlocksUnits.length > 0) {
     // Supporting unit unlocks (archers, riders, defenders, catapults) fuel combined-arms armies.
     score += 18 + (ctx.totalThreat > 0 ? 8 : 0);
+    if (
+      tech.unlocksUnits.includes('catapult') &&
+      ctx.enemyUnits.some((u) => u.type === 'watchtower')
+    ) {
+      // Catapults (range 3) safely outrange and demolish enemy Watchtowers (range 2).
+      score += 18;
+    }
   }
 
   if (tech.unlocksMountainPass) {
@@ -530,6 +538,11 @@ function smoothCapitalPressure(turn: number, diff: DifficultyConfig): number {
   return diff.earlyHumanCapitalPressure + (1 - diff.earlyHumanCapitalPressure) * s;
 }
 
+/** Scales Watchtower overwatch awareness cleanly across Easy (~0.26) -> Normal (~0.70) -> Hard (~1.00). */
+function watchtowerAwareness(diff: DifficultyConfig, profile: FactionAIProfile): number {
+  return Math.min(1.15, (0.2 + 1.1 * diff.dangerAwareness) * profile.selfPreservation);
+}
+
 /** Score attacking a specific enemy unit. */
 export function scoreAttack(
   state: GameState,
@@ -618,16 +631,59 @@ export function scoreAttack(
     score += 20;
   }
 
-  // Exposure after a melee kill-and-advance.
+  // Watchtower siege priority: static range-2 overwatch towers bleed our army every turn.
+  // Prioritize demolishing them with safe siege (Catapults) or healthy heavy/high-ATK units.
+  const isWatchtowerTarget = defender.type === 'watchtower';
+  let healthyTowerSiege = false;
+  if (isWatchtowerTarget) {
+    const towerRange = getUnitRange(state, defender);
+    const nearTarget = sctx?.targetCity ? chebyshev(defender, sctx.targetCity) <= 3 : false;
+    let coveringOwn = 0;
+    for (let i = 0; i < ctx.ownUnits.length; i++) {
+      if (chebyshev(ctx.ownUnits[i], defender) <= towerRange) coveringOwn++;
+    }
+    const threatening = nearOwnCity <= 3 || nearTarget || coveringOwn >= 1;
+    if (preview.defenderKilled) {
+      score += threatening ? 34 : 20;
+    } else if (!preview.attackerKilled) {
+      if (preview.retaliationDamage === 0 && preview.attackerDamage > 0) {
+        // Free range-3 siege (e.g. Catapult) tearing down a Watchtower with zero risk!
+        score += (threatening ? 44 : 28) + preview.attackerDamage * 2;
+      } else if (
+        preview.attackerDamage >= 4 &&
+        attacker.hp - preview.retaliationDamage >= Math.max(5, attacker.maxHp * 0.35)
+      ) {
+        healthyTowerSiege = true;
+        if (canFinishThisTurn || threatening) {
+          score +=
+            (threatening ? 24 : 12) +
+            (1 - defender.hp / defender.maxHp) * 20 * (0.4 + 0.6 * diff.focusFire);
+        }
+      }
+    }
+  }
+
+  // Exposure after a melee kill-and-advance (including immediate Watchtower overwatch on the tile!).
   if (sctx && preview.willAdvance) {
     const idx = tileIndex(defender.x, defender.y, state.mapSize);
     const excludeIdx = ctx.enemyIndexById.get(defender.id) ?? -1;
     const inc = expectedIncomingDamage(state, ctx, sctx, attacker, idx, excludeIdx) * 0.85;
     if (inc >= attacker.hp) score -= 28 * profile.selfPreservation * diff.dangerAwareness;
+
+    const owAdv = watchtowerOverwatchDamage(state, ctx, sctx, attacker, idx, excludeIdx);
+    if (owAdv > 0) {
+      const watchAware = watchtowerAwareness(diff, profile);
+      if (owAdv >= attacker.hp) {
+        score -= (90 + unitPower(attacker) * 8) * watchAware;
+        if (UNIT_DEFINITIONS[attacker.type].traits.includes('persist')) score -= 18;
+      } else {
+        score -= (owAdv / Math.max(1, attacker.hp)) * 34 * watchAware;
+      }
+    }
   }
 
   // Losing trades: taking more damage than we deal without a kill (or focus-fire finish) is wasteful
-  // unless defending a city.
+  // unless defending a city (or a healthy heavy unit deliberately cracking a threatening Watchtower).
   if (
     !preview.defenderKilled &&
     preview.retaliationDamage > preview.attackerDamage &&
@@ -635,9 +691,11 @@ export function scoreAttack(
     !canFinishThisTurn
   ) {
     const tradeDiscipline = 0.25 + 0.75 * diff.dangerAwareness;
+    const towerMult = healthyTowerSiege ? 0.35 : 1;
     score -=
       (32 + (preview.retaliationDamage - preview.attackerDamage) * 7 * profile.selfPreservation) *
-      tradeDiscipline;
+      tradeDiscipline *
+      towerMult;
   }
 
   // Smooth human pressure curve for non-defensive skirmishes (no cliff).
@@ -837,6 +895,63 @@ export function scoreMove(
     dangerPenalty(state, unit, toIdx, ctx, profile, diff, sctx, role) * (seizingEnemyCity ? 0.35 : 1);
   score += hereDanger - there;
 
+  // Immediate Watchtower overwatch awareness: moving into range 2 triggers a guaranteed shot RIGHT NOW
+  // (before Dash attacks or city captures!). Avoid feeding fragile/low-HP units to die for nothing.
+  if (sctx.enemyTowers.length > 0) {
+    const watchAware = watchtowerAwareness(diff, profile);
+    const owTo = watchtowerOverwatchDamage(state, ctx, sctx, unit, toIdx);
+    const owFrom = watchtowerOverwatchDamage(state, ctx, sctx, unit, fromIdx);
+
+    if (owTo >= unit.hp) {
+      // Instant death on arrival: cannot capture a city/village or execute a Dash attack!
+      if (seizingEnemyCity) score -= 230 * watchAware;
+      score -= (135 + unitPower(unit) * 14) * watchAware;
+    } else if (owTo > 0) {
+      // Convex penalty in HP-loss fraction: fragile/wounded units stay out, while full-HP tanks
+      // (Ironbreakers, Berserkers, Dragons, Defenders) can advance to break Watchtower lines.
+      const ratio = owTo / Math.max(1, unit.hp);
+      let mit = 1;
+      if (seizingEnemyCity && unit.hp - owTo >= 4) mit = 0.5;
+      else if (role === 'attack' && sctx.overwhelming && unit.hp - owTo >= 8) mit = 0.6;
+      score -= (48 * ratio * ratio + 22 * ratio + owTo * 1.5) * watchAware * mit;
+    }
+
+    if (owFrom > 0 && owTo === 0) {
+      // Stepping completely out of Watchtower range avoids the guaranteed end-of-turn lingering volley!
+      score +=
+        (owFrom >= unit.hp
+          ? 90 + unitPower(unit) * 8
+          : 14 + 42 * (owFrom / Math.max(1, unit.hp))) * watchAware;
+    }
+
+    // Catapults (range 3) safely outrange Watchtowers (range 2): steer them onto range-3 firing perches!
+    if (unit.type === 'catapult' && owTo === 0 && (role === 'attack' || role === 'hold' || role === 'defend')) {
+      let bestTower: Unit | null = null;
+      let bestPriority = Infinity;
+      for (let i = 0; i < sctx.enemyTowers.length; i++) {
+        const tw = ctx.enemyUnits[sctx.enemyTowers[i]];
+        if (!tw) continue;
+        const dSelf = chebyshev(unit, tw);
+        const nearTarget = sctx.targetCity && chebyshev(tw, sctx.targetCity) <= 4 ? -3 : 0;
+        const prio = dSelf + nearTarget;
+        if (prio < bestPriority) {
+          bestPriority = prio;
+          bestTower = tw;
+        }
+      }
+      if (bestTower && chebyshev(unit, bestTower) <= 8) {
+        const dFrom = chebyshev(unit, bestTower);
+        const dTo = chebyshev(to, bestTower);
+        if (dFrom !== 3) {
+          score += (Math.abs(dFrom - 3) - Math.abs(dTo - 3)) * 24;
+          if (dTo === 3) score += 18;
+        } else if (dTo !== 3) {
+          score -= 22;
+        }
+      }
+    }
+  }
+
   // Terrain & Faction Positioning Synergy
   const contested = sctx.enemyReach[toIdx].length > 0;
   if (destTile.terrain === 'forest' || destTile.terrain === 'ancient_woods') {
@@ -890,6 +1005,7 @@ export function scoreRecover(
   profile: FactionAIProfile,
   sctx?: StrategicContext,
   diff?: DifficultyConfig,
+  ctx?: SpatialContext,
 ): number {
   if (canUnitCapture(state, unit.id) || canUnitExploreRuins(state, unit.id)) return -999;
   if (unit.hp >= unit.maxHp || unit.hasMoved || unit.hasAttacked) return -1;
@@ -911,6 +1027,26 @@ export function scoreRecover(
   }
   if (diff && diff.dangerAwareness < 1) {
     score *= 0.2 + 0.8 * diff.dangerAwareness;
+  }
+
+  // Never sit healing inside an enemy Watchtower's range when the lingering end-of-turn shot wipes out the heal!
+  if (sctx && ctx && sctx.enemyTowers.length > 0) {
+    const owHere = watchtowerOverwatchDamage(
+      state,
+      ctx,
+      sctx,
+      unit,
+      tileIndex(unit.x, unit.y, state.mapSize),
+    );
+    if (owHere > 0) {
+      const healAmount = inFriendlyBorders ? 4 : 2;
+      const watchAware = diff ? watchtowerAwareness(diff, profile) : 0.8;
+      if (unit.hp + healAmount <= owHere) {
+        score -= 80 * watchAware;
+      } else if (owHere >= healAmount) {
+        score -= (18 + (owHere - healAmount) * 6) * watchAware;
+      }
+    }
   }
 
   // Don't sit healing ON an unthreatened under-cap city center — step off so it can train!
@@ -984,6 +1120,7 @@ export function scoreTrainUnit(
   }
   const share = armyLen > 0 ? sameType / armyLen : 0;
   let targetShare = profile.unitMix[unitType] ?? 0.05;
+  const enemyHasTowers = (sctx?.enemyTowers.length ?? 0) > 0;
   if (eliteScale < 1) {
     // Easy/Normal scale down elite/siege shares toward classic medieval troops.
     if (isUnique || unitType === 'catapult') {
@@ -993,17 +1130,21 @@ export function scoreTrainUnit(
       targetShare += (1 - eliteScale) * 0.06;
     }
   }
+  if (unitType === 'catapult' && enemyHasTowers && armyLen >= 3 && eliteScale > 0.15) {
+    targetShare += 0.06;
+  }
 
   score += (targetShare - share) * 210;
   if (armyLen >= 3 && share > targetShare + 0.03) {
     score -= 75 + (share - targetShare) * 300;
   }
 
-  // Siege engines shine against walls and mid/late campaigns.
+  // Siege engines shine against walls, Watchtower fortifications, and mid/late campaigns.
   if (unitType === 'catapult') {
     const walledTarget = sctx?.targetCity?.hasWalls ?? ctx.enemyCities.some((c) => c.hasWalls);
     if (walledTarget && armyLen >= 4) score += 22;
-    if (armyLen < 4) score -= 24;
+    if (enemyHasTowers && armyLen >= 3) score += 28;
+    if (armyLen < 4 && !enemyHasTowers) score -= 24;
   }
 
   return score;

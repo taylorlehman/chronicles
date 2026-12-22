@@ -41,7 +41,7 @@ export const SUPERPOWER_SHOWCASE: readonly SuperpowerShowcaseEntry[] = [
     faction: 'humans',
     realmLabel: 'Humans',
     powerName: 'Raise Watchtower',
-    summary: 'Fortifies a 25 HP frontier bastion with Range 2 fire.',
+    summary: 'Fortifies a 20 HP frontier bastion with Range 2 fire.',
   },
   {
     faction: 'orcs',
