@@ -796,20 +796,14 @@ export class DefeatNoticeModal {
           <span class="npc-defeat-crest is-fallen" style="background: ${defeatedColor};">
             ${renderFactionCrest(defeatedFaction, 'icon')}
           </span>
-          <span class="npc-defeat-vs">${renderIcon('swords', 'icon icon-xs')}</span>
+          <span class="npc-defeat-vs">${renderIcon('swords', 'icon icon-lg')}</span>
           <span class="npc-defeat-crest is-victor" style="background: ${victorColor};">
             ${renderFactionCrest(victorFaction, 'icon')}
           </span>
         </span>
-        <strong class="npc-defeat-title">${esc(announcement.kicker)}</strong>
-        <span class="npc-defeat-badge">
-          ${renderIcon('skull', 'icon icon-xs')}
-          <span>Realm Fallen</span>
-        </span>
       `,
       bodyHtml: `
         <p class="alderwick-bubble-lead">${esc(announcement.lead)}</p>
-        <p>${esc(announcement.body)}</p>
         <p class="alderwick-bubble-signoff">${esc(announcement.signoff)}</p>
       `,
       actionsHtml: `

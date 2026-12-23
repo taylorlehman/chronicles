@@ -399,10 +399,18 @@ describe('Polish Adjustments — Tutorial Rings, Owning-City Pulse & Alderwick R
       expect(root.innerHTML).toContain(ALDERWICK_POSES.point);
       expect(root.innerHTML).not.toContain(ALDERWICK_POSES.cheer);
       expect(root.innerHTML).toContain('alderwick-bubble');
-      expect(root.innerHTML).toContain('Orcs Fell to Dwarves');
-      expect(root.innerHTML).toContain('Ashfell &amp; Ironspire');
-      expect(root.innerHTML).toContain('Deepforge &amp; Stonehelm');
-      expect(root.innerHTML).toContain('Star-Crown');
+      expect(root.innerHTML).toContain('npc-defeat-crest-pair');
+      expect(root.innerHTML).toContain('npc-defeat-crest is-fallen');
+      expect(root.innerHTML).toContain('npc-defeat-crest is-victor');
+      expect(root.innerHTML).toContain('Dwarves have vanquished the Orcs');
+      expect(root.innerHTML).toContain('One fewer banner stands on the tabletop');
+      expect(root.innerHTML).not.toContain('npc-defeat-title');
+      expect(root.innerHTML).not.toContain('npc-defeat-badge');
+      expect(root.innerHTML).not.toContain('Realm Fallen');
+      expect(root.innerHTML).not.toContain('Orcs Fell to Dwarves');
+      expect(root.innerHTML).not.toContain('Ashfell &amp; Ironspire');
+      expect(root.innerHTML).not.toContain('Deepforge &amp; Stonehelm');
+      expect(root.innerHTML).not.toContain('Star-Crown');
       expect(root.innerHTML).toContain('Continue');
       expect(root.innerHTML).not.toContain('data-achievement-nudge="true"');
 
@@ -417,9 +425,12 @@ describe('Polish Adjustments — Tutorial Rings, Owning-City Pulse & Alderwick R
 
       // Dismiss via backdrop click
       const aiBackdropPromise = modal.show('elves', 'humans', false, false);
-      expect(root.innerHTML).toContain('Elves Fell to Humans');
-      expect(root.innerHTML).toContain('Sylvanvale &amp; Starhaven');
-      expect(root.innerHTML).toContain('Valoria &amp; Sunmark');
+      expect(root.innerHTML).toContain('Humans have vanquished the Elves');
+      expect(root.innerHTML).toContain('Humans grow bolder');
+      expect(root.innerHTML).not.toContain('Elves Fell to Humans');
+      expect(root.innerHTML).not.toContain('Realm Fallen');
+      expect(root.innerHTML).not.toContain('Sylvanvale &amp; Starhaven');
+      expect(root.innerHTML).not.toContain('Valoria &amp; Sunmark');
       root.dispatch('click', { target: root });
       await aiBackdropPromise;
       expect(modal.isOpen()).toBe(false);
