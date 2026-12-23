@@ -299,6 +299,50 @@ export class BoardRenderer {
     depthWrite: false,
   });
 
+  // Shared splash-preview overlay geometries & materials (amber AoE ring + bright ember hit ring)
+  private static readonly SPLASH_ZONE_FILL_GEO = (() => {
+    const g = new THREE.CircleGeometry(0.54, 24);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  })();
+  private static readonly SPLASH_ZONE_RING_GEO = (() => {
+    const g = new THREE.RingGeometry(0.54, 0.68, 24);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  })();
+  private static readonly SPLASH_ZONE_FILL_MAT = new THREE.MeshBasicMaterial({
+    color: '#f97316',
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.18,
+    depthTest: false,
+    depthWrite: false,
+  });
+  private static readonly SPLASH_ZONE_RING_MAT = new THREE.MeshBasicMaterial({
+    color: '#fb923c',
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.52,
+    depthTest: false,
+    depthWrite: false,
+  });
+  private static readonly SPLASH_HIT_FILL_MAT = new THREE.MeshBasicMaterial({
+    color: '#ff5a1f',
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.38,
+    depthTest: false,
+    depthWrite: false,
+  });
+  private static readonly SPLASH_HIT_RING_MAT = new THREE.MeshBasicMaterial({
+    color: '#facc15',
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.94,
+    depthTest: false,
+    depthWrite: false,
+  });
+
   // Shared attack-target overlay geometries & materials (zero allocations per click)
   private static readonly ATTACK_RING_GEO = (() => {
     const g = new THREE.RingGeometry(0.62, 0.84, 24);
@@ -433,6 +477,7 @@ export class BoardRenderer {
   private selectedRing: THREE.Mesh;
   private moveOverlayGroup = new THREE.Group();
   private attackOverlayGroup = new THREE.Group();
+  private splashOverlayGroup = new THREE.Group();
   private superpowerOverlayGroup = new THREE.Group();
   private tutorialOverlayGroup = new THREE.Group();
   private tutorialResourceKeys = new Set<string>();
@@ -472,6 +517,7 @@ export class BoardRenderer {
     this.overlaysGroup.add(
       this.tutorialOverlayGroup,
       this.moveOverlayGroup,
+      this.splashOverlayGroup,
       this.attackOverlayGroup,
       this.superpowerOverlayGroup,
     );
@@ -1599,10 +1645,70 @@ export class BoardRenderer {
     }
   }
 
+  public setSplashPreview(
+    tiles: Array<{ x: number; y: number; hasEnemy?: boolean; lethal?: boolean }>,
+  ): void {
+    clearGroup(this.splashOverlayGroup);
+    if (tiles.length === 0) return;
+
+    for (const c of tiles) {
+      const key = coordKey(c.x, c.y);
+      const tile = this.tilesByCoord.get(key);
+      const isMountain =
+        this.mountainCoords.has(key) ||
+        Boolean(tile && tile.terrain === 'mountain' && !tile.isCityCenter && !tile.hasVillage);
+      const unitPos = this.unitWorldCoords.get(key);
+
+      let baseX: number;
+      let baseY: number;
+      let baseZ: number;
+      if (unitPos) {
+        baseX = unitPos.x;
+        baseY = unitPos.y;
+        baseZ = unitPos.z;
+      } else if (isMountain) {
+        const p = tileToWorld(c.x, c.y, this.mapSize, TILE_TOP_Y + MOUNTAIN_LEDGE_Y);
+        baseX = p.x + MOUNTAIN_LEDGE_OFFSET_X;
+        baseY = p.y;
+        baseZ = p.z + MOUNTAIN_LEDGE_OFFSET_Z;
+      } else {
+        const p = tileToWorld(c.x, c.y, this.mapSize, this.getMoveOverlayY(tile));
+        baseX = p.x;
+        baseY = p.y;
+        baseZ = p.z;
+      }
+
+      const scale = isMountain ? 0.78 : 1.0;
+      const phase = (c.x * 0.9 + c.y * 1.3) % (Math.PI * 2);
+
+      const fill = new THREE.Mesh(
+        BoardRenderer.SPLASH_ZONE_FILL_GEO,
+        c.hasEnemy ? BoardRenderer.SPLASH_HIT_FILL_MAT : BoardRenderer.SPLASH_ZONE_FILL_MAT,
+      );
+      fill.position.set(baseX, baseY + 0.036, baseZ);
+      fill.scale.setScalar(scale);
+      fill.renderOrder = 32;
+      this.splashOverlayGroup.add(fill);
+
+      const ring = new THREE.Mesh(
+        BoardRenderer.SPLASH_ZONE_RING_GEO,
+        c.hasEnemy ? BoardRenderer.SPLASH_HIT_RING_MAT : BoardRenderer.SPLASH_ZONE_RING_MAT,
+      );
+      ring.position.set(baseX, baseY + 0.042, baseZ);
+      ring.scale.setScalar(scale);
+      ring.renderOrder = 33;
+      if (c.hasEnemy) {
+        ring.userData = { isSplashRing: true, phase, baseScale: scale };
+      }
+      this.splashOverlayGroup.add(ring);
+    }
+  }
+
   public clearHighlights(): void {
     this.setSelectedTile(null);
     this.setMoveTargets([]);
     this.setAttackTargets([]);
+    this.setSplashPreview([]);
     this.setSuperpowerTargets([], 'volcano');
   }
 
@@ -1748,6 +1854,14 @@ export class BoardRenderer {
         child.scale.setScalar(s);
       } else if (child.userData.isSuperpowerDot) {
         const s = 1 + Math.sin(elapsed * 6.0 + phase) * 0.16;
+        child.scale.setScalar(s);
+      }
+    }
+    for (const child of this.splashOverlayGroup.children) {
+      if (child.userData.isSplashRing) {
+        const phase = (child.userData.phase as number) ?? 0;
+        const baseScale = (child.userData.baseScale as number) ?? 1;
+        const s = baseScale * (1 + Math.sin(elapsed * 6.0 + phase) * 0.09);
         child.scale.setScalar(s);
       }
     }

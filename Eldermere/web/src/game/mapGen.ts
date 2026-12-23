@@ -1332,8 +1332,8 @@ export function generateMap(
       slots[0].resource = 'ore';
       slots[1].terrain = 'mountain';
       slots[1].resource = 'mithril';
-      slots[2].terrain = 'plains';
-      slots[2].resource = 'berries';
+      slots[2].terrain = 'forest';
+      slots[2].resource = 'game';
       slots[3].terrain = 'forest';
       slots[3].resource = 'game';
       slots[4].terrain = 'plains';

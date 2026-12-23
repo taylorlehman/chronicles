@@ -139,8 +139,8 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     expect(FACTION_DEFINITIONS.orcs.startingUnit).toBe('warrior');
     expect(FACTION_DEFINITIONS.elves.startingTech).toBe('elves_starlight_lore');
     expect(FACTION_DEFINITIONS.elves.startingUnit).toBe('archer');
-    expect(FACTION_DEFINITIONS.dwarves.startingTech).toBe('dwarves_shield_delving');
-    expect(FACTION_DEFINITIONS.dwarves.startingUnit).toBe('defender');
+    expect(FACTION_DEFINITIONS.dwarves.startingTech).toBe('dwarves_hunting');
+    expect(FACTION_DEFINITIONS.dwarves.startingUnit).toBe('warrior');
 
     const bannedJargon = /\b(EL-\d+|ATK|DEF|MOV|RNG|HP|Pop|KPI|UX|UI|CTA|HUD|backdrop-filter)\b/;
     const live3DThumbKeys = new Set([
@@ -218,10 +218,20 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
       expect(spTech!.isTopLevelSuperpower).toBe(true);
       expect(spTech!.prerequisites).toEqual([]);
 
-      // Granary is strictly Berries (A1) -> Hunting (A2) -> Homesteads (A3) for ALL 4 civs
+      // Granary is Berries (A1) -> Ranging (A2) -> Homesteads (A3) for Humans/Orcs/Elves,
+      // and Ranging (A1, starting) -> Berries (A2) -> Homesteads (A3) for Dwarves
       const granaryTechs = getFactionTechsByBuilding(faction, 'granary');
-      expect(granaryTechs[0].unlocksResources).toEqual(['berries']);
-      expect(granaryTechs[1].unlocksResources).toEqual(['game']);
+      if (faction === 'dwarves') {
+        expect(granaryTechs[0].id).toBe('dwarves_hunting');
+        expect(granaryTechs[0].unlocksResources).toEqual(['game']);
+        expect(granaryTechs[0].unlocksMountainPass).toBe(true);
+        expect(granaryTechs[1].id).toBe('dwarves_berries');
+        expect(granaryTechs[1].unlocksResources).toEqual(['berries']);
+      } else {
+        expect(granaryTechs[0].unlocksResources).toEqual(['berries']);
+        expect(granaryTechs[1].unlocksResources).toEqual(['game']);
+        expect(granaryTechs[1].unlocksMountainPass).toBe(true);
+      }
       expect(granaryTechs[2].unlocksImprovements).toEqual(['homestead']);
       expect(granaryTechs[2].age).toBe(3);
 
@@ -307,6 +317,15 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
       kind: 'thumb3d',
       iconKey: 'mountain_game',
     });
+    expect(TECH_DEFINITIONS.dwarves_hunting.shortName).toBe('Ranging');
+    expect(TECH_DEFINITIONS.dwarves_hunting.name).toBe('Ridge Ranging');
+    expect(TECH_DEFINITIONS.dwarves_hunting.age).toBe(1);
+    expect(TECH_DEFINITIONS.dwarves_hunting.unlocksMountainPass).toBe(true);
+    expect(TECH_DEFINITIONS.dwarves_hunting.visualAsset).toEqual({
+      kind: 'thumb3d',
+      iconKey: 'mountain_game',
+    });
+    expect(TECH_DEFINITIONS.dwarves_shield_delving.unlocksMountainPass).toBeUndefined();
   });
 
   it('Intra-Building Age I -> Age II -> Age III Prerequisites & Exclusive Dwarven Mining', () => {
@@ -370,16 +389,19 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     dCap.hasWalls = false;
     dPlayer.gold = 60;
     expect(TECH_DEFINITIONS.dwarves_shield_delving.unlocksResources).toEqual([]);
+    expect(TECH_DEFINITIONS.dwarves_hunting.unlocksResources).toEqual(['game']);
+    expect(TECH_DEFINITIONS.dwarves_hunting.unlocksMountainPass).toBe(true);
     expect(TECH_DEFINITIONS.dwarves_homesteads.unlocksImprovements).toEqual(['homestead']);
 
-    dPlayer.techs.push('dwarves_ore_delving', 'dwarves_berries');
+    dPlayer.techs.push('dwarves_ore_delving', 'dwarves_shield_delving');
     expect(getPlayerAge(dPlayer)).toBe(2);
     expect(getHarvestCost(dState, dPlayer.id, 'ore')).toBe(2);
     expect(getHarvestCost(dState, dPlayer.id, 'mithril')).toBe(2);
+    expect(getHarvestCost(dState, dPlayer.id, 'game')).toBe(2);
     expect(getHarvestCost(dState, dPlayer.id, 'berries')).toBe(2);
 
     // Great Forges is Age III and requires Deep Mines first
-    dPlayer.techs.push('dwarves_hunting', 'dwarves_crossbows', 'dwarves_ironbreakers');
+    dPlayer.techs.push('dwarves_berries', 'dwarves_crossbows', 'dwarves_ironbreakers');
     expect(getPlayerAge(dPlayer)).toBe(3);
     expect(canResearchTech(dState, dPlayer.id, 'dwarves_great_forges')).toBe(false);
     dPlayer.techs.push('dwarves_mining');
@@ -640,8 +662,8 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
 
     // Advance to Age III (6 techs) WITHOUT buying dwarves_fire_drake_power (top-level superpower)
     player.techs.push(
-      'dwarves_berries',
       'dwarves_ore_delving',
+      'dwarves_shield_delving',
       'dwarves_stone_walls',
       'dwarves_siege',
       'dwarves_feast_halls',
@@ -884,13 +906,17 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     expect(sancForest.state.cities[eCap.id].population).toBe(popAfterLv2 + 1); // +1 Pop on regular forest!
   });
 
-  it('Dogfood Fix #3: All 4 civs start without Berry/Game harvesting and require strictly separate Berries, Hunting, and Ore Delving techs', () => {
+  it('Dogfood Fix #3: Orcs/Elves start without Berry/Game harvesting; Dwarves start with Ridge Ranging (Game + Mountains) and require separate Ore Delving & Age II Berries', () => {
     expect(TECH_DEFINITIONS.orcs_pillage.unlocksResources).toEqual([]);
     expect(TECH_DEFINITIONS.elves_starlight_lore.unlocksResources).toEqual([]);
     expect(TECH_DEFINITIONS.dwarves_shield_delving.unlocksResources).toEqual([]);
     expect(TECH_DEFINITIONS.dwarves_ore_delving.unlocksResources).toEqual(['ore', 'mithril']);
-    expect(TECH_DEFINITIONS.dwarves_berries.unlocksResources).toEqual(['berries']);
     expect(TECH_DEFINITIONS.dwarves_hunting.unlocksResources).toEqual(['game']);
+    expect(TECH_DEFINITIONS.dwarves_hunting.unlocksMountainPass).toBe(true);
+    expect(TECH_DEFINITIONS.dwarves_berries.unlocksResources).toEqual(['berries']);
+    expect(TECH_DEFINITIONS.dwarves_berries.age).toBe(2);
+    expect(TECH_DEFINITIONS.dwarves_berries.prerequisites).toEqual(['dwarves_hunting']);
+    expect(TECH_DEFINITIONS.dwarves_homesteads.prerequisites).toEqual(['dwarves_berries']);
     expect(TECH_DEFINITIONS.dwarves_homesteads.unlocksImprovements).toEqual(['homestead']);
 
     // Orcs & Elves blocked from harvesting Berries & Game on Turn 1; Berry Picking unlocks ONLY Berries (NOT Game!)
@@ -950,7 +976,7 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
       ).toBe(true);
     }
 
-    // Dwarves require dwarves_ore_delving for Ore and dwarves_berries for Berries (zero overlap!)
+    // Dwarves start with Ridge Ranging (Game unlocked Turn 1), and require dwarves_ore_delving for Ore and Age II dwarves_berries for Berries
     const dState = createGame(makeConfig({ humanFaction: 'dwarves' }));
     const dPlayer = getPlayer(dState, 'player_dwarves')!;
     const dCap = getPlayerCities(dState, dPlayer.id)[0];
@@ -960,6 +986,8 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     dTiles[0].resource = 'ore';
     dTiles[1].terrain = 'plains';
     dTiles[1].resource = 'berries';
+    dTiles[2].terrain = 'forest';
+    dTiles[2].resource = 'game';
 
     const dOre = getTileActionOptions(dState, dPlayer.id, dTiles[0].x, dTiles[0].y).find(
       (o) => o.id === 'harvest_ore',
@@ -972,6 +1000,11 @@ describe('Option 1 — The Three-Age Codex (EL-05 through EL-11)', () => {
     );
     expect(dBerry?.enabled).toBe(false);
     expect(dBerry?.requiredTechId).toBe('dwarves_berries');
+
+    const dGame = getTileActionOptions(dState, dPlayer.id, dTiles[2].x, dTiles[2].y).find(
+      (o) => o.id === 'harvest_game',
+    );
+    expect(dGame?.enabled).toBe(true);
   });
 
   it('Dogfood Enhancement: Orc Level 4 border_growth (5x5) scorches newly claimed outer territory to Orc ash, keeps Mountains/Roads/Orc buildings, plunders non-Orc buildings for +2★, and does NOT scorch for other civs', () => {

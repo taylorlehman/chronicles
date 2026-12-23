@@ -331,9 +331,13 @@ export class AnimationQueue {
       }
 
       case 'UNIT_ATTACKED': {
+        const visibleSplashHits = (ev.splashHits ?? []).filter((h) =>
+          this.isCoordVisible(stateAfter, viewerId, h.coord),
+        );
         const vis =
           this.isCoordVisible(stateAfter, viewerId, ev.from) ||
-          this.isCoordVisible(stateAfter, viewerId, ev.to);
+          this.isCoordVisible(stateAfter, viewerId, ev.to) ||
+          visibleSplashHits.length > 0;
         if (!vis) return;
 
         const attackerObj = this.board.getUnitObject(ev.attackerId);
@@ -344,22 +348,68 @@ export class AnimationQueue {
         const toPos = defenderObj
           ? defenderObj.group.position.clone()
           : getUnitWorldPosition(stateAfter, ev.to.x, ev.to.y);
+        const isFireSplash =
+          Boolean(ev.splashHits && ev.splashHits.length > 0) ||
+          stateAfter.units[ev.attackerId]?.type === 'dragon';
 
         const triggerDefenderImpact = (): Promise<void> => {
-          this.badges.spawnFloatingText(ev.to, `-${ev.damage}`, 'damage');
-          this.spawnBurst(toPos.clone().add(new THREE.Vector3(0, 0.72, 0)), 10, '#f87171', {
-            spark: true,
-            speed: 2.4,
-            life: 0.42,
-          });
-          if (defenderObj) {
-            return this.animateHitRecoil(ev.defenderId, defenderObj, fromPos, toPos, 0.2 * invSpeed);
+          const impactAnims: Promise<void>[] = [];
+          if (this.isCoordVisible(stateAfter, viewerId, ev.to)) {
+            this.badges.spawnFloatingText(ev.to, `-${ev.damage}`, 'damage');
+            this.spawnBurst(
+              toPos.clone().add(new THREE.Vector3(0, 0.72, 0)),
+              isFireSplash ? 16 : 10,
+              isFireSplash ? '#ff5a1f' : '#f87171',
+              {
+                spark: true,
+                speed: isFireSplash ? 3.1 : 2.4,
+                life: isFireSplash ? 0.52 : 0.42,
+                scale: isFireSplash ? 1.15 : 1,
+              },
+            );
+            if (isFireSplash) {
+              this.spawnBurst(toPos.clone().add(new THREE.Vector3(0, 0.48, 0)), 10, '#facc15', {
+                spark: true,
+                speed: 2.6,
+                life: 0.44,
+              });
+              impactAnims.push(
+                this.animateFireSplashWave(
+                  tileToWorld(ev.to.x, ev.to.y, mapSize, TILE_TOP_Y + 0.16),
+                  0.42 * invSpeed,
+                ),
+              );
+            }
           }
-          return Promise.resolve();
+          if (defenderObj) {
+            impactAnims.push(
+              this.animateHitRecoil(ev.defenderId, defenderObj, fromPos, toPos, 0.2 * invSpeed),
+            );
+          }
+
+          for (const hit of visibleSplashHits) {
+            const splashObj = this.board.getUnitObject(hit.unitId);
+            const splashPos = splashObj
+              ? splashObj.group.position.clone()
+              : getUnitWorldPosition(stateAfter, hit.coord.x, hit.coord.y);
+            this.badges.spawnFloatingText(hit.coord, `-${hit.damage}`, 'damage');
+            this.spawnBurst(splashPos.clone().add(new THREE.Vector3(0, 0.64, 0)), 10, '#ff5a1f', {
+              spark: true,
+              speed: 2.5,
+              life: 0.44,
+            });
+            if (splashObj) {
+              impactAnims.push(
+                this.animateHitRecoil(hit.unitId, splashObj, toPos, splashPos, 0.2 * invSpeed),
+              );
+            }
+          }
+
+          return impactAnims.length > 0 ? Promise.all(impactAnims).then(() => undefined) : Promise.resolve();
         };
 
         if (ev.isRanged) {
-          await this.animateRangedProjectile(fromPos, toPos, 0.34 * invSpeed);
+          await this.animateRangedProjectile(fromPos, toPos, 0.34 * invSpeed, isFireSplash);
           await triggerDefenderImpact();
         } else if (attackerObj) {
           await this.animateMeleeLunge(
@@ -374,9 +424,24 @@ export class AnimationQueue {
           await triggerDefenderImpact();
         }
 
+        const defeatAnims: Promise<void>[] = [];
         if (ev.defenderKilled && defenderObj) {
-          await this.animateDefeat(ev.defenderId, defenderObj, toPos, 0.26 * invSpeed);
-        } else if (ev.retaliationDamage > 0 && defenderObj && attackerObj) {
+          defeatAnims.push(this.animateDefeat(ev.defenderId, defenderObj, toPos, 0.26 * invSpeed));
+        }
+        for (const hit of visibleSplashHits) {
+          if (!hit.killed) continue;
+          const splashObj = this.board.getUnitObject(hit.unitId);
+          if (splashObj) {
+            defeatAnims.push(
+              this.animateDefeat(hit.unitId, splashObj, splashObj.group.position.clone(), 0.26 * invSpeed),
+            );
+          }
+        }
+        if (defeatAnims.length > 0) {
+          await Promise.all(defeatAnims);
+        }
+
+        if (!ev.defenderKilled && ev.retaliationDamage > 0 && defenderObj && attackerObj) {
           const triggerAttackerImpact = (): Promise<void> => {
             this.badges.spawnFloatingText(ev.from, `-${ev.retaliationDamage}`, 'damage');
             this.spawnBurst(fromPos.clone().add(new THREE.Vector3(0, 0.72, 0)), 8, '#fb7185', {
@@ -796,16 +861,17 @@ export class AnimationQueue {
     from: THREE.Vector3,
     to: THREE.Vector3,
     duration: number,
+    isFireball = false,
   ): Promise<void> {
     const coreMat = new THREE.MeshBasicMaterial({
-      color: '#fef08a',
+      color: isFireball ? '#fef08a' : '#fef08a',
       transparent: true,
       opacity: 1,
     });
     const haloMat = new THREE.MeshBasicMaterial({
-      color: '#f59e0b',
+      color: isFireball ? '#ff5a1f' : '#f59e0b',
       transparent: true,
-      opacity: 0.48,
+      opacity: isFireball ? 0.72 : 0.48,
       depthWrite: false,
     });
 
@@ -817,9 +883,10 @@ export class AnimationQueue {
     projGroup.add(core, halo);
     this.board.fxGroup.add(projGroup);
 
-    const start = from.clone().add(new THREE.Vector3(0, 0.92, 0));
+    const start = from.clone().add(new THREE.Vector3(0, isFireball ? 1.18 : 0.92, 0));
     const end = to.clone().add(new THREE.Vector3(0, 0.76, 0));
-    const arcHeight = Math.min(2.35, 0.95 + start.distanceTo(end) * 0.24);
+    const arcHeight = Math.min(2.35, (isFireball ? 0.85 : 0.95) + start.distanceTo(end) * 0.24);
+    const sizeMult = isFireball ? 1.48 : 1;
 
     try {
       await this.runTween(duration, (t) => {
@@ -829,20 +896,78 @@ export class AnimationQueue {
 
         const scaleIn = smoothstep(0, 0.14, t);
         const scaleOut = 1 - smoothstep(0.86, 1.0, t) * 0.45;
-        const s = Math.max(0.08, scaleIn * scaleOut);
+        const s = Math.max(0.08, scaleIn * scaleOut) * sizeMult;
         projGroup.scale.setScalar(s);
 
         core.rotation.y = t * Math.PI * 5;
         core.rotation.x = t * Math.PI * 3;
-        halo.scale.setScalar(1.0 + Math.sin(t * Math.PI * 4) * 0.16);
+        halo.scale.setScalar((isFireball ? 1.18 : 1.0) + Math.sin(t * Math.PI * 4) * 0.18);
       });
 
-      // Crisp golden impact spark burst at target
-      this.spawnBurst(end, 6, '#fde047', { spark: true, speed: 2.0, life: 0.32, scale: 0.85 });
+      // Crisp impact spark burst at target
+      this.spawnBurst(end, isFireball ? 10 : 6, isFireball ? '#ff5a1f' : '#fde047', {
+        spark: true,
+        speed: isFireball ? 2.6 : 2.0,
+        life: isFireball ? 0.4 : 0.32,
+        scale: isFireball ? 1.1 : 0.85,
+      });
     } finally {
       this.board.fxGroup.remove(projGroup);
       coreMat.dispose();
       haloMat.dispose();
+    }
+  }
+
+  /**
+   * Expanding fiery splash shockwave ring across the 3×3 flame zone around a Fire Drake target.
+   */
+  private async animateFireSplashWave(
+    worldPos: THREE.Vector3,
+    duration: number,
+  ): Promise<void> {
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: '#ff5a1f',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+    });
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: '#facc15',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    });
+
+    const outerRing = new THREE.Mesh(glowRingGeo, outerMat);
+    outerRing.position.copy(worldPos);
+    outerRing.renderOrder = 32;
+    this.board.fxGroup.add(outerRing);
+
+    const innerRing = new THREE.Mesh(glowRingGeo, innerMat);
+    innerRing.position.copy(worldPos);
+    innerRing.renderOrder = 32;
+    this.board.fxGroup.add(innerRing);
+
+    const baseY = worldPos.y;
+    try {
+      await this.runTween(duration, (t) => {
+        const e = easeOutCubic(t);
+        outerRing.scale.setScalar(0.85 + e * 4.9);
+        outerRing.position.y = baseY + e * 0.24;
+        outerMat.opacity = Math.max(0, 0.88 * (1 - easeInOutQuad(t)));
+
+        const t2 = THREE.MathUtils.clamp((t - 0.1) / 0.9, 0, 1);
+        const e2 = easeOutCubic(t2);
+        innerRing.scale.setScalar(0.6 + e2 * 3.8);
+        innerRing.position.y = baseY + e2 * 0.32;
+        innerMat.opacity = t < 0.1 ? 0 : Math.max(0, 0.78 * (1 - easeInOutQuad(t2)));
+      });
+    } finally {
+      this.board.fxGroup.remove(outerRing, innerRing);
+      outerMat.dispose();
+      innerMat.dispose();
     }
   }
 

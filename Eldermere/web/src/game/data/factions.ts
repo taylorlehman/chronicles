@@ -150,20 +150,20 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
     name: 'Dwarves',
     realm: 'Deepforge & Stonehelm',
     tagline:
-      'Claim the high mountain peaks from Turn 1, stack rich Mines and Great Forges, and march behind unbreakable shields.',
-    startingTech: 'dwarves_shield_delving',
-    startingUnit: 'defender',
+      'Hunt highland game and claim mountain peaks from Turn 1, stack rich Mines and Great Forges, and march behind unbreakable shields.',
+    startingTech: 'dwarves_hunting',
+    startingUnit: 'warrior',
     startingGold: 5,
     uniqueUnit: 'ironbreaker',
     uniqueMechanicName: 'Deep Mines',
     uniqueMechanicDescription:
-      'Climb mountain peaks right from Turn 1 with extra protection, and build Mountain Mines and Great Forges for rich star wealth.',
+      'Hunt forest game and climb mountain peaks right from Turn 1 with extra protection, and build Mountain Mines and Great Forges for rich star wealth.',
     guide: {
       archetype: 'Mountain & Fortress Civilization',
-      startsWith: 'Shield-Delving · Defender · 5★',
+      startsWith: 'Ridge Ranging · Warrior · 5★',
       bonuses: [
-        'Cross Mountains from Turn 1 with 1.75× defense (vs 1.5×) and radius-2 sight',
-        'Defenders gain +2 max health (17); exclusive Dwarven Mining harvests Ore & Starsteel',
+        'Hunt Game and cross Mountains from Turn 1 with 1.75× defense (vs 1.5×) and radius-2 sight',
+        'Shield-Delving Defenders gain +2 max health (17); exclusive Dwarven Mining harvests Ore & Starsteel',
         'Mountain Mines yield +1★/turn and boost adjacent Great Forges (+2 growth each)',
         'Stone Walls fortify Level 2+ holds with free 2× defense walls (+1 health/turn)',
       ],
@@ -172,7 +172,7 @@ export const FACTION_DEFINITIONS: Record<FactionId, FactionDefinition> = {
       signatureTraitNote: 'Blocks Persist attack chains and takes -1 ranged damage',
       superpower: {
         name: 'Awaken Fire Drake',
-        effect: 'Summons a flying Fire Drake (20 health, 4.5 attack, 3 move, range 2) on the nearest Mountain and reveals radius 2',
+        effect: 'Summons a flying Fire Drake (16 health, 3 attack, 3 move, range 2) on the nearest Mountain that scorches nearby enemies with splash fire and reveals radius 2',
         cadence: 'Age III Codex · Free · 5-turn cooldown',
       },
     },

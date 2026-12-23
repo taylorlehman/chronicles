@@ -542,6 +542,20 @@ export class ActionBar {
       bonusHtml = `<span class="combat-strip-bonus">Persist</span>`;
     }
 
+    const splashTargets = preview.splashTargets ?? [];
+    let splashHtml = '';
+    if (splashTargets.length > 0) {
+      const splashKills = splashTargets.filter((s) => s.killed).length;
+      const totalSplashDmg = splashTargets.reduce((sum, s) => sum + s.damage, 0);
+      const splashText =
+        splashTargets.length === 1
+          ? `+1 Splash (-${totalSplashDmg})`
+          : `+${splashTargets.length} Splash`;
+      const killSuffix =
+        splashKills > 0 ? ` · ${renderIcon('skull', 'icon icon-xs')}${splashKills}` : '';
+      splashHtml = `<span class="combat-strip-badge splash" title="Splash damage hits ${splashTargets.length} adjacent ${splashTargets.length === 1 ? 'enemy' : 'enemies'} for ${totalSplashDmg} total damage">${splashText}${killSuffix}</span>`;
+    }
+
     return `
       <div class="combat-strip ${isLethal ? 'is-lethal' : ''} ${isFatalCounter ? 'is-fatal-counter' : ''}" role="status">
         <span class="combat-strip-unit">
@@ -555,6 +569,7 @@ export class ActionBar {
           <span class="combat-strip-hp ${isLethal ? 'slain' : ''}">${defender.hp}&rarr;${defAfter}</span>
         </span>
         ${tagHtml}
+        ${splashHtml}
         ${bonusHtml}
       </div>
     `;
@@ -586,6 +601,9 @@ export class ActionBar {
       ];
       if (def.range > 1) {
         statsParts.push(`RNG ${def.range}`);
+      }
+      if (def.traits.includes('splash')) {
+        statsParts.push('Splash');
       }
 
       headerLeftHtml = `

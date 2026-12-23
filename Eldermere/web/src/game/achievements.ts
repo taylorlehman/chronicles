@@ -880,6 +880,13 @@ export function evaluateAchievements(
         if (ev.defenderKilled && attacker?.ownerId === humanPlayerId) {
           recordHumanKill(attacker.type);
         }
+        if (ev.splashHits && attacker?.ownerId === humanPlayerId) {
+          for (const hit of ev.splashHits) {
+            if (hit.killed) {
+              recordHumanKill(attacker.type);
+            }
+          }
+        }
         if (ev.attackerKilled && defender?.ownerId === humanPlayerId) {
           recordHumanKill(defender.type);
         }

@@ -308,8 +308,10 @@ function prepareRivalCapitalRing(
     ring[0].resource = 'ore';
     ring[1].terrain = 'mountain';
     ring[1].resource = 'mithril';
-    ring[2].terrain = 'plains';
-    ring[2].resource = 'berries';
+    ring[2].terrain = 'forest';
+    ring[2].resource = 'game';
+    ring[3].terrain = 'forest';
+    ring[3].resource = 'game';
   }
 }
 

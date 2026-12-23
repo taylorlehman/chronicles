@@ -161,7 +161,7 @@ describe('Campaign Persistence & Guided Tutorial', () => {
 
     expect(
       normalizePlayerTechs(['dwarves_delving', 'dwarves_khazad_forges', 'dwarves_heart_of_deep'], 'dwarves'),
-    ).toEqual(['dwarves_shield_delving', 'dwarves_great_forges']);
+    ).toEqual(['dwarves_hunting', 'dwarves_shield_delving', 'dwarves_great_forges']);
 
     const state = createGame({
       humanFaction: 'dwarves',
@@ -184,7 +184,7 @@ describe('Campaign Persistence & Guided Tutorial', () => {
     const loaded = loadSavedCampaign();
     expect(loaded).not.toBeNull();
     const p0 = loaded!.state.players[0];
-    expect(p0.techs).toEqual(['dwarves_shield_delving', 'dwarves_great_forges']);
+    expect(p0.techs).toEqual(['dwarves_hunting', 'dwarves_shield_delving', 'dwarves_great_forges']);
     expect(p0.superpowerUses).toBe(1);
     expect(p0.superpowerCooldownUntilTurn).toBe(0);
   });

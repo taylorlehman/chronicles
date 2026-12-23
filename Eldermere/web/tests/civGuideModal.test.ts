@@ -233,10 +233,11 @@ describe('AoE2-style Unified Civ Guide & Trait Glossary', () => {
     expect(FACTION_DEFINITIONS.elves.guide.bonuses.join(' ')).toContain('3★/city');
     expect(FACTION_DEFINITIONS.elves.guide.superpower.name).toBe('Starlit Eclipse');
 
-    expect(FACTION_DEFINITIONS.dwarves.guide.startsWith).toBe('Shield-Delving · Defender · 5★');
+    expect(FACTION_DEFINITIONS.dwarves.guide.startsWith).toBe('Ridge Ranging · Warrior · 5★');
     expect(FACTION_DEFINITIONS.dwarves.guide.bonuses.join(' ')).toContain('1.75×');
     expect(FACTION_DEFINITIONS.dwarves.guide.bonuses.join(' ')).toContain('17');
     expect(FACTION_DEFINITIONS.dwarves.guide.superpower.name).toBe('Awaken Fire Drake');
+    expect(FACTION_DEFINITIONS.dwarves.guide.superpower.effect).toContain('splash');
   });
 
   it('compares all 4 civs across tabs and toggles interactive trait definitions on tap', () => {

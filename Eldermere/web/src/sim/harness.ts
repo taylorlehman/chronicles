@@ -320,6 +320,15 @@ export function runMatch(spec: MatchSpec): GameRecord {
             rec.kills++;
             if (defRec) defRec.losses++;
           }
+          if (ev.splashHits) {
+            const atkRec = recByPlayerId.get(prev.units[ev.attackerId]?.ownerId ?? '') ?? rec;
+            for (const hit of ev.splashHits) {
+              if (!hit.killed) continue;
+              atkRec.kills++;
+              const splashRec = recByPlayerId.get(prev.units[hit.unitId]?.ownerId ?? '');
+              if (splashRec) splashRec.losses++;
+            }
+          }
           if (ev.attackerKilled) {
             rec.losses++;
             if (defRec) defRec.kills++;

@@ -849,7 +849,7 @@ export class TechModal {
           </span>
           <span>${
             unlocksGameAndMountains
-              ? 'Hunt Game &middot; Climb Peaks (1.5× DEF, Wide Sight)'
+              ? `Hunt Game &middot; Climb Peaks (${vm.player.faction === 'dwarves' ? '1.75×' : '1.5×'} DEF, Wide Sight)`
               : `Mountain Climbing &middot; ${vm.player.faction === 'dwarves' ? '1.75×' : '1.5×'} DEF &amp; Radius-2 Sight`
           }</span>
         </div>

@@ -596,6 +596,38 @@ export function scoreAttack(
     score += (1 - defender.hp / defender.maxHp) * 16 * diff.focusFire;
   }
 
+  // Fog-of-war clean Splash scoring: reward torching visible enemy clusters around the primary target
+  let visibleSplashDamage = 0;
+  let visibleSplashKill = false;
+  if (preview.splashTargets && preview.splashTargets.length > 0) {
+    const rev = ctx.player.revealedTiles;
+    const size = state.mapSize;
+    for (let i = 0; i < preview.splashTargets.length; i++) {
+      const hit = preview.splashTargets[i];
+      if (!rev[tileIndex(hit.coord.x, hit.coord.y, size)]) continue;
+      const splashUnit = state.units[hit.unitId];
+      if (!splashUnit) continue;
+      visibleSplashDamage += hit.damage;
+      score += hit.damage * 4.5 * profile.attackWeight;
+      if (hit.killed) {
+        visibleSplashKill = true;
+        score += 65 + unitPower(splashUnit) * 8;
+        if (profile.faction === 'orcs') score += 16;
+      }
+      for (let cIdx = 0; cIdx < ctx.ownCities.length; cIdx++) {
+        const c = ctx.ownCities[cIdx];
+        const cd = Math.max(Math.abs(splashUnit.x - c.x), Math.abs(splashUnit.y - c.y));
+        if (cd === 0) {
+          score += hit.killed ? 110 : 38;
+          break;
+        } else if (cd === 1) {
+          score += hit.killed ? 34 : 14;
+          break;
+        }
+      }
+    }
+  }
+
   if (preview.attackerKilled && !preview.defenderKilled) {
     score -= 80 * profile.selfPreservation + unitPower(attacker) * 6;
   } else if (preview.attackerKilled && preview.defenderKilled) {
@@ -684,16 +716,18 @@ export function scoreAttack(
 
   // Losing trades: taking more damage than we deal without a kill (or focus-fire finish) is wasteful
   // unless defending a city (or a healthy heavy unit deliberately cracking a threatening Watchtower).
+  const totalOutDamage = preview.attackerDamage + visibleSplashDamage;
   if (
     !preview.defenderKilled &&
-    preview.retaliationDamage > preview.attackerDamage &&
+    !visibleSplashKill &&
+    preview.retaliationDamage > totalOutDamage &&
     nearOwnCity > 1 &&
     !canFinishThisTurn
   ) {
     const tradeDiscipline = 0.25 + 0.75 * diff.dangerAwareness;
     const towerMult = healthyTowerSiege ? 0.35 : 1;
     score -=
-      (32 + (preview.retaliationDamage - preview.attackerDamage) * 7 * profile.selfPreservation) *
+      (32 + (preview.retaliationDamage - totalOutDamage) * 7 * profile.selfPreservation) *
       tradeDiscipline *
       towerMult;
   }
