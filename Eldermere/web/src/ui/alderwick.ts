@@ -59,7 +59,7 @@ export const SUPERPOWER_SHOWCASE: readonly SuperpowerShowcaseEntry[] = [
     faction: 'dwarves',
     realmLabel: 'Dwarves',
     powerName: 'Awaken Fire Drake',
-    summary: 'Summons a winged Fire Drake from your mountain peaks.',
+    summary: 'Summons a winged Fire Drake whose flame breath splashes nearby enemies.',
   },
 ];
 

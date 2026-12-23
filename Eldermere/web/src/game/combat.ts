@@ -1,6 +1,22 @@
 import { UNIT_DEFINITIONS } from './data';
-import { canPassMountains, chebyshevDist, getPlayer, getUnitRange, hasTech, unitHasTrait } from './rules';
-import { getTile, type CombatPreview, type GameState, type Unit } from './types';
+import {
+  canPassMountains,
+  chebyshevDist,
+  getNeighbors8,
+  getPlayer,
+  getUnitRange,
+  hasTech,
+  unitHasTrait,
+} from './rules';
+import {
+  getTile,
+  type CombatPreview,
+  type GameState,
+  type SplashHitPreview,
+  type Unit,
+} from './types';
+
+export const SPLASH_DAMAGE_FACTOR = 0.4;
 
 export function getEffectiveAttack(state: GameState, attacker: Unit): number {
   const def = UNIT_DEFINITIONS[attacker.type];
@@ -114,6 +130,33 @@ export function getTerrainDefenseBonus(
   return bonus;
 }
 
+function computeDamageAgainstDefender(
+  state: GameState,
+  defender: Unit,
+  effAtk: number,
+  attackForce: number,
+  isRanged: boolean,
+  attackerHasSiege: boolean,
+): { damage: number; defenseForce: number; totalForce: number; terrainDefenseBonus: number; effDef: number } {
+  const effDef = getEffectiveDefense(state, defender);
+  const terrainDefenseBonus = getTerrainDefenseBonus(state, defender, attackerHasSiege);
+  const defHpRatio = Math.max(0, defender.hp) / defender.maxHp;
+  const defenseForce = effDef * defHpRatio * terrainDefenseBonus;
+  const totalForce = attackForce + defenseForce;
+
+  let damage = 0;
+  if (totalForce > 0) {
+    damage = Math.round((attackForce / totalForce) * effAtk * 4.5);
+
+    // Dwarves Ironbreaker Stalwart: takes -1 damage from ranged attacks
+    if (isRanged && unitHasTrait(state, defender, 'stalwart')) {
+      damage = Math.max(0, damage - 1);
+    }
+  }
+
+  return { damage, defenseForce, totalForce, terrainDefenseBonus, effDef };
+}
+
 export function predictCombat(
   state: GameState,
   attackerId: string,
@@ -138,31 +181,25 @@ export function predictCombat(
   const defRange = getUnitRange(state, defender);
 
   const effAtk = getEffectiveAttack(state, attacker);
-  const effDef = getEffectiveDefense(state, defender);
   const attackerHasSiege = unitHasTrait(state, attacker, 'siege');
-  const terrainDefenseBonus = getTerrainDefenseBonus(state, defender, attackerHasSiege);
 
   // Bloodlust: ignores health loss when calculating attack damage
   const atkHpRatio = unitHasTrait(state, attacker, 'bloodlust')
     ? 1.0
     : Math.max(0, attacker.hp) / attacker.maxHp;
-  const defHpRatio = Math.max(0, defender.hp) / defender.maxHp;
 
   const attackForce = effAtk * atkHpRatio;
-  const defenseForce = effDef * defHpRatio * terrainDefenseBonus;
-  const totalForce = attackForce + defenseForce;
-
   const isRanged = atkRange > 1;
-  let attackerDamage = 0;
-
-  if (totalForce > 0) {
-    attackerDamage = Math.round((attackForce / totalForce) * effAtk * 4.5);
-
-    // Dwarves Ironbreaker Stalwart: takes -1 damage from ranged attacks
-    if (isRanged && unitHasTrait(state, defender, 'stalwart')) {
-      attackerDamage = Math.max(0, attackerDamage - 1);
-    }
-  }
+  const primary = computeDamageAgainstDefender(
+    state,
+    defender,
+    effAtk,
+    attackForce,
+    isRanged,
+    attackerHasSiege,
+  );
+  const attackerDamage = primary.damage;
+  const { defenseForce, totalForce, terrainDefenseBonus, effDef } = primary;
 
   const defenderRemainingHp = defender.hp - attackerDamage;
   const defenderKilled = defenderRemainingHp <= 0;
@@ -187,6 +224,38 @@ export function predictCombat(
     unitHasTrait(state, attacker, 'flying');
   const willAdvance = defenderKilled && !isRanged && canAdvanceOntoDefTile;
 
+  // Splash: deals 40% damage (floored) to adjacent enemy units around defender, with zero retaliation
+  let splashTargets: SplashHitPreview[] | undefined;
+  if (unitHasTrait(state, attacker, 'splash') && attackForce > 0) {
+    const hits: SplashHitPreview[] = [];
+    for (const neighbor of getNeighbors8(state, defender.x, defender.y)) {
+      if (!neighbor.unitId) continue;
+      const splashUnit = state.units[neighbor.unitId];
+      if (!splashUnit || splashUnit.ownerId === attacker.ownerId || splashUnit.id === defender.id) {
+        continue;
+      }
+      const raw = computeDamageAgainstDefender(
+        state,
+        splashUnit,
+        effAtk,
+        attackForce,
+        isRanged,
+        attackerHasSiege,
+      );
+      const splashDamage = Math.floor(raw.damage * SPLASH_DAMAGE_FACTOR);
+      if (splashDamage <= 0) continue;
+      hits.push({
+        unitId: splashUnit.id,
+        coord: { x: splashUnit.x, y: splashUnit.y },
+        damage: splashDamage,
+        killed: splashUnit.hp - splashDamage <= 0,
+      });
+    }
+    if (hits.length > 0) {
+      splashTargets = hits;
+    }
+  }
+
   return {
     attackerId,
     defenderId,
@@ -196,5 +265,6 @@ export function predictCombat(
     attackerKilled,
     terrainDefenseBonus,
     willAdvance,
+    ...(splashTargets ? { splashTargets } : {}),
   };
 }

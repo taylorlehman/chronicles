@@ -91,7 +91,8 @@ export function unitPower(unit: Unit): number {
   const spec = UNIT_DEFINITIONS[unit.type];
   if (spec.movement === 0) return (spec.attack + spec.defense) * 0.6 * (unit.hp / 10);
   const rangeMult = spec.range > 1 ? 1.15 : 1;
-  return (spec.attack + spec.defense * 0.8) * rangeMult * (unit.hp / 10);
+  const splashMult = spec.traits.includes('splash') ? 1.18 : 1;
+  return (spec.attack + spec.defense * 0.8) * rangeMult * splashMult * (unit.hp / 10);
 }
 
 function passableMask(

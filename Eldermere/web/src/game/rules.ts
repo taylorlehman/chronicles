@@ -264,7 +264,8 @@ export const SUPERPOWER_DEFINITIONS: Record<FactionId, SuperpowerDefinition> = {
     faction: 'dwarves',
     name: 'Awaken Fire Drake',
     shortLabel: 'Fire Drake',
-    description: 'Summons a mighty flying Fire Drake from the mountain closest to your capital.',
+    description:
+      'Summons a mighty flying Fire Drake from the mountain closest to your capital whose fiery breath splashes nearby enemies.',
     requiresTarget: false,
   },
   humans: {

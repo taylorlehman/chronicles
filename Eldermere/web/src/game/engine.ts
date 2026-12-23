@@ -1005,6 +1005,10 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
 
       const atkTile = getTile(next, from.x, from.y);
       const defTile = getTile(next, to.x, to.y);
+      const splashHits =
+        preview.splashTargets && preview.splashTargets.length > 0
+          ? preview.splashTargets.map((h) => ({ ...h, coord: { x: h.coord.x, y: h.coord.y } }))
+          : undefined;
 
       events.push({
         type: 'UNIT_ATTACKED',
@@ -1018,6 +1022,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         defenderKilled: preview.defenderKilled,
         attackerKilled: preview.attackerKilled,
         advanced: preview.willAdvance,
+        ...(splashHits ? { splashHits } : {}),
       });
 
       if (preview.defenderKilled) {
@@ -1097,6 +1102,34 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
             attacker.actedThisTurn = false;
           } else {
             attacker.actedThisTurn = true;
+          }
+        }
+      }
+
+      // Apply Splash damage to adjacent enemy units (simultaneous with primary hit, zero retaliation)
+      if (splashHits && splashHits.length > 0) {
+        for (const hit of splashHits) {
+          const splashUnit = next.units[hit.unitId];
+          if (!splashUnit) continue;
+          if (hit.killed) {
+            const splashTile = getTile(next, hit.coord.x, hit.coord.y);
+            if (splashTile && splashTile.unitId === splashUnit.id) {
+              splashTile.unitId = null;
+            }
+            delete next.units[splashUnit.id];
+
+            if (next.units[attacker.id]) {
+              attacker.kills += 1;
+              if (attacker.kills >= 3 && !attacker.isVeteran) {
+                attacker.canPromote = true;
+              }
+            }
+
+            if (activePlayer.faction === 'orcs') {
+              awardOrcCombatKill(next, activePlayer, hit.coord, events);
+            }
+          } else {
+            splashUnit.hp -= hit.damage;
           }
         }
       }

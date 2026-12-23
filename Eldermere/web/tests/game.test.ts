@@ -611,9 +611,13 @@ describe('Economy, Tech Tree, Faction Mechanics & City Leveling', () => {
     // Stone Walls (Age I Grand Hall) auto-grants free City Walls at Level 2+
     expect(r1.state.cities[cap.id].hasWalls).toBe(true);
 
-    // Shield-Delving (starting tech) -> Defender has 17 maxHP
-    clearBoardUnits(r1.state);
-    const r4 = applyAction(r1.state, {
+    // Research Shield-Delving (Age I Barracks) -> unlocks Defender with 17 maxHP
+    const rShield = applyAction(r1.state, {
+      type: 'RESEARCH_TECH',
+      techId: 'dwarves_shield_delving',
+    });
+    clearBoardUnits(rShield.state);
+    const r4 = applyAction(rShield.state, {
       type: 'TRAIN_UNIT',
       cityId: cap.id,
       unitType: 'defender',
@@ -1316,7 +1320,7 @@ describe('Five-Building Per-Civ Codex (64 Techs) & Faction Mechanics', () => {
     expect(getUnitTrainMaxHp(state, player.id, 'catapult')).toBe(15);
 
     // Runic Plate: Ironbreakers & Defenders +3 maxHP, melee +0.5 DEF, and 1.75x DEF on Plains
-    player.techs.push('dwarves_ironbreakers', 'dwarves_runic_plate');
+    player.techs.push('dwarves_shield_delving', 'dwarves_ironbreakers', 'dwarves_runic_plate');
     expect(getUnitTrainMaxHp(state, player.id, 'ironbreaker')).toBe(23);
     expect(getUnitTrainMaxHp(state, player.id, 'defender')).toBe(20); // 15 + 2 + 3
     clearBoardUnits(state);
@@ -2076,7 +2080,7 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
     expect(drake.type).toBe('dragon');
     expect(drake.x).toBe(mtnCoord.x);
     expect(drake.y).toBe(mtnCoord.y);
-    expect(drake.maxHp).toBe(20);
+    expect(drake.maxHp).toBe(16);
     expect(drake.actedThisTurn).toBe(false);
 
     // Verify flying: build a 3-tile line of water -> mountain -> plains from a test dragon
@@ -2086,7 +2090,7 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
     getTile(flyState, 5, 6)!.terrain = 'water';
     getTile(flyState, 6, 6)!.terrain = 'mountain';
     getTile(flyState, 7, 6)!.terrain = 'plains';
-    const testDrake = placeTestUnit(flyState, 'player_dwarves', 'dragon', 4, 6, { maxHp: 20 });
+    const testDrake = placeTestUnit(flyState, 'player_dwarves', 'dragon', 4, 6, { maxHp: 16 });
 
     const moves = getValidMoves(flyState, testDrake.id);
     // Flies onto water, onto mountain, and all the way across both to (7,6) with 3 MOV!
@@ -2380,14 +2384,38 @@ describe('Age III Buy-Once Cooldown Superpowers', () => {
 });
 
 describe('Mountain Climbing Across All Four Realms (Option 1)', () => {
-  it('gives Humans, Orcs, and Elves Age II Granary climbing while keeping Dwarves Turn-1 climbing', () => {
+  it('gives Humans, Orcs, and Elves Age II Granary Ranging while giving Dwarves Turn-1 Age I Granary Ranging (game + mountains) and ≥2 starting game squares', () => {
     expect(TECH_DEFINITIONS.humans_hunting.unlocksMountainPass).toBe(true);
     expect(TECH_DEFINITIONS.humans_hunting.unlocksResources).toContain('game');
     expect(TECH_DEFINITIONS.orcs_hunting.unlocksMountainPass).toBe(true);
     expect(TECH_DEFINITIONS.orcs_hunting.unlocksResources).toContain('game');
     expect(TECH_DEFINITIONS.elves_hunting.unlocksMountainPass).toBe(true);
     expect(TECH_DEFINITIONS.elves_hunting.unlocksResources).toContain('game');
-    expect(TECH_DEFINITIONS.dwarves_shield_delving.unlocksMountainPass).toBe(true);
+    expect(FACTION_DEFINITIONS.dwarves.startingTech).toBe('dwarves_hunting');
+    expect(TECH_DEFINITIONS.dwarves_hunting.age).toBe(1);
+    expect(TECH_DEFINITIONS.dwarves_hunting.unlocksMountainPass).toBe(true);
+    expect(TECH_DEFINITIONS.dwarves_hunting.unlocksResources).toContain('game');
+    expect(TECH_DEFINITIONS.dwarves_shield_delving.unlocksMountainPass).toBeUndefined();
+
+    // Verify Dwarves always get >= 2 harvestable game squares in their starting capital 3x3 territory
+    const mapTypes = [undefined, 'sunlit_vales', 'silverwood', 'iron_spine', 'cinder_basin', 'twin_rivers'] as const;
+    for (const mapType of mapTypes) {
+      for (const seed of [1, 7, 42, 99, 2026]) {
+        const state = createGame(makeConfig({ humanFaction: 'dwarves', seed, mapType }));
+        const dwarf = getPlayer(state, 'player_dwarves')!;
+        const cap = getPlayerCities(state, dwarf.id)[0];
+        const ringTiles = state.tiles.filter((t) => t.cityId === cap.id && !t.isCityCenter);
+        const gameTiles = ringTiles.filter((t) => t.resource === 'game');
+        expect(gameTiles.length).toBeGreaterThanOrEqual(2);
+        // Both game tiles are immediately harvestable on Turn 1 thanks to starting Ridge Ranging
+        for (const gt of gameTiles) {
+          const harvestOpt = getTileActionOptions(state, dwarf.id, gt.x, gt.y).find(
+            (o) => o.id === 'harvest_game',
+          );
+          expect(harvestOpt?.enabled).toBe(true);
+        }
+      }
+    }
   });
 
   it('blocks mountain traversal & melee advance until climbing is learned, shows Codex deep-link on tap, and enables 1.5x DEF climbing once unlocked', () => {

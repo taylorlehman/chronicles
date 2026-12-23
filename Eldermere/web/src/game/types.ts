@@ -63,7 +63,8 @@ export type UnitTrait =
   | 'bloodlust'
   | 'skirmish'
   | 'stalwart'
-  | 'flying';
+  | 'flying'
+  | 'splash';
 
 export type TechSlot = 'root' | 'a' | 'b' | 'capstone';
 export type TechTrack = 'civic' | 'warfare';
@@ -326,6 +327,13 @@ export interface GameState {
   units: Record<string, Unit>;
 }
 
+export interface SplashHitPreview {
+  unitId: string;
+  coord: Coord;
+  damage: number;
+  killed: boolean;
+}
+
 export interface CombatPreview {
   attackerId: string;
   defenderId: string;
@@ -335,6 +343,7 @@ export interface CombatPreview {
   attackerKilled: boolean;
   terrainDefenseBonus: number;
   willAdvance: boolean;
+  splashTargets?: SplashHitPreview[];
 }
 
 export interface UnitDefinition {
@@ -480,6 +489,7 @@ export type GameEvent =
       defenderKilled: boolean;
       attackerKilled: boolean;
       advanced: boolean;
+      splashHits?: SplashHitPreview[];
     }
   | { type: 'UNIT_HEALED'; unitId: string; coord: Coord; amount: number; newHp: number }
   | { type: 'UNIT_PROMOTED'; unitId: string; coord: Coord; newMaxHp: number; cost?: number }

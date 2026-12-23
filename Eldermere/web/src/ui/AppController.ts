@@ -49,6 +49,7 @@ import {
   getFactionSuperpowerTech,
   getFactionTechs,
   getLeaderboard,
+  getNeighbors8,
   getPlayer,
   getPlayerAge,
   getPlayerCities,
@@ -67,6 +68,7 @@ import {
   hasUnitRemainingActions,
   predictCombat,
   tileIndex,
+  unitHasTrait,
   type City,
   type CityRewardChoice,
   type Coord,
@@ -1859,8 +1861,66 @@ export class AppController {
   private handleTileHover(coord: Coord | null): void {
     this.hoveredCoord = coord;
     this.board?.setHoverTile(coord);
-    if (!this.state || this.isBusy || this.isAITurnRunning) return;
+    if (!this.state || this.isBusy || this.isAITurnRunning) {
+      this.board?.setSplashPreview?.([]);
+      return;
+    }
+    this.syncSplashPreviewOverlay();
     this.refreshActionBar();
+  }
+
+  private syncSplashPreviewOverlay(): void {
+    if (
+      !this.state ||
+      this.selectionLayer !== 'unit' ||
+      !this.selectedUnitId ||
+      !this.hoveredCoord ||
+      !this.isHumanTurn()
+    ) {
+      this.board?.setSplashPreview?.([]);
+      return;
+    }
+    const isAttackable = this.validAttacks.some(
+      (a) => a.x === this.hoveredCoord!.x && a.y === this.hoveredCoord!.y,
+    );
+    if (!isAttackable) {
+      this.board?.setSplashPreview?.([]);
+      return;
+    }
+    const attacker = this.state.units[this.selectedUnitId];
+    const human = getPlayer(this.state, this.humanPlayerId);
+    if (!attacker || !human || !unitHasTrait(this.state, attacker, 'splash')) {
+      this.board?.setSplashPreview?.([]);
+      return;
+    }
+    const hoveredTile = getTile(this.state, this.hoveredCoord.x, this.hoveredCoord.y);
+    const defender = hoveredTile?.unitId ? this.state.units[hoveredTile.unitId] : null;
+    if (!defender || defender.ownerId === attacker.ownerId) {
+      this.board?.setSplashPreview?.([]);
+      return;
+    }
+
+    const preview = predictCombat(this.state, attacker.id, defender.id);
+    const rev = human.revealedTiles;
+    const size = this.state.mapSize;
+    const hitByKey = new Map<string, { lethal: boolean }>();
+    for (const hit of preview.splashTargets ?? []) {
+      if (!rev[tileIndex(hit.coord.x, hit.coord.y, size)]) continue;
+      hitByKey.set(`${hit.coord.x},${hit.coord.y}`, { lethal: hit.killed });
+    }
+
+    const overlayTiles: Array<{ x: number; y: number; hasEnemy?: boolean; lethal?: boolean }> = [];
+    for (const neighbor of getNeighbors8(this.state, defender.x, defender.y)) {
+      if (!rev[tileIndex(neighbor.x, neighbor.y, size)]) continue;
+      const hit = hitByKey.get(`${neighbor.x},${neighbor.y}`);
+      overlayTiles.push({
+        x: neighbor.x,
+        y: neighbor.y,
+        hasEnemy: Boolean(hit),
+        lethal: Boolean(hit?.lethal),
+      });
+    }
+    this.board?.setSplashPreview?.(overlayTiles);
   }
 
   private selectCoord(coord: Coord, preferredLayer?: SelectionLayer): void {
@@ -1937,6 +1997,7 @@ export class AppController {
     this.board?.setSelectedTile(this.selectedCoord);
     this.board?.setMoveTargets(this.validMoves);
     this.board?.setAttackTargets(attackOverlays);
+    this.syncSplashPreviewOverlay();
 
     // Show snug City Nameplate only when focused on the 'tile' (city) layer so unit selection stays clean
     const badgeSelectedCoord = resolvedLayer === 'tile' ? this.selectedCoord : null;
@@ -2850,11 +2911,13 @@ export class AppController {
           break;
         }
         case 'UNIT_ATTACKED': {
-          if (!isTileVisible(ev.from) && !isTileVisible(ev.to)) break;
+          const splashVisible = Boolean(ev.splashHits?.some((h) => isTileVisible(h.coord)));
+          if (!isTileVisible(ev.from) && !isTileVisible(ev.to) && !splashVisible) break;
           const attacker = prevState.units[ev.attackerId] ?? state.units[ev.attackerId];
+          const anySplashKilled = Boolean(ev.splashHits?.some((h) => h.killed));
           audioManager.playSfx((ctx) => {
             playUnitAttack(ctx, attacker?.type);
-            if (ev.defenderKilled || ev.attackerKilled) {
+            if (ev.defenderKilled || ev.attackerKilled || anySplashKilled) {
               playUnitDeath(ctx);
             }
           });
@@ -2976,8 +3039,16 @@ export class AppController {
           if (ev.playerId === this.humanPlayerId && ev.coords.length > 0) return true;
           break;
         case 'UNIT_MOVED':
-        case 'UNIT_ATTACKED':
           if (isVisible(ev.from) || isVisible(ev.to)) return true;
+          break;
+        case 'UNIT_ATTACKED':
+          if (
+            isVisible(ev.from) ||
+            isVisible(ev.to) ||
+            Boolean(ev.splashHits?.some((h) => isVisible(h.coord)))
+          ) {
+            return true;
+          }
           break;
         case 'UNIT_HEALED':
         case 'UNIT_PROMOTED':
@@ -3721,7 +3792,14 @@ export class AppController {
     const defenderOwner = getPlayer(this.state, defender.ownerId);
     if (!attackerOwner || !defenderOwner) return null;
 
-    const preview = predictCombat(this.state, attacker.id, defender.id);
+    const rawPreview = predictCombat(this.state, attacker.id, defender.id);
+    const visibleSplashTargets = rawPreview.splashTargets?.filter(
+      (h) => attackerOwner.revealedTiles[tileIndex(h.coord.x, h.coord.y, this.state!.mapSize)],
+    );
+    const preview =
+      visibleSplashTargets && visibleSplashTargets.length > 0
+        ? { ...rawPreview, splashTargets: visibleSplashTargets }
+        : { ...rawPreview, splashTargets: undefined };
     const targetIsCityOrVillage = Boolean(hoveredTile.isCityCenter || hoveredTile.hasVillage);
     return { preview, attacker, attackerOwner, defender, defenderOwner, targetIsCityOrVillage };
   }

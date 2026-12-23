@@ -46,6 +46,11 @@ export const TRAIT_DEFINITIONS: Record<UnitTrait, TraitDefinition> = {
     name: 'Siege',
     summary: 'Ignores City Walls (2× defense), but cannot move and attack on the same turn.',
   },
+  splash: {
+    id: 'splash',
+    name: 'Splash',
+    summary: 'Deals 40% splash damage to enemy units adjacent to the target without triggering splash retaliation.',
+  },
 };
 
 export const UNIT_DEFINITIONS: Record<UnitType, UnitDefinition> = {
@@ -171,13 +176,13 @@ export const UNIT_DEFINITIONS: Record<UnitType, UnitDefinition> = {
     name: 'Fire Drake',
     faction: 'dwarves',
     cost: 0,
-    maxHp: 20,
-    attack: 4.5,
-    defense: 3,
+    maxHp: 16,
+    attack: 3.0,
+    defense: 2.0,
     movement: 3,
     range: 2,
-    traits: ['dash', 'flying'],
-    description: 'Ancient winged Fire Drake awakened from the peaks. Flies freely over water and mountains.',
+    traits: ['dash', 'flying', 'splash'],
+    description: 'Ancient winged Fire Drake awakened from the peaks. Flies freely over water and mountains and scorches enemies adjacent to its target with splash damage.',
   },
   watchtower: {
     type: 'watchtower',
